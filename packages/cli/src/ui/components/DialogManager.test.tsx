@@ -1,0 +1,150 @@
+/**
+ * @license
+ * Copyright 2026 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { renderWithProviders } from '../../test-utils/render.js';
+import { DialogManager } from './DialogManager.js';
+import { describe, it, expect, vi } from 'vitest';
+import { Text } from 'ink';
+import { type UIState } from '../contexts/UIStateContext.js';
+
+// Mock child components
+vi.mock('./LoopDetectionConfirmation.js', () => ({
+  LoopDetectionConfirmation: () => <Text>LoopDetectionConfirmation</Text>,
+}));
+vi.mock('./FolderTrustDialog.js', () => ({
+  FolderTrustDialog: () => <Text>FolderTrustDialog</Text>,
+}));
+vi.mock('./ConsentPrompt.js', () => ({
+  ConsentPrompt: () => <Text>ConsentPrompt</Text>,
+}));
+vi.mock('./ThemeDialog.js', () => ({
+  ThemeDialog: () => <Text>ThemeDialog</Text>,
+}));
+vi.mock('./SettingsDialog.js', () => ({
+  SettingsDialog: () => <Text>SettingsDialog</Text>,
+}));
+vi.mock('../auth/AuthInProgress.js', () => ({
+  AuthInProgress: () => <Text>AuthInProgress</Text>,
+}));
+vi.mock('../auth/InferenceSetupDialog.js', () => ({
+  // Gemmo: the auth dialog slot renders the inference setup dialog.
+  InferenceSetupDialog: () => <Text>AuthDialog</Text>,
+}));
+vi.mock('./EditorSettingsDialog.js', () => ({
+  EditorSettingsDialog: () => <Text>EditorSettingsDialog</Text>,
+}));
+vi.mock('./PermissionsModifyTrustDialog.js', () => ({
+  PermissionsModifyTrustDialog: () => <Text>PermissionsModifyTrustDialog</Text>,
+}));
+vi.mock('./GemmoModelDialog.js', () => ({
+  GemmoModelDialog: () => <Text>ModelDialog</Text>,
+}));
+vi.mock('./AgentConfigDialog.js', () => ({
+  AgentConfigDialog: () => <Text>AgentConfigDialog</Text>,
+}));
+
+describe('DialogManager', () => {
+  const defaultProps = {
+    addItem: vi.fn(),
+    terminalWidth: 100,
+  };
+
+  const baseUiState = {
+    constrainHeight: false,
+    terminalHeight: 24,
+    staticExtraHeight: 0,
+    terminalWidth: 80,
+    confirmUpdateExtensionRequests: [],
+    isFolderTrustDialogOpen: false,
+    loopDetectionConfirmationRequest: null,
+    confirmationRequest: null,
+    consentRequest: null,
+    isThemeDialogOpen: false,
+    isSettingsDialogOpen: false,
+    isModelDialogOpen: false,
+    isAuthenticating: false,
+    isAwaitingApiKeyInput: false,
+    isAuthDialogOpen: false,
+    isEditorDialogOpen: false,
+    isPermissionsDialogOpen: false,
+    isAgentConfigDialogOpen: false,
+    selectedAgentName: undefined,
+    selectedAgentDisplayName: undefined,
+    selectedAgentDefinition: undefined,
+  };
+
+  it('renders nothing by default', async () => {
+    const { lastFrame, unmount } = await renderWithProviders(
+      <DialogManager {...defaultProps} />,
+      { uiState: baseUiState as Partial<UIState> as UIState },
+    );
+    expect(lastFrame({ allowEmpty: true })).toBe('');
+    unmount();
+  });
+
+  const testCases: Array<[Partial<UIState>, string]> = [
+    [{ isFolderTrustDialogOpen: true }, 'FolderTrustDialog'],
+    [
+      { loopDetectionConfirmationRequest: { onComplete: vi.fn() } },
+      'LoopDetectionConfirmation',
+    ],
+    [
+      { commandConfirmationRequest: { prompt: 'foo', onConfirm: vi.fn() } },
+      'ConsentPrompt',
+    ],
+    [
+      { authConsentRequest: { prompt: 'bar', onConfirm: vi.fn() } },
+      'ConsentPrompt',
+    ],
+    [
+      {
+        confirmUpdateExtensionRequests: [{ prompt: 'foo', onConfirm: vi.fn() }],
+      },
+      'ConsentPrompt',
+    ],
+    [{ isThemeDialogOpen: true }, 'ThemeDialog'],
+    [{ isSettingsDialogOpen: true }, 'SettingsDialog'],
+    [{ isModelDialogOpen: true }, 'ModelDialog'],
+    [{ isAuthenticating: true }, 'AuthInProgress'],
+    [{ isAuthDialogOpen: true }, 'AuthDialog'],
+    [{ isEditorDialogOpen: true }, 'EditorSettingsDialog'],
+    [{ isPermissionsDialogOpen: true }, 'PermissionsModifyTrustDialog'],
+    [
+      {
+        isAgentConfigDialogOpen: true,
+        selectedAgentName: 'test-agent',
+        selectedAgentDisplayName: 'Test Agent',
+        selectedAgentDefinition: {
+          name: 'test-agent',
+          kind: 'local',
+          description: 'Test agent',
+          inputConfig: { inputSchema: {} },
+          promptConfig: { systemPrompt: 'test' },
+          modelConfig: { model: 'inherit' },
+          runConfig: { maxTimeMinutes: 5 },
+        },
+      },
+      'AgentConfigDialog',
+    ],
+  ];
+
+  it.each(testCases)(
+    'renders %s when state is %o',
+    async (uiStateOverride: Partial<UIState>, expectedComponent: string) => {
+      const { lastFrame, unmount } = await renderWithProviders(
+        <DialogManager {...defaultProps} />,
+        {
+          uiState: {
+            ...baseUiState,
+            ...uiStateOverride,
+          } as Partial<UIState> as UIState,
+        },
+      );
+      expect(lastFrame()).toContain(expectedComponent);
+      unmount();
+    },
+  );
+});

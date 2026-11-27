@@ -1,0 +1,99 @@
+# ---- Stage 1: Builder ----
+FROM docker.io/library/node:20-slim AS builder
+
+# Install git (needed by generate-git-commit-info.js script)
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+  && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+# Copy only package.json files first for better layer caching
+# Dependencies only re-install when package files change, not source files
+COPY package*.json ./
+COPY packages/cli/package*.json ./packages/cli/
+COPY packages/core/package*.json ./packages/core/
+COPY packages/devtools/package*.json ./packages/devtools/
+COPY packages/test-utils/package*.json ./packages/test-utils/
+
+# Use npm ci for consistent, reliable builds (respects package-lock.json)
+RUN HUSKY=0 npm ci --ignore-scripts
+
+# Now copy the rest of the source (after install for better caching)
+COPY packages/ ./packages/
+COPY tsconfig*.json ./
+COPY eslint.config.js ./
+COPY scripts/ ./scripts/
+COPY esbuild.config.js ./
+
+# Pass git commit hash as build arg instead of copying entire .git directory
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=$GIT_COMMIT
+
+# Build and pack artifacts
+RUN HUSKY=0 npm run build && \
+    npm pack -w packages/core --pack-destination packages/core/dist/ && \
+    npm pack -w packages/cli --pack-destination packages/cli/dist/
+
+# ---- Stage 2: Runtime ----
+FROM docker.io/library/node:20-slim
+
+# Gemmo: sandbox image for `gemmo --sandbox` (built locally by
+# `npm run build:sandbox`, tagged gemmo-sandbox:local; never pulled).
+ARG SANDBOX_NAME="gemmo-sandbox"
+ARG CLI_VERSION_ARG
+ENV SANDBOX="$SANDBOX_NAME"
+ENV CLI_VERSION=$CLI_VERSION_ARG
+
+# install minimal set of packages, then clean up
+RUN apt-get update && apt-get install -y --no-install-recommends \
+  python3 \
+  make \
+  g++ \
+  man-db \
+  curl \
+  dnsutils \
+  less \
+  jq \
+  bc \
+  gh \
+  git \
+  unzip \
+  rsync \
+  ripgrep \
+  procps \
+  psmisc \
+  lsof \
+  socat \
+  ca-certificates \
+  && apt-get clean \
+  && rm -rf /var/lib/apt/lists/*
+
+# set up npm global package folder under /usr/local/share
+# give it to non-root user node, already set up in base image
+RUN mkdir -p /usr/local/share/npm-global \
+  && chown -R node:node /usr/local/share/npm-global
+ENV NPM_CONFIG_PREFIX=/usr/local/share/npm-global
+ENV PATH=$PATH:/usr/local/share/npm-global/bin
+
+# create container-internal .gemmo directory owned by non-root node user
+# (the per-session sanitized settings dir and Ollama bridge socket mount here)
+RUN mkdir -p /home/node/.gemmo \
+  && chown -R node:node /home/node/.gemmo
+
+# switch to non-root user node
+USER node
+
+# install Gemmo and clean up. Internal packages use the @gemmo scope
+# (see docs/UPSTREAM.md); the binary is `gemmo`.
+# socat (above) relays the host Ollama bridge onto container loopback.
+COPY --chown=node:node packages/cli/dist/gemmo-cli-*.tgz /tmp/gemmo-cli.tgz
+COPY --chown=node:node packages/core/dist/gemmo-core-*.tgz /tmp/gemmo-core.tgz
+RUN npm install -g /tmp/gemmo-core.tgz \
+  && npm install -g /tmp/gemmo-cli.tgz \
+  && node -e "const fs=require('node:fs'); JSON.parse(fs.readFileSync('/usr/local/share/npm-global/lib/node_modules/@gemmo/cli/package.json','utf8')); JSON.parse(fs.readFileSync('/usr/local/share/npm-global/lib/node_modules/@gemmo/core/package.json','utf8'));" \
+  && gemmo --version > /dev/null \
+  && npm cache clean --force \
+  && rm -f /tmp/gemmo-{cli,core}.tgz
+
+# default entrypoint when none specified
+ENTRYPOINT ["/usr/local/share/npm-global/bin/gemmo"]

@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@gemmo/core": ["../packages/core/index.ts"],
+      "@gemmo/cli": ["../packages/cli/index.ts"]
+    }
+  },
+  "include": ["gemmo/**/*.ts"],
+  "exclude": ["logs"],
+  "references": [{ "path": "../packages/core" }, { "path": "../packages/cli" }]
+}
