@@ -48,6 +48,7 @@ try {
   if (envCommit && /^[0-9a-f]+$/i.test(envCommit)) {
     gitCommitInfo = envCommit;
   } else {
+    // Gemmo: full IDs stay stable as repository history grows.
     const gitHash = execSync('git rev-parse HEAD', {
       encoding: 'utf-8',
     }).trim();
@@ -61,6 +62,7 @@ try {
   // ignore
 }
 
+// Gemmo: retain the upstream copyright year in generated metadata.
 const fileContent = `/**
  * @license
  * Copyright 2025 Google LLC
