@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { Content } from '@google/genai';
+import type { Content, GenerateContentResponse } from '@google/genai';
 import type { Config } from '../config/config.js';
 import type { GeminiChat } from '../core/geminiChat.js';
 import { type ChatCompressionInfo, CompressionStatus } from '../core/turn.js';
@@ -23,6 +23,7 @@ import {
   formatTruncatedToolOutput,
 } from '../utils/fileUtils.js';
 import { debugLogger } from '../utils/debugLogger.js';
+import { isAbortError } from '../utils/errors.js';
 import { getInitialChatHistory } from '../utils/environmentContext.js';
 import {
   calculateRequestTokenCount,
@@ -516,7 +517,13 @@ export class ChatCompressionService {
     config: Config,
     hasFailedCompressionAttempt: boolean,
     abortSignal?: AbortSignal,
-  ): Promise<{ newHistory: Content[] | null; info: ChatCompressionInfo }> {
+  ): Promise<{
+    newHistory: Content[] | null;
+    info: ChatCompressionInfo;
+    /** Gemmo: latch automatic-summary backoff even when truncation is a NOOP. */
+    summaryFailed?: boolean;
+  }> {
+    abortSignal?.throwIfAborted();
     const curatedHistory = chat.getHistory(true);
 
     // Regardless of `force`, don't do anything if the history is empty.
@@ -575,34 +582,28 @@ export class ChatCompressionService {
       config,
     );
 
-    // If summarization previously failed (and not forced), we only rely on truncation.
-    // We do NOT attempt to invoke the LLM for summarization again to avoid repeated failures/costs.
-    if (hasFailedCompressionAttempt && !force) {
+    abortSignal?.throwIfAborted();
+
+    // Gemmo: share the existing deterministic truncation path with model
+    // failures. It preserves user messages and matching tool calls/results.
+    const truncationFallback = () => {
       const truncatedTokenCount = estimateTokenCountSync(
         truncatedHistory.flatMap((c) => c.parts || []),
       );
-
-      // If truncation reduced the size, we consider it a successful "compression" (truncation only).
-      if (truncatedTokenCount < originalTokenCount) {
-        return {
-          newHistory: truncatedHistory,
-          info: {
-            originalTokenCount,
-            newTokenCount: truncatedTokenCount,
-            compressionStatus: CompressionStatus.CONTENT_TRUNCATED,
-          },
-        };
-      }
-
+      const reduced = truncatedTokenCount < originalTokenCount;
       return {
-        newHistory: null,
+        summaryFailed: true,
+        newHistory: reduced ? truncatedHistory : null,
         info: {
           originalTokenCount,
-          newTokenCount: originalTokenCount,
-          compressionStatus: CompressionStatus.NOOP,
+          newTokenCount: reduced ? truncatedTokenCount : originalTokenCount,
+          compressionStatus: reduced
+            ? CompressionStatus.CONTENT_TRUNCATED
+            : CompressionStatus.NOOP,
         },
       };
-    }
+    };
+    if (hasFailedCompressionAttempt && !force) return truncationFallback();
 
     const splitPoint = findCompressSplitPoint(
       truncatedHistory,
@@ -659,41 +660,53 @@ export class ChatCompressionService {
     // Gemmo: locally the snapshot is written directly (no scratchpad)
     // and its length is capped; see getLocalCompressionPrompt.
     const local = getActiveContextWindow() !== undefined;
-    const summaryResponse = await config.getBaseLlmClient().generateContent({
-      modelConfigKey: { model: modelStringToModelConfigAlias(model) },
-      contents: [
-        ...historyForSummarizer,
-        {
-          role: 'user',
-          parts: [
-            {
-              text: local
-                ? `${anchorInstruction}\n\nWrite the <state_snapshot> now, and nothing else.`
-                : `${anchorInstruction}\n\nFirst, reason in your scratchpad. Then, generate the updated <state_snapshot>.`,
-            },
-          ],
-        },
-      ],
-      systemInstruction: { text: compressionPrompt(config) },
-      promptId,
-      // TODO(joshualitt): wire up a sensible abort signal,
-      abortSignal: abortSignal ?? new AbortController().signal,
-      role: LlmRole.UTILITY_COMPRESSOR,
-      // Gemmo: no thinking either. The compression alias resolves to a
-      // Gemini config that asks for thoughts; Gemma then spent most of the
-      // capped output reasoning and the snapshot was cut off (seen at 8K:
-      // the tax-exempt rule was lost and the task failed).
-      ...(local && {
-        maxOutputTokens: localSummaryMaxTokens(),
-        disableThinking: true,
-      }),
-    });
+    let summaryResponse: GenerateContentResponse;
+    try {
+      summaryResponse = await config.getBaseLlmClient().generateContent({
+        modelConfigKey: { model: modelStringToModelConfigAlias(model) },
+        contents: [
+          ...historyForSummarizer,
+          {
+            role: 'user',
+            parts: [
+              {
+                text: local
+                  ? `${anchorInstruction}\n\nWrite the <state_snapshot> now, and nothing else.`
+                  : `${anchorInstruction}\n\nFirst, reason in your scratchpad. Then, generate the updated <state_snapshot>.`,
+              },
+            ],
+          },
+        ],
+        systemInstruction: { text: compressionPrompt(config) },
+        promptId,
+        // TODO(joshualitt): wire up a sensible abort signal,
+        abortSignal: abortSignal ?? new AbortController().signal,
+        role: LlmRole.UTILITY_COMPRESSOR,
+        // Gemmo: no thinking either. The compression alias resolves to a
+        // Gemini config that asks for thoughts; Gemma then spent most of the
+        // capped output reasoning and the snapshot was cut off (seen at 8K:
+        // the tax-exempt rule was lost and the task failed).
+        ...(local && {
+          maxOutputTokens: localSummaryMaxTokens(),
+          disableThinking: true,
+        }),
+      });
+    } catch (error) {
+      abortSignal?.throwIfAborted();
+      if (!local || isAbortError(error)) throw error;
+      debugLogger.debug(
+        'Local summarization failed; using tool-output truncation.',
+      );
+      return truncationFallback();
+    }
+    abortSignal?.throwIfAborted();
     // Gemmo: keep only the snapshot. The prompt asks the model to reason
     // in a scratchpad first; storing that reasoning in history wastes the
     // very window compression is meant to free.
     const summary = extractStateSnapshot(
       getResponseText(summaryResponse) ?? '',
     );
+    if (local && !summary.trim()) return truncationFallback();
 
     // Gemmo: skip the probe on a local model. It re-reads the whole
     // history to the model a second time, doubling the cost of compression

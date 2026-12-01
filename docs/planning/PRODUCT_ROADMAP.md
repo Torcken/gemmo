@@ -377,7 +377,7 @@ Prompt tuning must be evidence-based and evaluated against a fixed task suite.
 - Week labels below preserve the original 16-week sequencing estimate. They are
   not current deadlines; implementation across phases can overlap.
 
-### Milestone assessment (2026-11-30)
+### Milestone assessment (2026-12-01)
 
 The [Linux reliability work plan](LINUX_RELIABILITY.md) translates the senior
 review into separate failure investigations, multi-file application outcome
@@ -391,14 +391,14 @@ unchanged. Bounded nearest-manifest hints for explicit task paths are
 implemented; broader repository context selection and long-task retention remain
 ongoing.
 
-| Milestone | Readiness gate             | Current assessment                                                                                                                                                                                                                    |
-| --------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0        | Foundation validated       | Complete: local inference and tool calling demonstrated.                                                                                                                                                                              |
-| M1        | Functional alpha delivered | Complete: coding loop implemented and alpha published to npm.                                                                                                                                                                         |
-| M2        | Core agent reliability     | Substantially implemented; context selection and broader repeated model evaluations remain ongoing.                                                                                                                                   |
-| M3        | Public beta accepted       | Not yet accepted: Linux development gates pass E4B (47/51) and 12B (50/51), with 9/9 safety each. Automated Mac/adopter evidence, release-commit reruns and maintainer sign-off remain. See [beta acceptance](../BETA_ACCEPTANCE.md). |
-| M4        | Release candidate approved | Hardening substantially implemented and beta evaluation gates defined; RC qualification and final release evidence remain open.                                                                                                       |
-| M5        | Stable 1.0 released        | Documentation and npm distribution exist; stable launch and final release sign-off remain pending.                                                                                                                                    |
+| Milestone | Readiness gate             | Current assessment                                                                                                                                                                                                                                      |
+| --------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0        | Foundation validated       | Complete: local inference and tool calling demonstrated.                                                                                                                                                                                                |
+| M1        | Functional alpha delivered | Complete: coding loop implemented and alpha published to npm.                                                                                                                                                                                           |
+| M2        | Core agent reliability     | Substantial implementation; dependable multi-step workflows remain unproven.                                                                                                                                                                            |
+| M3        | Public beta accepted       | Not accepted: historical development runs used dirty sources and do not satisfy current acceptance rules. Independent evaluations, clean-source real-model evidence and platform/adopter sign-off remain. See [beta acceptance](../BETA_ACCEPTANCE.md). |
+| M4        | Release candidate approved | Several security and packaging requirements implemented; performance and RC qualification remain open. No RC readiness is claimed.                                                                                                                      |
+| M5        | Stable 1.0 released        | Documentation and npm distribution exist; stable launch and final release sign-off remain pending.                                                                                                                                                      |
 
 These assessments summarize
 [implementation evidence](../IMPLEMENTATION_STATUS.md). Detailed phase tasks and

@@ -6,6 +6,15 @@ All notable changes to Gemmo are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Failed or empty local summaries fall back to existing tool-output truncation
+  while preserving user requests and tool-call pairs. Automatic summaries back
+  off after failure; manual compression can retry. Cancellation propagates and
+  the main model does not start after compression exhausts the run time budget.
+- Product roadmap assessment distinguishes historical dirty-source development
+  runs from current beta acceptance and keeps RC qualification open.
+
 ## [0.1.0-alpha.4] - 2026-12-01
 
 ### Added

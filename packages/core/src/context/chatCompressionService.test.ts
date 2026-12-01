@@ -295,6 +295,185 @@ describe('ChatCompressionService', () => {
   describe('with a local context window', () => {
     afterEach(() => setActiveContextWindow(undefined));
 
+    it('falls back to bounded tool history when the summarizer fails, preserving user requests', async () => {
+      setActiveContextWindow(8192);
+      vi.mocked(tokenLimit).mockReturnValue(8192);
+      const history: Content[] = [
+        {
+          role: 'user',
+          parts: [{ text: 'Fix the bug; do not change tests.' }],
+        },
+        {
+          role: 'model',
+          parts: [
+            {
+              functionCall: {
+                id: 'read-1',
+                name: 'read_file',
+                args: { file_path: 'math.js' },
+              },
+            },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [
+            {
+              functionResponse: {
+                id: 'read-1',
+                name: 'read_file',
+                response: { output: 'irrelevant output\n'.repeat(10000) },
+              },
+            },
+          ],
+        },
+        { role: 'model', parts: [{ text: 'Inspected the file.' }] },
+        { role: 'user', parts: [{ text: 'Keep the public API unchanged.' }] },
+        { role: 'model', parts: [{ text: 'Continuing the requested fix.' }] },
+      ];
+      const original = JSON.stringify(history);
+      vi.mocked(mockChat.getHistory).mockReturnValue(history);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(7000);
+      vi.mocked(mockConfig.getTruncateToolOutputThreshold).mockReturnValue(256);
+      const generate = vi.mocked(mockConfig.getBaseLlmClient().generateContent);
+      generate
+        .mockReset()
+        .mockRejectedValue(new Error('summarizer unavailable'));
+
+      const result = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        false,
+      );
+
+      expect(result).toMatchObject({
+        summaryFailed: true,
+        info: { compressionStatus: CompressionStatus.CONTENT_TRUNCATED },
+      });
+      expect(result.newHistory).toHaveLength(history.length);
+      expect(result.newHistory![0]).toEqual(history[0]);
+      expect(result.newHistory![4]).toEqual(history[4]);
+      expect(result.newHistory![1]).toEqual(history[1]);
+      expect(result.newHistory![2].parts![0].functionResponse).toMatchObject({
+        id: 'read-1',
+        name: 'read_file',
+      });
+      expect(JSON.stringify(result.newHistory).length).toBeLessThan(
+        original.length,
+      );
+      expect(JSON.stringify(history)).toBe(original);
+      expect(generate).toHaveBeenCalledTimes(1);
+
+      await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        true,
+      );
+      expect(generate).toHaveBeenCalledTimes(1);
+
+      generate.mockResolvedValue({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: '<state_snapshot>Fix add.</state_snapshot>' }],
+            },
+          },
+        ],
+      } as GenerateContentResponse);
+      const retried = await service.compress(
+        mockChat,
+        mockPromptId,
+        true,
+        mockModel,
+        mockConfig,
+        true,
+      );
+      expect(generate).toHaveBeenCalledTimes(2);
+      expect(retried.info.compressionStatus).toBe(CompressionStatus.COMPRESSED);
+    });
+
+    it.each(['error', 'empty response'])(
+      'keeps history intact when a summary produces %s and truncation cannot help',
+      async (failure) => {
+        setActiveContextWindow(8192);
+        const history: Content[] = [
+          { role: 'user', parts: [{ text: 'Original request' }] },
+          { role: 'model', parts: [{ text: 'Earlier reply' }] },
+          { role: 'user', parts: [{ text: 'Latest constraint' }] },
+          { role: 'model', parts: [{ text: 'Latest reply' }] },
+        ];
+        vi.mocked(mockChat.getHistory).mockReturnValue(history);
+        vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(1);
+        const generate = vi.mocked(
+          mockConfig.getBaseLlmClient().generateContent,
+        );
+        generate.mockReset();
+        if (failure === 'error')
+          generate.mockRejectedValue(new Error('Unavailable'));
+        else
+          generate.mockResolvedValue({
+            candidates: [],
+          } as unknown as GenerateContentResponse);
+
+        const result = await service.compress(
+          mockChat,
+          mockPromptId,
+          true,
+          mockModel,
+          mockConfig,
+          false,
+        );
+        expect(result).toMatchObject({
+          summaryFailed: true,
+          newHistory: null,
+          info: { compressionStatus: CompressionStatus.NOOP },
+        });
+        expect(mockChat.getHistory()).toEqual(history);
+      },
+    );
+
+    it.each(['signal', 'AbortError', 'OllamaError'])(
+      'propagates %s cancellation instead of recovering it',
+      async (kind) => {
+        setActiveContextWindow(8192);
+        vi.mocked(mockChat.getHistory).mockReturnValue([
+          { role: 'user', parts: [{ text: 'Original request' }] },
+          { role: 'model', parts: [{ text: 'Earlier reply' }] },
+          { role: 'user', parts: [{ text: 'Latest request' }] },
+          { role: 'model', parts: [{ text: 'Latest reply' }] },
+        ]);
+        const controller = new AbortController();
+        const cancellation = Object.assign(new Error('Cancelled'), {
+          name: kind,
+          kind: 'cancelled',
+        });
+        vi.mocked(mockConfig.getBaseLlmClient().generateContent)
+          .mockReset()
+          .mockImplementation(async () => {
+            if (kind === 'signal') controller.abort(cancellation);
+            throw cancellation;
+          });
+
+        await expect(
+          service.compress(
+            mockChat,
+            mockPromptId,
+            true,
+            mockModel,
+            mockConfig,
+            false,
+            controller.signal,
+          ),
+        ).rejects.toBe(cancellation);
+      },
+    );
+
     it('makes one summarizer call (no probe) and keeps only the snapshot', async () => {
       setActiveContextWindow(32_768);
       vi.mocked(tokenLimit).mockReturnValue(32_768);

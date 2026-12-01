@@ -661,6 +661,50 @@ describe('Gemini Client (client.ts)', () => {
         );
       });
     });
+    // Gemmo: failed local summaries back off without replacing the session.
+    it.each([CompressionStatus.CONTENT_TRUNCATED, CompressionStatus.NOOP])(
+      'preserves summary backoff after fallback status %s',
+      async (compressionStatus) => {
+        const { mockOriginalChat } = setup({ compressionStatus });
+        const newHistory: Content[] = [
+          { role: 'user', parts: [{ text: 'Preserved request' }] },
+        ];
+        const compress = vi.mocked(ChatCompressionService.prototype.compress);
+        compress.mockResolvedValue({
+          summaryFailed: true,
+          newHistory:
+            compressionStatus === CompressionStatus.CONTENT_TRUNCATED
+              ? newHistory
+              : null,
+          info: {
+            originalTokenCount: 1000,
+            newTokenCount: 500,
+            compressionStatus,
+          },
+        });
+
+        await client.tryCompressChat('failed-summary', false);
+        await client.tryCompressChat('next-turn', false);
+
+        expect(compress).toHaveBeenLastCalledWith(
+          mockOriginalChat,
+          'next-turn',
+          false,
+          expect.anything(),
+          mockConfig,
+          true,
+          undefined,
+        );
+        expect(client.getChat()).toBe(mockOriginalChat);
+        expect(client['startChat']).not.toHaveBeenCalled();
+        if (compressionStatus === CompressionStatus.CONTENT_TRUNCATED) {
+          expect(mockOriginalChat.setHistory).toHaveBeenCalledWith(newHistory);
+        } else {
+          expect(mockOriginalChat.setHistory).not.toHaveBeenCalled();
+        }
+      },
+    );
+
     it('should correctly latch hasFailedCompressionAttempt flag', async () => {
       // 1. Setup: Call setup() from this test file
       // This helper function mocks the compression service for us.
@@ -765,6 +809,44 @@ describe('Gemini Client (client.ts)', () => {
   });
 
   describe('sendMessageStream', () => {
+    // Gemmo: recovery must not start inference after cancellation/time expiry.
+    it.each(['cancelled', 'expired'])(
+      'does not invoke the main model when compression leaves the run %s',
+      async (state) => {
+        const controller = new AbortController();
+        let now = 0;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        mockConfig.getMaxPromptDurationMs = vi.fn().mockReturnValue(10);
+        vi.spyOn(client, 'tryCompressChat').mockImplementation(async () => {
+          if (state === 'cancelled') controller.abort();
+          else now = 11;
+          return {
+            originalTokenCount: 1000,
+            newTokenCount: 500,
+            compressionStatus: CompressionStatus.CONTENT_TRUNCATED,
+          };
+        });
+
+        const events = await fromAsync(
+          client.sendMessageStream(
+            [{ text: 'Fix the bug' }],
+            controller.signal,
+            'limited-summary',
+          ),
+        );
+
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type:
+              state === 'cancelled'
+                ? GeminiEventType.UserCancelled
+                : GeminiEventType.AgentExecutionStopped,
+          }),
+        );
+        expect(mockTurnRunFn).not.toHaveBeenCalled();
+      },
+    );
+
     it('calls AgentHistoryProvider.manageHistory when history truncation is enabled', async () => {
       // Arrange
       mockConfig.getContextManagementConfig = vi

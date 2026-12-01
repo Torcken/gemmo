@@ -537,13 +537,19 @@ export class GeminiClient {
     // hours. Checked before every model turn, so the current tool batch
     // finishes but no new inference starts once the budget is spent.
     const budgetMs = this.config.getMaxPromptDurationMs?.() ?? 0;
-    if (budgetMs > 0 && Date.now() - this.promptStartedAt > budgetMs) {
-      yield {
+    const timeLimitEvent = (): ServerGeminiStreamEvent | undefined => {
+      if (!(budgetMs > 0 && Date.now() - this.promptStartedAt > budgetMs))
+        return undefined;
+      return {
         type: GeminiEventType.AgentExecutionStopped,
         value: {
           reason: `Stopped: this task exceeded its ${Math.round(budgetMs / 60_000)}-minute time budget (setting model.maxRunMinutes).`,
         },
       };
+    };
+    const initialTimeLimit = timeLimitEvent();
+    if (initialTimeLimit) {
+      yield initialTimeLimit;
       return turn;
     }
 
@@ -604,6 +610,18 @@ export class GeminiClient {
       if (compressed.compressionStatus === CompressionStatus.COMPRESSED) {
         yield { type: GeminiEventType.ChatCompressed, value: compressed };
       }
+    }
+
+    // Gemmo: compression may have consumed the remaining time or been cancelled.
+    // A fail-soft summary must never start new inference past these limits.
+    if (signal.aborted) {
+      yield { type: GeminiEventType.UserCancelled };
+      return turn;
+    }
+    const postCompressionTimeLimit = timeLimitEvent();
+    if (postCompressionTimeLimit) {
+      yield postCompressionTimeLimit;
+      return turn;
     }
 
     const remainingTokenCount =
@@ -1310,15 +1328,19 @@ export class GeminiClient {
     // before the model is chosen would result in an error.
     const model = this._getActiveModelForCurrentTurn();
 
-    const { newHistory, info } = await this.compressionService.compress(
-      this.getChat(),
-      prompt_id,
-      force,
-      model,
-      this.config,
-      this.hasFailedCompressionAttempt,
-      abortSignal,
-    );
+    const { newHistory, info, summaryFailed } =
+      await this.compressionService.compress(
+        this.getChat(),
+        prompt_id,
+        force,
+        model,
+        this.config,
+        this.hasFailedCompressionAttempt,
+        abortSignal,
+      );
+
+    // Gemmo: a failed local summary backs off even if truncation saved no space.
+    if (summaryFailed) this.hasFailedCompressionAttempt = true;
 
     if (
       info.compressionStatus ===
