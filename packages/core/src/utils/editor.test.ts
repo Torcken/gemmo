@@ -48,7 +48,8 @@ const originalPlatform = process.platform;
 
 describe('editor utils', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    // Gemmo: restore module-mock implementations as well as call history.
+    vi.resetAllMocks();
     vi.unstubAllEnvs();
     Object.defineProperty(process, 'platform', {
       value: originalPlatform,

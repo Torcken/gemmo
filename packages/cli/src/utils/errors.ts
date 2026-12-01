@@ -21,8 +21,10 @@ import {
   coreEvents,
   getErrorType,
   getErrorMessage,
+  writeToStdout,
 } from '@gemmo/core';
 import { runSyncCleanup } from './cleanup.js';
+import { requestedHeadlessFormat } from '../gemmo/argAliases.js';
 
 interface ErrorWithCode extends Error {
   exitCode?: number;
@@ -41,11 +43,9 @@ function extractErrorCode(error: unknown): string | number {
   if (typeof errorWithCode.exitCode === 'number') {
     return errorWithCode.exitCode;
   }
-  if (errorWithCode.code !== undefined) {
+  // Gemmo: HTTP status and numeric API codes are not process exit codes.
+  if (typeof errorWithCode.code === 'string') {
     return errorWithCode.code;
-  }
-  if (errorWithCode.status !== undefined) {
-    return errorWithCode.status;
   }
 
   return 1; // Default exit code
@@ -55,7 +55,38 @@ function extractErrorCode(error: unknown): string | number {
  * Converts an error code to a numeric exit code.
  */
 function getNumericExitCode(errorCode: string | number): number {
-  return typeof errorCode === 'number' ? errorCode : 1;
+  return typeof errorCode === 'number' &&
+    Number.isInteger(errorCode) &&
+    errorCode > 0 &&
+    errorCode < 256
+    ? errorCode
+    : 1;
+}
+
+/** Emit startup/trust failures in the requested envelope without a Config. */
+export function writeStartupError(
+  error: unknown,
+  argv: readonly string[],
+  exitCode?: number,
+): number | undefined {
+  const format = requestedHeadlessFormat(argv);
+  if (!format) return undefined;
+  const code = getNumericExitCode(exitCode ?? extractErrorCode(error));
+  const normalized =
+    error instanceof Error ? error : new Error(getErrorMessage(error));
+  if (format === 'stream-json') {
+    writeToStdout(
+      new StreamJsonFormatter().formatEvent({
+        type: JsonStreamEventType.RESULT,
+        timestamp: new Date().toISOString(),
+        status: 'error',
+        error: { type: getErrorType(error), message: normalized.message },
+      }),
+    );
+  } else {
+    writeToStdout(new JsonFormatter().formatError(normalized, code) + '\n');
+  }
+  return code;
 }
 
 /**

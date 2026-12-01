@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
+  type Mock,
   vi,
   type MockInstance,
   describe,
@@ -47,36 +50,40 @@ vi.mock('@gemmo/core', async (importOriginal) => {
       }
       return `API Error: ${String(error)}`;
     }),
-    JsonFormatter: vi.fn().mockImplementation(() => ({
-      formatError: vi.fn(
-        (error: Error, code?: string | number, sessionId?: string) =>
-          JSON.stringify(
-            {
-              ...(sessionId && { session_id: sessionId }),
-              error: {
-                type: error.constructor.name,
-                message: error.message,
-                ...(code && { code }),
+    JsonFormatter: vi.fn().mockImplementation(function MockConstructor() {
+      return {
+        formatError: vi.fn(
+          (error: Error, code?: string | number, sessionId?: string) =>
+            JSON.stringify(
+              {
+                ...(sessionId && { session_id: sessionId }),
+                error: {
+                  type: error.constructor.name,
+                  message: error.message,
+                  ...(code && { code }),
+                },
               },
-            },
-            null,
-            2,
-          ),
-      ),
-    })),
-    StreamJsonFormatter: vi.fn().mockImplementation(() => ({
-      emitEvent: vi.fn(),
-      convertToStreamStats: vi.fn().mockReturnValue({
-        total_tokens: 0,
-        input_tokens: 0,
-        output_tokens: 0,
-        cached: 0,
-        input: 0,
-        duration_ms: 0,
-        tool_calls: 0,
-        models: {},
-      }),
-    })),
+              null,
+              2,
+            ),
+        ),
+      };
+    }),
+    StreamJsonFormatter: vi.fn().mockImplementation(function MockConstructor() {
+      return {
+        emitEvent: vi.fn(),
+        convertToStreamStats: vi.fn().mockReturnValue({
+          total_tokens: 0,
+          input_tokens: 0,
+          output_tokens: 0,
+          cached: 0,
+          input: 0,
+          duration_ms: 0,
+          tool_calls: 0,
+          models: {},
+        }),
+      };
+    }),
     uiTelemetryService: {
       getMetrics: vi.fn().mockReturnValue({}),
     },
@@ -155,9 +162,7 @@ describe('errors', () => {
   describe('handleError', () => {
     describe('in text mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.TEXT);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.TEXT);
       });
 
       it('should re-throw without logging to debugLogger', () => {
@@ -202,10 +207,25 @@ describe('errors', () => {
     });
 
     describe('in JSON mode', () => {
+      it.each([404, 500, -1, 999])(
+        'does not use HTTP/numeric API code %s as a process exit',
+        (status) => {
+          (mockConfig.getOutputFormat as Mock).mockReturnValue(
+            OutputFormat.JSON,
+          );
+          expect(() =>
+            handleError(
+              Object.assign(new Error('Daemon failure'), {
+                status,
+                code: status,
+              }),
+              mockConfig,
+            ),
+          ).toThrow('process.exit called with code: 1');
+        },
+      );
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.JSON);
       });
 
       it('should format error as JSON, emit feedback exactly once, and exit with default code', () => {
@@ -295,7 +315,7 @@ describe('errors', () => {
 
         expect(() => {
           handleError(errorWithCode, mockConfig);
-        }).toThrow('process.exit called with code: 404');
+        }).toThrow('process.exit called with code: 1');
       });
 
       it('should handle error with status property', () => {
@@ -316,7 +336,7 @@ describe('errors', () => {
               error: {
                 type: 'Error',
                 message: 'Error with status',
-                code: 'TIMEOUT',
+                code: 1,
               },
             },
             null,
@@ -328,9 +348,9 @@ describe('errors', () => {
 
     describe('in STREAM_JSON mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.STREAM_JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(
+          OutputFormat.STREAM_JSON,
+        );
       });
 
       it('should emit result event, run cleanup, and exit', () => {
@@ -359,9 +379,7 @@ describe('errors', () => {
 
     describe('in text mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.TEXT);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.TEXT);
       });
 
       it('should log error message to stderr (via debugLogger) for non-fatal', () => {
@@ -403,9 +421,7 @@ describe('errors', () => {
 
     describe('in JSON mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.JSON);
       });
 
       describe('non-fatal errors', () => {
@@ -506,9 +522,9 @@ describe('errors', () => {
 
     describe('in STREAM_JSON mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.STREAM_JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(
+          OutputFormat.STREAM_JSON,
+        );
       });
 
       it('should emit result event, run cleanup, and exit for fatal errors', () => {
@@ -532,9 +548,7 @@ describe('errors', () => {
   describe('handleCancellationError', () => {
     describe('in text mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.TEXT);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.TEXT);
       });
 
       it('should emit feedback exactly once, run cleanup, and exit with 130', () => {
@@ -554,9 +568,7 @@ describe('errors', () => {
 
     describe('in JSON mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.JSON);
       });
 
       it('should format cancellation as JSON, emit feedback once, and exit with 130', () => {
@@ -586,9 +598,9 @@ describe('errors', () => {
 
     describe('in STREAM_JSON mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.STREAM_JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(
+          OutputFormat.STREAM_JSON,
+        );
       });
 
       it('should emit result event and exit with 130', () => {
@@ -603,9 +615,7 @@ describe('errors', () => {
   describe('handleMaxTurnsExceededError', () => {
     describe('in text mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.TEXT);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.TEXT);
       });
 
       it('should emit feedback exactly once, run cleanup, and exit with 53', () => {
@@ -625,9 +635,7 @@ describe('errors', () => {
 
     describe('in JSON mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(OutputFormat.JSON);
       });
 
       it('should format max turns error as JSON, emit feedback once, and exit with 53', () => {
@@ -658,9 +666,9 @@ describe('errors', () => {
 
     describe('in STREAM_JSON mode', () => {
       beforeEach(() => {
-        (
-          mockConfig.getOutputFormat as ReturnType<typeof vi.fn>
-        ).mockReturnValue(OutputFormat.STREAM_JSON);
+        (mockConfig.getOutputFormat as Mock).mockReturnValue(
+          OutputFormat.STREAM_JSON,
+        );
       });
 
       it('should emit result event and exit with 53', () => {

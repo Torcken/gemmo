@@ -17,7 +17,8 @@ export class JsonFormatter {
     error?: JsonError,
     warnings?: string[],
   ): string {
-    const output: JsonOutput = {};
+    // Gemmo: version the machine-readable envelope.
+    const output: JsonOutput = { schema_version: 1 };
 
     if (sessionId) {
       output.session_id = sessionId;

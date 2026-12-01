@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act } from 'react';
 import { renderWithProviders } from '../../test-utils/render.js';
@@ -24,10 +26,14 @@ vi.mock('@gemmo/core', async (importOriginal) => {
   const original = await importOriginal<typeof import('@gemmo/core')>();
   return {
     ...original,
-    PolicyIntegrityManager: vi.fn().mockImplementation(() => ({
-      acceptIntegrity: mockAcceptIntegrity,
-      checkIntegrity: vi.fn(),
-    })),
+    PolicyIntegrityManager: vi
+      .fn()
+      .mockImplementation(function MockConstructor() {
+        return {
+          acceptIntegrity: mockAcceptIntegrity,
+          checkIntegrity: vi.fn(),
+        };
+      }),
   };
 });
 
@@ -46,7 +52,7 @@ describe('PolicyUpdateDialog', () => {
       identifier: '/test/workspace/.gemini/policies',
       policyDir: '/test/workspace/.gemini/policies',
       newHash: 'test-hash',
-    } as PolicyUpdateConfirmationRequest;
+    };
 
     onClose = vi.fn();
   });

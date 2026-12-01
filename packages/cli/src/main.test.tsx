@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   describe,
   it,
@@ -504,6 +506,8 @@ describe('main.tsx main function kitty protocol', () => {
   >;
 
   beforeEach(() => {
+    // Gemmo: these interactive tests do not enter the sandbox branch.
+    vi.mocked(loadSandboxConfig).mockResolvedValue(undefined);
     // Set no relaunch in tests since process spawning causing issues in tests
     originalEnvNoRelaunch = process.env['GEMINI_CLI_NO_RELAUNCH'];
     process.env['GEMINI_CLI_NO_RELAUNCH'] = 'true';
@@ -1215,14 +1219,13 @@ describe('resolveSessionId', () => {
   });
 
   it('should exit with FATAL_INPUT_ERROR when explicit resume session is missing', async () => {
-    vi.mocked(SessionSelector).mockImplementation(
-      () =>
-        ({
-          resolveSession: vi
-            .fn()
-            .mockRejectedValue(SessionError.noSessionsFound()),
-        }) as unknown as InstanceType<typeof SessionSelector>,
-    );
+    vi.mocked(SessionSelector).mockImplementation(function MockConstructor() {
+      return {
+        resolveSession: vi
+          .fn()
+          .mockRejectedValue(SessionError.noSessionsFound()),
+      } as unknown as InstanceType<typeof SessionSelector>;
+    });
 
     const emitFeedbackSpy = vi.spyOn(coreEvents, 'emitFeedback');
     const processExitSpy = vi
@@ -1253,6 +1256,8 @@ describe('main.tsx main function exit codes', () => {
   let originalIsTTY: boolean | undefined;
 
   beforeEach(() => {
+    // Gemmo: individual sandbox cases opt in explicitly below.
+    vi.mocked(loadSandboxConfig).mockResolvedValue(undefined);
     originalEnvNoRelaunch = process.env['GEMINI_CLI_NO_RELAUNCH'];
     process.env['GEMINI_CLI_NO_RELAUNCH'] = 'true';
     vi.spyOn(process, 'exit').mockImplementation((code) => {
@@ -1399,11 +1404,13 @@ describe('main.tsx main function exit codes', () => {
         await importOriginal<typeof import('./utils/sessionUtils.js')>();
       return {
         ...original,
-        SessionSelector: vi.fn().mockImplementation(() => ({
-          resolveSession: vi
-            .fn()
-            .mockRejectedValue(new Error('Session not found')),
-        })),
+        SessionSelector: vi.fn().mockImplementation(function MockConstructor() {
+          return {
+            resolveSession: vi
+              .fn()
+              .mockRejectedValue(new Error('Session not found')),
+          };
+        }),
       };
     });
 

@@ -81,10 +81,10 @@ describe('runDiagnostics', () => {
     mock = await startMockOllama({
       models: DEFAULT_MOCK_MODELS.filter((m) => m.name === 'qwen3:8b'),
     });
-    // Gemmo: a 12 GiB Mac (E4B fits at 8K); an 8 GiB one gets no
-    // recommendation since E2B was found to need ≈7 GiB.
-    const mac8: HardwareProfile = {
-      totalMemoryBytes: 12 * 1024 ** 3,
+    // Gemmo: the validated 16 GiB M1 baseline recommends MLX, using no
+    // memory estimate from the standard GGUF/CUDA presets.
+    const mac16: HardwareProfile = {
+      totalMemoryBytes: 16 * 1024 ** 3,
       platform: 'darwin',
       arch: 'arm64',
       cpus: 8,
@@ -92,7 +92,7 @@ describe('runDiagnostics', () => {
         {
           vendor: 'apple',
           name: 'Apple Silicon GPU',
-          memoryBytes: 12 * 1024 ** 3,
+          memoryBytes: 16 * 1024 ** 3,
           unified: true,
         },
       ],
@@ -102,14 +102,14 @@ describe('runDiagnostics', () => {
       client: new OllamaClient({ endpoint: mock.url }),
       version: 'test',
       cwd: process.cwd(),
-      hardware: mac8,
+      hardware: mac16,
     });
     expect(byId(report, 'models.installed').remediation).toBe(
-      'Pull the model recommended for this machine: `gemmo models pull gemma4:e4b`.',
+      'Pull the model recommended for this machine: `gemmo models pull gemma4:e4b-mlx`.',
     );
     // gemma4:12b is only the default here, so it is not what to pull.
     expect(byId(report, 'models.selected').remediation).toContain(
-      'gemmo models pull gemma4:e4b',
+      'gemmo models pull gemma4:e4b-mlx',
     );
     // An explicit choice is respected.
     const explicit = await runDiagnostics({
@@ -117,11 +117,31 @@ describe('runDiagnostics', () => {
       client: new OllamaClient({ endpoint: mock.url }),
       version: 'test',
       cwd: process.cwd(),
-      hardware: mac8,
+      hardware: mac16,
     });
     expect(byId(explicit, 'models.selected').remediation).toBe(
       'Pull it: `gemmo models pull gemma4:12b`.',
     );
+
+    // Below the validated MLX baseline, doctor must not undo the hardware
+    // warning by suggesting generic downloads in a later check.
+    const small = await runDiagnostics({
+      runtime: runtime(),
+      client: new OllamaClient({ endpoint: mock.url }),
+      version: 'test',
+      cwd: process.cwd(),
+      hardware: {
+        ...mac16,
+        totalMemoryBytes: 8 * 1024 ** 3,
+        gpus: mac16.gpus.map((g) => ({ ...g, memoryBytes: 8 * 1024 ** 3 })),
+      },
+    });
+    for (const id of ['models.installed', 'models.selected']) {
+      expect(byId(small, id).remediation).toContain(
+        'No automatic recommendation',
+      );
+      expect(byId(small, id).remediation).not.toContain('models pull');
+    }
   });
 
   it('rejects a non-Gemma model even if requested explicitly', async () => {

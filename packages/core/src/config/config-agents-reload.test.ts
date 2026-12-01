@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Config, type ConfigParameters } from './config.js';
 import { createTmpDir, cleanupTmpDir } from '@gemmo/test-utils';
@@ -12,12 +14,14 @@ import * as fs from 'node:fs/promises';
 
 // Mock minimum dependencies that have side effects or external calls
 vi.mock('../core/client.js', () => ({
-  GeminiClient: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    isInitialized: vi.fn().mockReturnValue(true),
-    setTools: vi.fn().mockResolvedValue(undefined),
-    updateSystemInstruction: vi.fn(),
-  })),
+  GeminiClient: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      initialize: vi.fn().mockResolvedValue(undefined),
+      isInitialized: vi.fn().mockReturnValue(true),
+      setTools: vi.fn().mockResolvedValue(undefined),
+      updateSystemInstruction: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock('../core/contentGenerator.js');

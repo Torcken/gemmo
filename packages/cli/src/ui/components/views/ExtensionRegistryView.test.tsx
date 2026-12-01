@@ -4,18 +4,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { renderWithProviders } from '../../../test-utils/render.js';
 import { waitFor } from '../../../test-utils/async.js';
 import { makeFakeConfig } from '@gemmo/core';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { ExtensionRegistryView } from './ExtensionRegistryView.js';
 import { type ExtensionManager } from '../../../config/extension-manager.js';
 import { useExtensionRegistry } from '../../hooks/useExtensionRegistry.js';
 import { useExtensionUpdates } from '../../hooks/useExtensionUpdates.js';
 import { useRegistrySearch } from '../../hooks/useRegistrySearch.js';
 import { type RegistryExtension } from '../../../config/extensionRegistryClient.js';
-import { type UIState } from '../../contexts/UIStateContext.js';
+
 import {
   type SearchListState,
   type GenericListItem,
@@ -75,9 +78,9 @@ const mockExtensions: RegistryExtension[] = [
 
 describe('ExtensionRegistryView', () => {
   let mockExtensionManager: ExtensionManager;
-  let mockOnSelect: ReturnType<typeof vi.fn>;
-  let mockOnClose: ReturnType<typeof vi.fn>;
-  let mockSearch: ReturnType<typeof vi.fn>;
+  let mockOnSelect: Mock;
+  let mockOnClose: Mock;
+  let mockSearch: Mock;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -104,25 +107,27 @@ describe('ExtensionRegistryView', () => {
 
     // Mock useRegistrySearch implementation
     vi.mocked(useRegistrySearch).mockImplementation(
-      (props: { items: GenericListItem[]; onSearch?: (q: string) => void }) =>
-        ({
-          filteredItems: props.items, // Pass through items
-          searchBuffer: {
-            text: '',
-            cursorOffset: 0,
-            viewport: { width: 10, height: 1 },
-            visualCursor: [0, 0] as [number, number],
-            viewportVisualLines: [{ text: '', visualRowIndex: 0 }],
-            visualScrollRow: 0,
-            lines: [''],
-            cursor: [0, 0] as [number, number],
-            selectionAnchor: undefined,
-            handleInput: vi.fn(() => false),
-          } as unknown as TextBuffer,
-          searchQuery: '',
-          setSearchQuery: vi.fn(),
-          maxLabelWidth: 10,
-        }) as unknown as SearchListState<GenericListItem>,
+      (props: {
+        items: GenericListItem[];
+        onSearch?: (q: string) => void;
+      }) => ({
+        filteredItems: props.items, // Pass through items
+        searchBuffer: {
+          text: '',
+          cursorOffset: 0,
+          viewport: { width: 10, height: 1 },
+          visualCursor: [0, 0] as [number, number],
+          viewportVisualLines: [{ text: '', visualRowIndex: 0 }],
+          visualScrollRow: 0,
+          lines: [''],
+          cursor: [0, 0] as [number, number],
+          selectionAnchor: undefined,
+          handleInput: vi.fn(() => false),
+        } as unknown as TextBuffer,
+        searchQuery: '',
+        setSearchQuery: vi.fn(),
+        maxLabelWidth: 10,
+      }),
     );
   });
 
@@ -141,7 +146,7 @@ describe('ExtensionRegistryView', () => {
           historyManager: {
             addItem: vi.fn(),
           } as unknown as UseHistoryManagerReturn,
-        } as Partial<UIState>,
+        },
       },
     );
 
@@ -190,7 +195,7 @@ describe('ExtensionRegistryView', () => {
           searchQuery: 'test query',
           setSearchQuery: vi.fn(),
           maxLabelWidth: 10,
-        } as unknown as SearchListState<GenericListItem>;
+        };
       },
     );
 

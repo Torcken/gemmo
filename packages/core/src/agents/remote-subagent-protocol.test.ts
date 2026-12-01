@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   describe,
   it,
@@ -25,11 +27,13 @@ import type { A2AAuthProvider } from './auth-provider/types.js';
 
 // Mock A2AClientManager at module level
 vi.mock('./a2a-client-manager.js', () => ({
-  A2AClientManager: vi.fn().mockImplementation(() => ({
-    getClient: vi.fn(),
-    loadAgent: vi.fn(),
-    sendMessageStream: vi.fn(),
-  })),
+  A2AClientManager: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      getClient: vi.fn(),
+      loadAgent: vi.fn(),
+      sendMessageStream: vi.fn(),
+    };
+  }),
 }));
 
 // Mock A2AAuthProviderFactory

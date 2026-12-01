@@ -96,7 +96,6 @@ let keychainAvailabilityListener:
 let tokenStorageTypeListener:
   | ((event: TokenStorageInitializationEvent) => void)
   | undefined = undefined;
-const telemetryBuffer: Array<() => void | Promise<void>> = [];
 let activeTelemetryEmail: string | undefined;
 
 export function isTelemetrySdkInitialized(): boolean {
@@ -104,25 +103,10 @@ export function isTelemetrySdkInitialized(): boolean {
 }
 
 export function bufferTelemetryEvent(fn: () => void | Promise<void>): void {
+  // Gemmo: disabled telemetry must not retain closures indefinitely.
   if (telemetryInitialized) {
     // eslint-disable-next-line @typescript-eslint/no-floating-promises
     fn();
-  } else {
-    telemetryBuffer.push(fn);
-  }
-}
-
-async function flushTelemetryBuffer(): Promise<void> {
-  if (!telemetryInitialized) return;
-  while (telemetryBuffer.length > 0) {
-    const fn = telemetryBuffer.shift();
-    if (fn) {
-      try {
-        await fn();
-      } catch (e) {
-        debugLogger.error('Error executing buffered telemetry event', e);
-      }
-    }
   }
 }
 
@@ -405,7 +389,6 @@ export async function initializeTelemetry(
     }
 
     telemetryInitialized = true;
-    void flushTelemetryBuffer();
   } catch (error) {
     debugLogger.error('Error starting OpenTelemetry SDK:', error);
   }

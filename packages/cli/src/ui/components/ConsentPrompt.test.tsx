@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { Text } from 'ink';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '../../test-utils/render.js';
@@ -13,11 +15,15 @@ import { RadioButtonSelect } from './shared/RadioButtonSelect.js';
 import { MarkdownDisplay } from '../utils/MarkdownDisplay.js';
 
 vi.mock('./shared/RadioButtonSelect.js', () => ({
-  RadioButtonSelect: vi.fn(() => null),
+  RadioButtonSelect: vi.fn(function MockConstructor() {
+    return null;
+  }),
 }));
 
 vi.mock('../utils/MarkdownDisplay.js', () => ({
-  MarkdownDisplay: vi.fn(() => null),
+  MarkdownDisplay: vi.fn(function MockConstructor() {
+    return null;
+  }),
 }));
 
 const MockedRadioButtonSelect = vi.mocked(RadioButtonSelect);

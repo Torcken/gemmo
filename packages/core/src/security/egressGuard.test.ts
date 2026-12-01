@@ -32,6 +32,26 @@ async function withLocalServer<T>(
 }
 
 describe('egress guard', () => {
+  it('retains only the last 256 blocked attempts without skipping enforcement', async () => {
+    let blocked = 0;
+    installEgressGuard({
+      onBlocked: () => {
+        blocked++;
+      },
+    });
+    for (let index = 0; index < 300; index++) {
+      await new Promise<void>((resolve) => {
+        net
+          .connect(443, `blocked-${index}.example`)
+          .on('error', () => resolve());
+      });
+    }
+    expect(blocked).toBe(300);
+    const history = getBlockedConnections();
+    expect(history).toHaveLength(256);
+    expect(history[0].host).toBe('blocked-44.example');
+    expect(history.at(-1)?.host).toBe('blocked-299.example');
+  });
   it('allows loopback connections through fetch', async () => {
     installEgressGuard();
     await withLocalServer(async (port) => {

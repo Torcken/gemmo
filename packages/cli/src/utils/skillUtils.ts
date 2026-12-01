@@ -8,7 +8,7 @@ import { SettingScope } from '../config/settings.js';
 import type { SkillActionResult } from './skillSettings.js';
 import { Storage, loadSkillsFromDir, type SkillDefinition } from '@gemmo/core';
 import { cloneFromGit } from '../config/extensions/github.js';
-// Gemmo: ZIPs go through extractZipSafely (extract-zip follows symlinks).
+// Gemmo: ZIPs go through extractZipSafely to reject links and escaping paths.
 import { extractZipSafely } from './safeZip.js';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';

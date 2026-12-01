@@ -295,6 +295,8 @@ const renderComposer = async (
 
 describe('Composer', () => {
   beforeEach(() => {
+    // Gemmo: reset module-mock implementations between cases in Vitest 4.
+    vi.resetAllMocks();
     vi.useFakeTimers();
     composerTestControls.suggestionsVisible = false;
     composerTestControls.isAlternateBuffer = false;

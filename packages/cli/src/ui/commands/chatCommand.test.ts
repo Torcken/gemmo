@@ -4,7 +4,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  vi,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+} from 'vitest';
 
 import type { SlashCommand, CommandContext } from './types.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
@@ -41,11 +51,11 @@ describe('chatCommand', () => {
   const mockExport = vi.mocked(exportHistoryToFile);
 
   let mockContext: CommandContext;
-  let mockGetChat: ReturnType<typeof vi.fn>;
-  let mockSaveCheckpoint: ReturnType<typeof vi.fn>;
-  let mockLoadCheckpoint: ReturnType<typeof vi.fn>;
-  let mockDeleteCheckpoint: ReturnType<typeof vi.fn>;
-  let mockGetHistory: ReturnType<typeof vi.fn>;
+  let mockGetChat: Mock;
+  let mockSaveCheckpoint: Mock;
+  let mockLoadCheckpoint: Mock;
+  let mockDeleteCheckpoint: Mock;
+  let mockGetHistory: Mock;
 
   const getSubCommand = (
     name: 'list' | 'save' | 'resume' | 'delete' | 'share',
@@ -149,7 +159,7 @@ describe('chatCommand', () => {
   describe('save subcommand', () => {
     let saveCommand: SlashCommand;
     const tag = 'my-tag';
-    let mockCheckpointExists: ReturnType<typeof vi.fn>;
+    let mockCheckpointExists: Mock;
 
     beforeEach(() => {
       saveCommand = getSubCommand('save');
@@ -691,11 +701,11 @@ Hello
 
 Hi there!`;
 
-      const result = serializeHistoryToMarkdown(history as Content[]);
+      const result = serializeHistoryToMarkdown(history);
       expect(result).toBe(expectedMarkdown);
     });
     describe('debug subcommand', () => {
-      let mockGetLatestApiRequest: ReturnType<typeof vi.fn>;
+      let mockGetLatestApiRequest: Mock;
 
       beforeEach(() => {
         mockGetLatestApiRequest = vi.fn();

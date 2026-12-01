@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
+  type Mock,
   vi,
   type MockedFunction,
   describe,
@@ -125,14 +128,20 @@ vi.mock('@gemmo/core', async (importOriginal) => {
     ExtensionDisableEvent: vi.fn(),
     ExtensionIntegrityManager: vi
       .fn()
-      .mockImplementation(() => mockIntegrityManager),
-    KeychainTokenStorage: vi.fn().mockImplementation(() => ({
-      getSecret: vi.fn(),
-      setSecret: vi.fn(),
-      deleteSecret: vi.fn(),
-      listSecrets: vi.fn(),
-      isAvailable: vi.fn().mockResolvedValue(true),
-    })),
+      .mockImplementation(function MockConstructor() {
+        return mockIntegrityManager;
+      }),
+    KeychainTokenStorage: vi
+      .fn()
+      .mockImplementation(function MockConstructor() {
+        return {
+          getSecret: vi.fn(),
+          setSecret: vi.fn(),
+          deleteSecret: vi.fn(),
+          listSecrets: vi.fn(),
+          isAvailable: vi.fn().mockResolvedValue(true),
+        };
+      }),
     loadAgentsFromDirectory: vi
       .fn()
       .mockImplementation(async () => ({ agents: [], errors: [] })),
@@ -149,11 +158,11 @@ vi.mock('child_process', async (importOriginal) => {
 });
 
 interface MockKeychainStorage {
-  getSecret: ReturnType<typeof vi.fn>;
-  setSecret: ReturnType<typeof vi.fn>;
-  deleteSecret: ReturnType<typeof vi.fn>;
-  listSecrets: ReturnType<typeof vi.fn>;
-  isAvailable: ReturnType<typeof vi.fn>;
+  getSecret: Mock;
+  setSecret: Mock;
+  deleteSecret: Mock;
+  listSecrets: Mock;
+  isAvailable: Mock;
 }
 
 describe('extension tests', () => {
@@ -189,9 +198,11 @@ describe('extension tests', () => {
         .mockImplementation(async () => Object.keys(keychainData)),
       isAvailable: vi.fn().mockResolvedValue(true),
     };
-    (
-      KeychainTokenStorage as unknown as ReturnType<typeof vi.fn>
-    ).mockImplementation(() => mockKeychainStorage);
+    (KeychainTokenStorage as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return mockKeychainStorage;
+      },
+    );
     vi.mocked(loadAgentsFromDirectory).mockResolvedValue({
       agents: [],
       errors: [],

@@ -4,10 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { renderWithProviders } from '../../../test-utils/render.js';
 import { waitFor } from '../../../test-utils/async.js';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { ExtensionDetails } from './ExtensionDetails.js';
 import { type RegistryExtension } from '../../../config/extensionRegistryClient.js';
 import { ExtensionUpdateState } from '../../state/extensions.js';
@@ -39,9 +42,9 @@ const linkableExtension: RegistryExtension = {
 };
 
 describe('ExtensionDetails', () => {
-  let mockOnBack: ReturnType<typeof vi.fn>;
-  let mockOnInstall: ReturnType<typeof vi.fn>;
-  let mockOnLink: ReturnType<typeof vi.fn>;
+  let mockOnBack: Mock;
+  let mockOnInstall: Mock;
+  let mockOnLink: Mock;
 
   beforeEach(() => {
     mockOnBack = vi.fn();

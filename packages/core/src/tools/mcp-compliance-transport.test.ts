@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi } from 'vitest';
+
 import { McpComplianceTransport } from './mcp-compliance-transport.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
@@ -14,9 +17,9 @@ describe('McpComplianceTransport', () => {
   const createMockTransport = () => {
     const transport = new EventEmitter() as unknown as Transport &
       EventEmitter & {
-        start: ReturnType<typeof vi.fn>;
-        close: ReturnType<typeof vi.fn>;
-        send: ReturnType<typeof vi.fn>;
+        start: Mock;
+        close: Mock;
+        send: Mock;
       };
     transport.start = vi.fn().mockResolvedValue(undefined);
     transport.close = vi.fn().mockResolvedValue(undefined);

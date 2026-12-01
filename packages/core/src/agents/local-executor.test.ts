@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   describe,
   it,
@@ -72,7 +74,6 @@ import {
   type Part,
   type GenerateContentResponse,
   type Content,
-  type PartListUnion,
   type Tool,
   type CallableTool,
   type FunctionDeclaration,
@@ -120,10 +121,7 @@ import {
 
 import { CompressionStatus } from '../core/turn.js';
 import { ChatCompressionService } from '../context/chatCompressionService.js';
-import type {
-  ModelConfigKey,
-  ResolvedModelConfig,
-} from '../services/modelConfigService.js';
+import type { ResolvedModelConfig } from '../services/modelConfigService.js';
 import { getModelConfigAlias, type AgentRegistry } from './registry.js';
 import type { ModelRouterService } from '../routing/modelRouterService.js';
 
@@ -143,9 +141,13 @@ vi.mock('../context/chatCompressionService.js', async (importOriginal) => {
     >();
   return {
     ...actual,
-    ChatCompressionService: vi.fn().mockImplementation(() => ({
-      compress: mockCompress,
-    })),
+    ChatCompressionService: vi
+      .fn()
+      .mockImplementation(function MockConstructor() {
+        return {
+          compress: mockCompress,
+        };
+      }),
   };
 });
 
@@ -153,17 +155,19 @@ vi.mock('../core/geminiChat.js', () => ({
   StreamEventType: {
     CHUNK: 'chunk',
   },
-  GeminiChat: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn(),
-    sendMessageStream: mockSendMessageStream,
-    getHistory: vi.fn((_curated?: boolean) => [...mockChatHistory]),
-    setHistory: mockSetHistory,
-    setSystemInstruction: mockSetSystemInstruction,
-    recordCompletedToolCalls: mockRecordCompletedToolCalls,
-    getChatRecordingService: vi.fn().mockReturnValue({
-      saveSummary: mockSaveSummary,
-    }),
-  })),
+  GeminiChat: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      initialize: vi.fn(),
+      sendMessageStream: mockSendMessageStream,
+      getHistory: vi.fn((_curated?: boolean) => [...mockChatHistory]),
+      setHistory: mockSetHistory,
+      setSystemInstruction: mockSetSystemInstruction,
+      recordCompletedToolCalls: mockRecordCompletedToolCalls,
+      getChatRecordingService: vi.fn().mockReturnValue({
+        saveSummary: mockSaveSummary,
+      }),
+    };
+  }),
 }));
 
 vi.mock('./agent-scheduler.js', () => ({
@@ -339,7 +343,7 @@ const getMockMessageParams = (callIndex: number) => {
   return {
     modelConfigKey: call[0],
     message: call[1],
-  } as { modelConfigKey: ModelConfigKey; message: PartListUnion };
+  };
 };
 
 let mockConfig: Config;
@@ -453,29 +457,32 @@ describe('LocalAgentExecutor', () => {
     mockedPromptIdContext.getStore.mockReset();
     mockedPromptIdContext.run.mockImplementation((_id, fn) => fn());
 
-    (ChatCompressionService as Mock).mockImplementation(() => ({
-      compress: mockCompress,
-    }));
+    (ChatCompressionService as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          compress: mockCompress,
+        };
+      },
+    );
     mockCompress.mockResolvedValue({
       newHistory: null,
       info: { compressionStatus: CompressionStatus.NOOP },
     });
 
-    MockedGeminiChat.mockImplementation(
-      () =>
-        ({
-          initialize: vi.fn(),
-          sendMessageStream: mockSendMessageStream,
-          setSystemInstruction: mockSetSystemInstruction,
-          getHistory: vi.fn((_curated?: boolean) => [...mockChatHistory]),
-          getLastPromptTokenCount: vi.fn(() => 100),
-          setHistory: mockSetHistory,
-          recordCompletedToolCalls: mockRecordCompletedToolCalls,
-          getChatRecordingService: vi.fn().mockReturnValue({
-            saveSummary: mockSaveSummary,
-          }),
-        }) as unknown as GeminiChat,
-    );
+    MockedGeminiChat.mockImplementation(function MockConstructor() {
+      return {
+        initialize: vi.fn(),
+        sendMessageStream: mockSendMessageStream,
+        setSystemInstruction: mockSetSystemInstruction,
+        getHistory: vi.fn((_curated?: boolean) => [...mockChatHistory]),
+        getLastPromptTokenCount: vi.fn(() => 100),
+        setHistory: mockSetHistory,
+        recordCompletedToolCalls: mockRecordCompletedToolCalls,
+        getChatRecordingService: vi.fn().mockReturnValue({
+          saveSummary: mockSaveSummary,
+        }),
+      } as unknown as GeminiChat;
+    });
 
     vi.useFakeTimers();
 
@@ -921,9 +928,9 @@ describe('LocalAgentExecutor', () => {
       ).prepareToolsList();
 
       // Filter for the specific tool schema
-      const foundSchemas = (
-        toolsList as unknown as FunctionDeclaration[]
-      ).filter((t: FunctionDeclaration) => t.name === 'instantiated_tool');
+      const foundSchemas = toolsList.filter(
+        (t: FunctionDeclaration) => t.name === 'instantiated_tool',
+      );
 
       // Assert that there is exactly ONE schema for this tool
       expect(foundSchemas).toHaveLength(1);
@@ -934,7 +941,7 @@ describe('LocalAgentExecutor', () => {
       const { toolConfig: _, ...definition } = fullDefinition;
 
       const executor = await LocalAgentExecutor.create(
-        definition as LocalAgentDefinition,
+        definition,
         mockConfig,
         onActivity,
       );
@@ -1950,7 +1957,7 @@ describe('LocalAgentExecutor', () => {
     it('should throw and log if GeminiChat creation fails', async () => {
       const definition = createTestDefinition();
       const initError = new Error('Chat creation failed');
-      MockedGeminiChat.mockImplementationOnce(() => {
+      MockedGeminiChat.mockImplementationOnce(function MockConstructor() {
         throw initError;
       });
 

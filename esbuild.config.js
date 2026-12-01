@@ -7,8 +7,13 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { wasmLoader } from 'esbuild-plugin-wasm';
+// Gemmo: distribute full third-party license/notice texts with all bundle parts.
+import {
+  collectLicenseNotices,
+  writeLicenseNotices,
+} from './scripts/license-notices.js';
 
 let esbuild;
 try {
@@ -56,7 +61,6 @@ function createWasmPlugins() {
 
 const external = [
   '@lydell/node-pty',
-  'node-pty',
   '@lydell/node-pty-darwin-arm64',
   '@lydell/node-pty-darwin-x64',
   '@lydell/node-pty-linux-x64',
@@ -72,6 +76,8 @@ const baseConfig = {
   external,
   loader: { '.node': 'file' },
   write: true,
+  metafile: true,
+  legalComments: 'inline',
 };
 
 const commonAliases = {
@@ -147,21 +153,44 @@ const workerConfig = {
 rmSync('bundle', { recursive: true, force: true });
 
 // Gemmo: the upstream A2A server bundle was removed with packages/a2a-server.
-Promise.allSettled([
-  esbuild.build(cliConfig).then(({ metafile }) => {
-    if (process.env.DEV === 'true') {
-      writeFileSync('./bundle/esbuild.json', JSON.stringify(metafile, null, 2));
+Promise.allSettled([esbuild.build(cliConfig), esbuild.build(workerConfig)])
+  .then((results) => {
+    const [cliResult, workerResult] = results;
+    if (cliResult.status === 'rejected') {
+      console.error('gemmo.js build failed:', cliResult.reason);
+      process.exit(1);
     }
-  }),
-  esbuild.build(workerConfig),
-]).then((results) => {
-  const [cliResult, workerResult] = results;
-  if (cliResult.status === 'rejected') {
-    console.error('gemmo.js build failed:', cliResult.reason);
-    process.exit(1);
-  }
-  if (workerResult.status === 'rejected') {
-    console.error('worker-entry.js build failed:', workerResult.reason);
-    process.exit(1);
-  }
-});
+    if (workerResult.status === 'rejected') {
+      console.error('worker-entry.js build failed:', workerResult.reason);
+      process.exit(1);
+    }
+    if (process.env.DEV === 'true') {
+      writeFileSync(
+        './bundle/esbuild.json',
+        JSON.stringify(cliResult.value.metafile, null, 2),
+      );
+    }
+    const count = writeLicenseNotices(
+      path.join(__dirname, 'bundle/third_party'),
+      [
+        collectLicenseNotices(cliResult.value.metafile, __dirname),
+        collectLicenseNotices(workerResult.value.metafile, __dirname),
+        JSON.parse(
+          readFileSync(
+            path.join(
+              __dirname,
+              'packages/devtools/dist/client/third-party.json',
+            ),
+            'utf8',
+          ),
+        ),
+      ],
+    );
+    console.log(
+      `Preserved license notices for ${count} bundled dependency versions.`,
+    );
+  })
+  .catch((error) => {
+    console.error('License attribution build failed:', error);
+    process.exitCode = 1;
+  });

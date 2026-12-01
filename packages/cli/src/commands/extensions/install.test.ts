@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: make constructor mocks compatible with Vitest 4.
+
 import {
   describe,
   it,
@@ -34,10 +36,14 @@ const {
 } = vi.hoisted(() => {
   const mockLoadExtensions = vi.fn();
   const mockInstallOrUpdateExtension = vi.fn();
-  const mockExtensionManager = vi.fn().mockImplementation(() => ({
-    loadExtensions: mockLoadExtensions,
-    installOrUpdateExtension: mockInstallOrUpdateExtension,
-  }));
+  const mockExtensionManager = vi
+    .fn()
+    .mockImplementation(function MockExtensionManager() {
+      return {
+        loadExtensions: mockLoadExtensions,
+        installOrUpdateExtension: mockInstallOrUpdateExtension,
+      };
+    });
 
   return {
     mockLoadExtensions,

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { render } from '../../test-utils/render.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { BackgroundTaskDisplay } from './BackgroundTaskDisplay.js';
@@ -80,24 +82,24 @@ vi.mock('../contexts/MouseContext.js', () => ({
 // Mock ScrollableList
 vi.mock('./shared/ScrollableList.js', () => ({
   SCROLL_TO_ITEM_END: 999999,
-  ScrollableList: vi.fn(
-    ({
-      data,
-      renderItem,
-    }: {
-      data: BackgroundTask[];
-      renderItem: (props: {
-        item: BackgroundTask;
-        index: number;
-      }) => React.ReactNode;
-    }) => (
+  ScrollableList: vi.fn(function MockConstructor({
+    data,
+    renderItem,
+  }: {
+    data: BackgroundTask[];
+    renderItem: (props: {
+      item: BackgroundTask;
+      index: number;
+    }) => React.ReactNode;
+  }) {
+    return (
       <Box flexDirection="column">
         {data.map((item: BackgroundTask, index: number) => (
           <Box key={index}>{renderItem({ item, index })}</Box>
         ))}
       </Box>
-    ),
-  ),
+    );
+  }),
 }));
 
 afterEach(() => {

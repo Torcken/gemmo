@@ -177,7 +177,7 @@ async function firstRun(
       exitCode: 1,
       message:
         intro +
-        `${rec.reason}\nYou can still try: gemmo models pull gemma4:e2b`,
+        `${rec.reason}\nSee docs/OLLAMA.md for hardware requirements and manual model selection.`,
     };
   }
   const where = rec.placement === 'gpu' ? 'on the GPU' : 'on the CPU';

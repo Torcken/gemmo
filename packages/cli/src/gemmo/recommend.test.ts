@@ -40,6 +40,36 @@ const apple = (gib: number): GpuInfo => ({
 });
 
 describe('recommendModel', () => {
+  const mac = (ram: number): HardwareProfile => ({
+    ...machine(ram, [apple(ram)]),
+    platform: 'darwin',
+    arch: 'arm64',
+  });
+
+  it('recommends the validated MLX starting point on Apple Silicon', () => {
+    for (const ram of [16, 32, 64]) {
+      const r = recommendModel(mac(ram));
+      expect(r).toMatchObject({ tag: 'gemma4:e4b-mlx', placement: 'gpu' });
+      // CUDA profiles must never be presented as measured MLX sizing.
+      expect(r.numCtx).toBeUndefined();
+      expect(r.approxMemoryGiB).toBeUndefined();
+      expect(r.alsoFits).toEqual([]);
+      expect(r.reason).toContain('not calibrated');
+      expect(r.reason).toContain('doctor --load');
+    }
+  });
+
+  it('withholds MLX recommendations below the validated hardware baseline', () => {
+    expect(recommendModel(mac(8))).toMatchObject({ placement: 'none' });
+    expect(recommendModel(mac(8)).tag).toBeUndefined();
+    expect(recommendModel({ ...mac(16), gpus: [] }).tag).toBeUndefined();
+  });
+
+  it('keeps Intel Mac recommendations on the standard CPU path', () => {
+    const r = recommendModel({ ...machine(64), platform: 'darwin' });
+    expect(r).toMatchObject({ tag: 'gemma4:e4b', placement: 'cpu' });
+  });
+
   it('recommends the default 12B when it fits in VRAM', () => {
     const r = recommendModel(machine(32, [nvidia('RTX 4070', 12)]));
     expect(r).toMatchObject({ tag: 'gemma4:12b', placement: 'gpu' });

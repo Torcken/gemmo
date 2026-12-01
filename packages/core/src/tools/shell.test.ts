@@ -1008,6 +1008,22 @@ EOF`;
   });
 
   describe('shouldConfirmExecute', () => {
+    it('saves reviewed command prefixes instead of authorizing every root subcommand', async () => {
+      const invocation = shellTool.build({ command: 'git status && npm test' });
+      const result = invocation.getPolicyUpdateOptions?.(
+        ToolConfirmationOutcome.ProceedAlways,
+      );
+      expect(result?.commandPrefix).toEqual(['git status', 'npm test']);
+      const confirmation = await invocation.shouldConfirmExecute(
+        new AbortController().signal,
+      );
+      if (confirmation && confirmation.type === 'exec') {
+        expect(confirmation.approvalPrefixes).toEqual([
+          'git status',
+          'npm test',
+        ]);
+      }
+    });
     it('should request confirmation for a new command and allowlist it on "Always"', async () => {
       const params = { command: 'ls -la' };
       const invocation = shellTool.build(params);

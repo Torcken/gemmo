@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { deleteStoredSession, type Config } from '@gemmo/core';
 import { listSessions, deleteSession } from './sessions.js';
 import { SessionSelector, type SessionInfo } from './sessionUtils.js';
@@ -33,7 +44,7 @@ vi.mock('@gemmo/core', async () => {
 
 describe('listSessions', () => {
   let mockConfig: Config;
-  let mockListSessions: ReturnType<typeof vi.fn>;
+  let mockListSessions: Mock;
 
   beforeEach(() => {
     // Create mock config
@@ -48,12 +59,11 @@ describe('listSessions', () => {
     mockListSessions = vi.fn();
 
     // Mock SessionSelector constructor to return object with listSessions method
-    vi.mocked(SessionSelector).mockImplementation(
-      () =>
-        ({
-          listSessions: mockListSessions,
-        }) as unknown as InstanceType<typeof SessionSelector>,
-    );
+    vi.mocked(SessionSelector).mockImplementation(function MockConstructor() {
+      return {
+        listSessions: mockListSessions,
+      } as unknown as InstanceType<typeof SessionSelector>;
+    });
   });
 
   afterEach(() => {
@@ -333,8 +343,8 @@ describe('listSessions', () => {
 
 describe('deleteSession', () => {
   let mockConfig: Config;
-  let mockListSessions: ReturnType<typeof vi.fn>;
-  let mockDeleteSession: ReturnType<typeof vi.fn>;
+  let mockListSessions: Mock;
+  let mockDeleteSession: Mock;
 
   beforeEach(() => {
     // Create mock config
@@ -351,12 +361,11 @@ describe('deleteSession', () => {
     mockDeleteSession.mockReset();
 
     // Mock SessionSelector constructor
-    vi.mocked(SessionSelector).mockImplementation(
-      () =>
-        ({
-          listSessions: mockListSessions,
-        }) as unknown as InstanceType<typeof SessionSelector>,
-    );
+    vi.mocked(SessionSelector).mockImplementation(function MockConstructor() {
+      return {
+        listSessions: mockListSessions,
+      } as unknown as InstanceType<typeof SessionSelector>;
+    });
   });
 
   afterEach(() => {

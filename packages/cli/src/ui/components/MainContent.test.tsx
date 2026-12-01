@@ -6,7 +6,12 @@
 
 import { renderWithProviders } from '../../test-utils/render.js';
 import { createMockSettings } from '../../test-utils/settings.js';
-import { makeFakeConfig, CoreToolCallStatus } from '@gemmo/core';
+import {
+  makeFakeConfig,
+  CoreToolCallStatus,
+  validatePlanPath,
+  validatePlanContent,
+} from '@gemmo/core';
 import { waitFor } from '../../test-utils/async.js';
 import { MainContent } from './MainContent.js';
 import { Composer } from './Composer.js';
@@ -390,14 +395,15 @@ describe('MainContent', () => {
   };
 
   beforeEach(() => {
+    // Gemmo: each case starts without a pending confirmation from a prior render.
+    vi.mocked(useConfirmingTool).mockReturnValue(null);
     vi.mocked(useAlternateBuffer).mockReturnValue(false);
-    mockUseSettings.mockReturnValue({
-      merged: {
-        ui: {
-          inlineThinkingMode: 'off',
-        },
-      },
-    });
+    // Gemmo: provide complete defaults and explicit plan-validation behavior.
+    mockUseSettings.mockReturnValue(
+      createMockSettings({ ui: { inlineThinkingMode: 'off' } }),
+    );
+    vi.mocked(validatePlanPath).mockResolvedValue(null);
+    vi.mocked(validatePlanContent).mockResolvedValue(null);
   });
 
   afterEach(() => {

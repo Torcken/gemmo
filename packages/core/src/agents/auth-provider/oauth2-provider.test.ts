@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { OAuth2AuthProvider } from './oauth2-provider.js';
 import type { OAuth2AuthConfig } from './types.js';
 import type { AgentCard } from '@a2a-js/sdk';
@@ -15,20 +18,28 @@ vi.mock('@a2a-js/sdk/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@a2a-js/sdk/client')>();
   return {
     ...actual,
-    DefaultAgentCardResolver: vi.fn().mockImplementation(() => ({
-      resolve: mockResolve,
-    })),
+    DefaultAgentCardResolver: vi
+      .fn()
+      .mockImplementation(function MockConstructor() {
+        return {
+          resolve: mockResolve,
+        };
+      }),
   };
 });
 
 // Mock all external dependencies.
 vi.mock('../../mcp/oauth-token-storage.js', () => {
-  const MCPOAuthTokenStorage = vi.fn().mockImplementation(() => ({
-    getCredentials: vi.fn().mockResolvedValue(null),
-    saveToken: vi.fn().mockResolvedValue(undefined),
-    deleteCredentials: vi.fn().mockResolvedValue(undefined),
-    isTokenExpired: vi.fn().mockReturnValue(false),
-  }));
+  const MCPOAuthTokenStorage = vi
+    .fn()
+    .mockImplementation(function MockConstructor() {
+      return {
+        getCredentials: vi.fn().mockResolvedValue(null),
+        saveToken: vi.fn().mockResolvedValue(undefined),
+        deleteCredentials: vi.fn().mockResolvedValue(undefined),
+        isTokenExpired: vi.fn().mockReturnValue(false),
+      };
+    });
   return { MCPOAuthTokenStorage };
 });
 
@@ -113,10 +124,10 @@ function getTokenStorage() {
   // Access the mocked MCPOAuthTokenStorage instance created in the constructor.
   const instance = vi.mocked(MCPOAuthTokenStorage).mock.results.at(-1)!.value;
   return instance as {
-    getCredentials: ReturnType<typeof vi.fn>;
-    saveToken: ReturnType<typeof vi.fn>;
-    deleteCredentials: ReturnType<typeof vi.fn>;
-    isTokenExpired: ReturnType<typeof vi.fn>;
+    getCredentials: Mock;
+    saveToken: Mock;
+    deleteCredentials: Mock;
+    isTokenExpired: Mock;
   };
 }
 
@@ -690,7 +701,7 @@ describe('OAuth2AuthProvider', () => {
             },
           },
         },
-      } as unknown as AgentCard);
+      });
 
       // No agentCard passed to constructor — only agentCardUrl.
       const provider = new OAuth2AuthProvider(

@@ -4,10 +4,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
 import type { Config } from '../config/config.js';
 import { Storage } from '../config/storage.js';
 import {
@@ -34,7 +45,7 @@ vi.mock('../config/storage.js', () => ({
 
 describe('memory commands', () => {
   let mockConfig: Config;
-  let mockMemoryContextRefresh: ReturnType<typeof vi.fn>;
+  let mockMemoryContextRefresh: Mock;
 
   beforeEach(() => {
     mockMemoryContextRefresh = vi.fn().mockResolvedValue(undefined);

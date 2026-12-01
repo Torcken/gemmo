@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  vi,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { mcpCommand } from './mcpCommand.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import {
@@ -16,7 +27,6 @@ import {
   type MessageBus,
 } from '@gemmo/core';
 
-import type { CallableTool } from '@google/genai';
 import { MessageType, type HistoryItemMcpStatus } from '../types.js';
 
 vi.mock('@gemmo/core', async (importOriginal) => {
@@ -26,13 +36,17 @@ vi.mock('@gemmo/core', async (importOriginal) => {
     ...actual,
     getMCPServerStatus: vi.fn(),
     getMCPDiscoveryState: vi.fn(),
-    MCPOAuthProvider: vi.fn(() => ({
-      authenticate: mockAuthenticate,
-    })),
-    MCPOAuthTokenStorage: vi.fn(() => ({
-      getToken: vi.fn(),
-      isTokenExpired: vi.fn(),
-    })),
+    MCPOAuthProvider: vi.fn(function MockConstructor() {
+      return {
+        authenticate: mockAuthenticate,
+      };
+    }),
+    MCPOAuthTokenStorage: vi.fn(function MockConstructor() {
+      return {
+        getToken: vi.fn(),
+        isTokenExpired: vi.fn(),
+      };
+    }),
   };
 });
 
@@ -52,7 +66,7 @@ const createMockMCPTool = (
     {
       callTool: vi.fn(),
       tool: vi.fn(),
-    } as unknown as CallableTool,
+    },
     serverName,
     name,
     description || 'Mock tool description',
@@ -69,15 +83,15 @@ const createMockMCPTool = (
 describe('mcpCommand', () => {
   let mockContext: ReturnType<typeof createMockCommandContext>;
   let mockConfig: {
-    getToolRegistry: ReturnType<typeof vi.fn>;
-    getMcpServers: ReturnType<typeof vi.fn>;
-    getBlockedMcpServers: ReturnType<typeof vi.fn>;
-    getPromptRegistry: ReturnType<typeof vi.fn>;
-    getGeminiClient: ReturnType<typeof vi.fn>;
-    getMcpClientManager: ReturnType<typeof vi.fn>;
-    getResourceRegistry: ReturnType<typeof vi.fn>;
-    setUserInteractedWithMcp: ReturnType<typeof vi.fn>;
-    getLastMcpError: ReturnType<typeof vi.fn>;
+    getToolRegistry: Mock;
+    getMcpServers: Mock;
+    getBlockedMcpServers: Mock;
+    getPromptRegistry: Mock;
+    getGeminiClient: Mock;
+    getMcpClientManager: Mock;
+    getResourceRegistry: Mock;
+    setUserInteractedWithMcp: Mock;
+    getLastMcpError: Mock;
   };
 
   beforeEach(() => {

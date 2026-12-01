@@ -33,6 +33,9 @@ describe('readStdin', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Gemmo: truncation can leave queued mock reads; Vitest 4 no longer
+    // discards them through restoreAllMocks after the previous case.
+    mockStdin.read.mockReset();
     originalStdin = process.stdin;
 
     // Replace process.stdin with our mock

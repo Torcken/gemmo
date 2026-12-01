@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
 import { PassThrough } from 'node:stream';
 
 vi.mock('node:fs', () => ({
@@ -30,7 +41,7 @@ import { TerminalCapabilityManager } from './terminalCapabilityManager.js';
 type TestStdin = PassThrough & {
   isTTY: boolean;
   isRaw: boolean;
-  setRawMode: ReturnType<typeof vi.fn>;
+  setRawMode: Mock;
 };
 
 describe('TerminalCapabilityManager stdin flow state', () => {

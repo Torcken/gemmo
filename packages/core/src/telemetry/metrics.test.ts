@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   describe,
   it,
@@ -1531,7 +1533,7 @@ describe('Telemetry Metrics', () => {
       it('should skip recording when baseline is zero', async () => {
         // Access the actual mocked module
         const mockedModule = (await vi.importMock('@opentelemetry/api')) as {
-          diag: { warn: ReturnType<typeof vi.fn> };
+          diag: { warn: Mock };
         };
         const diagSpy = vi.spyOn(mockedModule.diag, 'warn');
 

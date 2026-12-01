@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import {
+  type Mock,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import * as ClientLib from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import * as SdkClientStdioLib from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -12,7 +23,7 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { AuthProviderType, type Config } from '../config/config.js';
 import { MCPOAuthProvider } from '../mcp/oauth-provider.js';
 import { MCPOAuthTokenStorage } from '../mcp/oauth-token-storage.js';
@@ -148,11 +159,15 @@ describe('mcp-client', () => {
         }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -233,11 +248,15 @@ describe('mcp-client', () => {
         }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -290,11 +309,15 @@ describe('mcp-client', () => {
         listPrompts: vi.fn().mockRejectedValue(new Error('Test error')),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -366,11 +389,15 @@ describe('mcp-client', () => {
         listPrompts: vi.fn().mockResolvedValue({ prompts: [] }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -430,11 +457,15 @@ describe('mcp-client', () => {
         listPrompts: vi.fn().mockResolvedValue({ prompts: [] }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -494,11 +525,15 @@ describe('mcp-client', () => {
         listPrompts: vi.fn().mockResolvedValue({ prompts: [] }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockPolicyEngine = {
@@ -546,9 +581,8 @@ describe('mcp-client', () => {
       expect(mockPolicyEngine.addRule).not.toHaveBeenCalled();
 
       // Verify annotations are preserved on the registered tool
-      const registeredTool = (
-        mockedToolRegistry.registerTool as ReturnType<typeof vi.fn>
-      ).mock.calls[0][0] as DiscoveredMCPTool;
+      const registeredTool = (mockedToolRegistry.registerTool as Mock).mock
+        .calls[0][0] as DiscoveredMCPTool;
       expect(registeredTool.toolAnnotations).toEqual({ readOnlyHint: true });
       expect(registeredTool.isReadOnly).toBe(true);
     });
@@ -576,11 +610,15 @@ describe('mcp-client', () => {
         listPrompts: vi.fn().mockResolvedValue({ prompts: [] }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockPolicyEngine = {
@@ -625,9 +663,8 @@ describe('mcp-client', () => {
       expect(mockPolicyEngine.addRule).not.toHaveBeenCalled();
 
       // Verify annotations are undefined for tools without annotations
-      const registeredTool = (
-        mockedToolRegistry.registerTool as ReturnType<typeof vi.fn>
-      ).mock.calls[0][0] as DiscoveredMCPTool;
+      const registeredTool = (mockedToolRegistry.registerTool as Mock).mock
+        .calls[0][0] as DiscoveredMCPTool;
       expect(registeredTool.toolAnnotations).toBeUndefined();
     });
 
@@ -658,11 +695,15 @@ describe('mcp-client', () => {
         listPrompts: vi.fn().mockResolvedValue({ prompts: [] }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockConfig = {
@@ -702,9 +743,8 @@ describe('mcp-client', () => {
 
       expect(mockedToolRegistry.registerTool).toHaveBeenCalledOnce();
 
-      const registeredTool = (
-        mockedToolRegistry.registerTool as ReturnType<typeof vi.fn>
-      ).mock.calls[0][0] as DiscoveredMCPTool;
+      const registeredTool = (mockedToolRegistry.registerTool as Mock).mock
+        .calls[0][0] as DiscoveredMCPTool;
       expect(registeredTool.toolAnnotations).toEqual({
         readOnlyHint: true,
         destructiveHint: false,
@@ -750,11 +790,15 @@ describe('mcp-client', () => {
         }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -847,11 +891,15 @@ describe('mcp-client', () => {
         }),
         request: vi.fn().mockResolvedValue({}),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -934,9 +982,15 @@ describe('mcp-client', () => {
           return Promise.resolve({ prompts: [] });
         }),
       } as unknown as ClientLib.Client;
-      vi.mocked(ClientLib.Client).mockReturnValue(mockedClient);
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient;
+        },
+      );
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -1024,9 +1078,15 @@ describe('mcp-client', () => {
           return Promise.resolve({ prompts: [] });
         }),
       } as unknown as ClientLib.Client;
-      vi.mocked(ClientLib.Client).mockReturnValue(mockedClient);
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient;
+        },
+      );
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -1114,9 +1174,15 @@ describe('mcp-client', () => {
         }),
         request: vi.fn().mockResolvedValue({ prompts: [] }),
       } as unknown as ClientLib.Client;
-      vi.mocked(ClientLib.Client).mockReturnValue(mockedClient);
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient;
+        },
+      );
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -1197,11 +1263,15 @@ describe('mcp-client', () => {
           ],
         }),
       };
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
       const mockedToolRegistry = {
         registerTool: vi.fn(),
@@ -1272,11 +1342,15 @@ describe('mcp-client', () => {
         request: vi.fn().mockResolvedValue({}),
       };
 
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockedToolRegistry = {
@@ -1327,11 +1401,15 @@ describe('mcp-client', () => {
         setRequestHandler: vi.fn().mockResolvedValue({}),
       };
 
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const client = new McpClient(
@@ -1384,8 +1462,10 @@ describe('mcp-client', () => {
         setRequestHandler: vi.fn().mockResolvedValue({}),
       };
 
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
 
       const client = new McpClient(
@@ -1447,11 +1527,15 @@ describe('mcp-client', () => {
         setRequestHandler: vi.fn().mockResolvedValue({}),
       };
 
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockedToolRegistry = {
@@ -1535,11 +1619,15 @@ describe('mcp-client', () => {
         setRequestHandler: vi.fn().mockResolvedValue({}),
       };
 
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockedToolRegistry = {
@@ -1609,11 +1697,17 @@ describe('mcp-client', () => {
       const mockClientB = createMockSdkClient('tool-from-B');
 
       vi.mocked(ClientLib.Client)
-        .mockReturnValueOnce(mockClientA as unknown as ClientLib.Client)
-        .mockReturnValueOnce(mockClientB as unknown as ClientLib.Client);
+        .mockImplementationOnce(function MockConstructor() {
+          return mockClientA as unknown as ClientLib.Client;
+        })
+        .mockImplementationOnce(function MockConstructor() {
+          return mockClientB as unknown as ClientLib.Client;
+        });
 
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockedToolRegistry = {
@@ -1725,11 +1819,15 @@ describe('mcp-client', () => {
         setRequestHandler: vi.fn().mockResolvedValue({}),
       };
 
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockedToolRegistry = {
@@ -1803,11 +1901,15 @@ describe('mcp-client', () => {
         setRequestHandler: vi.fn().mockResolvedValue({}),
       };
 
-      vi.mocked(ClientLib.Client).mockReturnValue(
-        mockedClient as unknown as ClientLib.Client,
+      vi.mocked(ClientLib.Client).mockImplementation(
+        function MockConstructor() {
+          return mockedClient as unknown as ClientLib.Client;
+        },
       );
-      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockReturnValue(
-        {} as SdkClientStdioLib.StdioClientTransport,
+      vi.spyOn(SdkClientStdioLib, 'StdioClientTransport').mockImplementation(
+        function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        },
       );
 
       const mockedToolRegistry = {
@@ -1919,20 +2021,28 @@ describe('mcp-client', () => {
           tokenType: 'Bearer',
           expiresAt: Date.now() + 10 * 60 * 1000,
         });
-        vi.mocked(MCPOAuthProvider).mockReturnValue({
-          getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
-        } as unknown as MCPOAuthProvider);
+        vi.mocked(MCPOAuthProvider).mockImplementation(
+          function MockConstructor() {
+            return {
+              getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
+            } as unknown as MCPOAuthProvider;
+          },
+        );
 
-        vi.mocked(MCPOAuthTokenStorage).mockReturnValue({
-          getCredentials: vi.fn().mockResolvedValue({
-            clientId: 'cid',
-            token: {
-              accessToken: 'fresh-token',
-              tokenType: 'Bearer',
-              expiresAt: Date.now() + 10 * 60 * 1000,
-            },
-          }),
-        } as unknown as MCPOAuthTokenStorage);
+        vi.mocked(MCPOAuthTokenStorage).mockImplementation(
+          function MockConstructor() {
+            return {
+              getCredentials: vi.fn().mockResolvedValue({
+                clientId: 'cid',
+                token: {
+                  accessToken: 'fresh-token',
+                  tokenType: 'Bearer',
+                  expiresAt: Date.now() + 10 * 60 * 1000,
+                },
+              }),
+            } as unknown as MCPOAuthTokenStorage;
+          },
+        );
 
         const transport = await createTransport(
           'test-server',
@@ -1973,13 +2083,21 @@ describe('mcp-client', () => {
           },
         }));
 
-        vi.mocked(MCPOAuthProvider).mockReturnValue({
-          getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
-        } as unknown as MCPOAuthProvider);
+        vi.mocked(MCPOAuthProvider).mockImplementation(
+          function MockConstructor() {
+            return {
+              getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
+            } as unknown as MCPOAuthProvider;
+          },
+        );
 
-        vi.mocked(MCPOAuthTokenStorage).mockReturnValue({
-          getCredentials: mockGetCredentials,
-        } as unknown as MCPOAuthTokenStorage);
+        vi.mocked(MCPOAuthTokenStorage).mockImplementation(
+          function MockConstructor() {
+            return {
+              getCredentials: mockGetCredentials,
+            } as unknown as MCPOAuthTokenStorage;
+          },
+        );
 
         const transport = await createTransport(
           'test-server',
@@ -2015,20 +2133,28 @@ describe('mcp-client', () => {
           tokenType: 'Bearer',
           expiresAt: Date.now() + 10 * 60 * 1000,
         });
-        vi.mocked(MCPOAuthProvider).mockReturnValue({
-          getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
-        } as unknown as MCPOAuthProvider);
+        vi.mocked(MCPOAuthProvider).mockImplementation(
+          function MockConstructor() {
+            return {
+              getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
+            } as unknown as MCPOAuthProvider;
+          },
+        );
 
-        vi.mocked(MCPOAuthTokenStorage).mockReturnValue({
-          getCredentials: vi.fn().mockResolvedValue({
-            clientId: 'cid',
-            token: {
-              accessToken: 'stored-fresh-token',
-              tokenType: 'Bearer',
-              expiresAt: Date.now() + 10 * 60 * 1000,
-            },
-          }),
-        } as unknown as MCPOAuthTokenStorage);
+        vi.mocked(MCPOAuthTokenStorage).mockImplementation(
+          function MockConstructor() {
+            return {
+              getCredentials: vi.fn().mockResolvedValue({
+                clientId: 'cid',
+                token: {
+                  accessToken: 'stored-fresh-token',
+                  tokenType: 'Bearer',
+                  expiresAt: Date.now() + 10 * 60 * 1000,
+                },
+              }),
+            } as unknown as MCPOAuthTokenStorage;
+          },
+        );
 
         const transport = await createTransport(
           'test-server',
@@ -2065,13 +2191,21 @@ describe('mcp-client', () => {
           },
         });
 
-        vi.mocked(MCPOAuthProvider).mockReturnValue({
-          getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
-        } as unknown as MCPOAuthProvider);
+        vi.mocked(MCPOAuthProvider).mockImplementation(
+          function MockConstructor() {
+            return {
+              getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
+            } as unknown as MCPOAuthProvider;
+          },
+        );
 
-        vi.mocked(MCPOAuthTokenStorage).mockReturnValue({
-          getCredentials: mockGetCredentials,
-        } as unknown as MCPOAuthTokenStorage);
+        vi.mocked(MCPOAuthTokenStorage).mockImplementation(
+          function MockConstructor() {
+            return {
+              getCredentials: mockGetCredentials,
+            } as unknown as MCPOAuthTokenStorage;
+          },
+        );
 
         const transport = await createTransport(
           'test-server',
@@ -2118,13 +2252,21 @@ describe('mcp-client', () => {
           },
         });
 
-        vi.mocked(MCPOAuthProvider).mockReturnValue({
-          getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
-        } as unknown as MCPOAuthProvider);
+        vi.mocked(MCPOAuthProvider).mockImplementation(
+          function MockConstructor() {
+            return {
+              getValidTokenWithMetadata: mockGetValidTokenWithMetadata,
+            } as unknown as MCPOAuthProvider;
+          },
+        );
 
-        vi.mocked(MCPOAuthTokenStorage).mockReturnValue({
-          getCredentials: mockGetCredentials,
-        } as unknown as MCPOAuthTokenStorage);
+        vi.mocked(MCPOAuthTokenStorage).mockImplementation(
+          function MockConstructor() {
+            return {
+              getCredentials: mockGetCredentials,
+            } as unknown as MCPOAuthTokenStorage;
+          },
+        );
 
         const transport = await createTransport(
           'test-server',
@@ -2380,7 +2522,9 @@ describe('mcp-client', () => {
     it('should connect via command', async () => {
       const mockedTransport = vi
         .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-        .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+        .mockImplementation(function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        });
 
       await createTransport(
         'test-server',
@@ -2406,7 +2550,9 @@ describe('mcp-client', () => {
     it('sets an env variable GEMINI_CLI=1 for stdio MCP servers', async () => {
       const mockedTransport = vi
         .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-        .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+        .mockImplementation(function MockConstructor() {
+          return {} as SdkClientStdioLib.StdioClientTransport;
+        });
 
       await createTransport(
         'test-server',
@@ -2450,7 +2596,9 @@ describe('mcp-client', () => {
       it('should exclude extension settings with undefined values from environment', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-          .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
 
         await createTransport(
           'test-server',
@@ -2485,7 +2633,9 @@ describe('mcp-client', () => {
       it('should include extension settings with defined values in environment', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-          .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
 
         await createTransport(
           'test-server',
@@ -2520,7 +2670,9 @@ describe('mcp-client', () => {
       it('should filter out restricted environment variables from extension resolvedSettings', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-          .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
 
         await createTransport(
           'test-server',
@@ -2571,7 +2723,9 @@ describe('mcp-client', () => {
       it('should resolve environment variables in mcpServerConfig.env using extension settings', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-          .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
 
         await createTransport(
           'test-server',
@@ -2610,7 +2764,9 @@ describe('mcp-client', () => {
       it('should expand environment variables in mcpServerConfig.env and not redact them', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-          .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
 
         vi.stubEnv('GEMINI_CLI_TEST_VAR', 'expanded-value');
 
@@ -2636,7 +2792,9 @@ describe('mcp-client', () => {
       it('should filter out dangerous environment variables from mcpServerConfig.env', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-          .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
 
         await createTransport(
           'test-server',
@@ -2682,7 +2840,9 @@ describe('mcp-client', () => {
       it('should use a sanitized environment for variable expansion to prevent secret leaks', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')
-          .mockReturnValue({} as SdkClientStdioLib.StdioClientTransport);
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
 
         vi.stubEnv('MY_AWS_TOKEN', 'super-secret-aws-token-12345');
         vi.stubEnv('GEMINI_CLI_SAFE_VAR_TO_EXPAND', 'safe-value-123');
@@ -2829,7 +2989,9 @@ describe('connectToMcpServer with OAuth', () => {
       onclose: vi.fn(),
       notification: vi.fn(),
     } as unknown as ClientLib.Client;
-    vi.mocked(ClientLib.Client).mockImplementation(() => mockedClient);
+    vi.mocked(ClientLib.Client).mockImplementation(function MockConstructor() {
+      return mockedClient;
+    });
 
     testWorkspace = fs.mkdtempSync(
       path.join(os.tmpdir(), 'gemini-agent-test-'),
@@ -2843,13 +3005,19 @@ describe('connectToMcpServer with OAuth', () => {
     mockTokenStorage = {
       getCredentials: vi.fn().mockResolvedValue({ clientId: 'test-client' }),
     } as unknown as MCPOAuthTokenStorage;
-    vi.mocked(MCPOAuthTokenStorage).mockReturnValue(mockTokenStorage);
+    vi.mocked(MCPOAuthTokenStorage).mockImplementation(
+      function MockConstructor() {
+        return mockTokenStorage;
+      },
+    );
     mockAuthProvider = {
       authenticate: vi.fn().mockResolvedValue(undefined),
       getValidToken: vi.fn().mockResolvedValue('test-access-token'),
       tokenStorage: mockTokenStorage,
     } as unknown as MCPOAuthProvider;
-    vi.mocked(MCPOAuthProvider).mockReturnValue(mockAuthProvider);
+    vi.mocked(MCPOAuthProvider).mockImplementation(function MockConstructor() {
+      return mockAuthProvider;
+    });
   });
 
   afterEach(async () => {
@@ -2882,7 +3050,7 @@ describe('connectToMcpServer with OAuth', () => {
     let capturedTransport: TestableTransport | undefined;
     vi.mocked(mockedClient.connect).mockImplementationOnce(
       async (transport) => {
-        capturedTransport = unwrap(transport) as unknown as TestableTransport;
+        capturedTransport = unwrap(transport);
         return Promise.resolve();
       },
     );
@@ -2927,7 +3095,7 @@ describe('connectToMcpServer with OAuth', () => {
     let capturedTransport: TestableTransport | undefined;
     vi.mocked(mockedClient.connect).mockImplementationOnce(
       async (transport) => {
-        capturedTransport = unwrap(transport) as unknown as TestableTransport;
+        capturedTransport = unwrap(transport);
         return Promise.resolve();
       },
     );
@@ -3142,7 +3310,9 @@ describe('connectToMcpServer - HTTP→SSE fallback', () => {
       onclose: vi.fn(),
       notification: vi.fn(),
     } as unknown as ClientLib.Client;
-    vi.mocked(ClientLib.Client).mockImplementation(() => mockedClient);
+    vi.mocked(ClientLib.Client).mockImplementation(function MockConstructor() {
+      return mockedClient;
+    });
 
     testWorkspace = fs.mkdtempSync(
       path.join(os.tmpdir(), 'gemini-agent-test-'),
@@ -3277,7 +3447,9 @@ describe('connectToMcpServer - OAuth with transport fallback', () => {
       onclose: vi.fn(),
       notification: vi.fn(),
     } as unknown as ClientLib.Client;
-    vi.mocked(ClientLib.Client).mockImplementation(() => mockedClient);
+    vi.mocked(ClientLib.Client).mockImplementation(function MockConstructor() {
+      return mockedClient;
+    });
 
     testWorkspace = fs.mkdtempSync(
       path.join(os.tmpdir(), 'gemini-agent-test-'),
@@ -3304,14 +3476,20 @@ describe('connectToMcpServer - OAuth with transport fallback', () => {
     mockTokenStorage = {
       getCredentials: vi.fn().mockResolvedValue({ clientId: 'test-client' }),
     } as unknown as MCPOAuthTokenStorage;
-    vi.mocked(MCPOAuthTokenStorage).mockReturnValue(mockTokenStorage);
+    vi.mocked(MCPOAuthTokenStorage).mockImplementation(
+      function MockConstructor() {
+        return mockTokenStorage;
+      },
+    );
 
     mockAuthProvider = {
       authenticate: vi.fn().mockResolvedValue(undefined),
       getValidToken: vi.fn().mockResolvedValue('test-access-token'),
       tokenStorage: mockTokenStorage,
     } as unknown as MCPOAuthProvider;
-    vi.mocked(MCPOAuthProvider).mockReturnValue(mockAuthProvider);
+    vi.mocked(MCPOAuthProvider).mockImplementation(function MockConstructor() {
+      return mockAuthProvider;
+    });
 
     vi.mocked(OAuthUtils.discoverOAuthConfig).mockResolvedValue({
       authorizationUrl: 'http://auth.example.com/auth',

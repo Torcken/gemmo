@@ -64,6 +64,9 @@ export default tseslint.config(
       // down instead so our own eval suite can be re-included and linted.
       'evals/*',
       '!evals/gemmo/',
+      // Gemmo: saved reports and frozen comparison bundles are generated data.
+      'evals/gemmo/results/**',
+      'e2e/.results/**',
       'packages/test-utils/**',
       '.gemini/**',
       '**/*.d.ts',
@@ -257,7 +260,8 @@ export default tseslint.config(
         'error',
         {
           name: '@gemmo/core',
-          message: 'Please use relative imports within the @gemmo/core package.',
+          message:
+            'Please use relative imports within the @gemmo/core package.',
         },
       ],
     },
@@ -281,6 +285,8 @@ export default tseslint.config(
     },
     rules: {
       ...vitest.configs.recommended.rules,
+      // Gemmo: constructor mocks need named functions under Vitest 4.
+      'prefer-arrow-callback': ['error', { allowNamedFunctions: true }],
       'vitest/expect-expect': 'off',
       'vitest/no-commented-out-tests': 'off',
       'no-restricted-syntax': ['error', ...commonRestrictedSyntaxRules],

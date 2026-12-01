@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
+  type Mock,
   describe,
   it,
   expect,
@@ -16,7 +19,6 @@ import {
 import {
   AgentTerminateMode,
   type LocalAgentDefinition,
-  type SubagentActivityEvent,
   type AgentInputs,
   type SubagentProgress,
   SubagentActivityErrorType,
@@ -83,9 +85,7 @@ describe('LocalSubagentInvocation', () => {
       agentId: 'test-agent-id',
     } as unknown as Mocked<LocalAgentExecutor<z.ZodUnknown>>;
 
-    MockLocalAgentExecutor.create.mockResolvedValue(
-      mockExecutorInstance as unknown as LocalAgentExecutor<z.ZodTypeAny>,
-    );
+    MockLocalAgentExecutor.create.mockResolvedValue(mockExecutorInstance);
   });
 
   afterEach(() => {
@@ -164,7 +164,7 @@ describe('LocalSubagentInvocation', () => {
 
   describe('execute', () => {
     let signal: AbortSignal;
-    let updateOutput: ReturnType<typeof vi.fn>;
+    let updateOutput: Mock;
     const params = { task: 'Execute task' };
     let invocation: LocalSubagentInvocation;
 
@@ -248,13 +248,13 @@ describe('LocalSubagentInvocation', () => {
             agentName: 'MockAgent',
             type: 'THOUGHT_CHUNK',
             data: { text: 'Analyzing...' },
-          } as SubagentActivityEvent);
+          });
           onActivity({
             isSubagentActivityEvent: true,
             agentName: 'MockAgent',
             type: 'THOUGHT_CHUNK',
             data: { text: 'Thinking about next steps.' },
-          } as SubagentActivityEvent);
+          });
         }
         return { result: 'Done', terminate_reason: AgentTerminateMode.GOAL };
       });
@@ -287,13 +287,13 @@ describe('LocalSubagentInvocation', () => {
             agentName: 'MockAgent',
             type: 'THOUGHT_CHUNK',
             data: { text: 'I am thinking.' },
-          } as SubagentActivityEvent);
+          });
           onActivity({
             isSubagentActivityEvent: true,
             agentName: 'MockAgent',
             type: 'THOUGHT_CHUNK',
             data: { text: 'Now I will act.' },
-          } as SubagentActivityEvent);
+          });
         }
         return { result: 'Done', terminate_reason: AgentTerminateMode.GOAL };
       });
@@ -320,13 +320,13 @@ describe('LocalSubagentInvocation', () => {
             agentName: 'MockAgent',
             type: 'TOOL_CALL_START',
             data: { name: 'ls', args: {} },
-          } as SubagentActivityEvent);
+          });
           onActivity({
             isSubagentActivityEvent: true,
             agentName: 'MockAgent',
             type: 'ERROR',
             data: { error: 'Failed' },
-          } as SubagentActivityEvent);
+          });
         }
         return { result: 'Done', terminate_reason: AgentTerminateMode.GOAL };
       });
@@ -354,13 +354,13 @@ describe('LocalSubagentInvocation', () => {
             agentName: 'MockAgent',
             type: 'TOOL_CALL_START',
             data: { name: 'ls', args: {}, callId: 'call1' },
-          } as SubagentActivityEvent);
+          });
           onActivity({
             isSubagentActivityEvent: true,
             agentName: 'MockAgent',
             type: 'TOOL_CALL_END',
             data: { name: 'ls', id: 'call1', data: { isError: true } },
-          } as SubagentActivityEvent);
+          });
         }
         return { result: 'Done', terminate_reason: AgentTerminateMode.GOAL };
       });
@@ -390,7 +390,7 @@ describe('LocalSubagentInvocation', () => {
             agentName: 'MockAgent',
             type: 'TOOL_CALL_START',
             data: { name: 'ls', args: {}, callId: 'call1' },
-          } as SubagentActivityEvent);
+          });
           onActivity({
             isSubagentActivityEvent: true,
             agentName: 'MockAgent',
@@ -401,7 +401,7 @@ describe('LocalSubagentInvocation', () => {
               error: `${SUBAGENT_REJECTED_ERROR_PREFIX} Please acknowledge this, rethink your strategy, and try a different approach. If you cannot proceed without the rejected operation, summarize the issue and use \`complete_task\` to report your findings and the blocker.`,
               errorType: SubagentActivityErrorType.REJECTED,
             },
-          } as SubagentActivityEvent);
+          });
         }
         return {
           result: 'Rethinking...',
@@ -432,7 +432,7 @@ describe('LocalSubagentInvocation', () => {
             agentName: 'testAgent',
             type: 'THOUGHT_CHUNK',
             data: { text: 'Thinking silently.' },
-          } as SubagentActivityEvent);
+          });
         }
         return { result: 'Done', terminate_reason: AgentTerminateMode.GOAL };
       });
@@ -535,7 +535,7 @@ describe('LocalSubagentInvocation', () => {
             agentName: 'MockAgent',
             type: 'THOUGHT_CHUNK',
             data: { text: 'Thinking...' },
-          } as SubagentActivityEvent);
+          });
         }
         return { result: 'Done', terminate_reason: AgentTerminateMode.GOAL };
       });

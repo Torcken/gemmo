@@ -350,6 +350,24 @@ export const StatsDisplay: React.FC<StatsDisplayProps> = ({
       </Section>
 
       <Section title="Performance">
+        {metrics.ollama?.recentRequests.at(-1) &&
+          (() => {
+            const last = metrics.ollama.recentRequests.at(-1)!;
+            return (
+              <StatRow title="Last Ollama request:">
+                <Text color={theme.text.primary}>
+                  TTFT{' '}
+                  {last.firstTokenMs === undefined
+                    ? 'n/a'
+                    : `${(last.firstTokenMs / 1000).toFixed(2)}s`}
+                  ; generation {last.tokensPerSecond?.toFixed(1) ?? 'n/a'}{' '}
+                  tokens/s; prompt{' '}
+                  {last.promptEvaluationSeconds?.toFixed(2) ?? 'n/a'}s; load{' '}
+                  {last.loadSeconds?.toFixed(2) ?? 'n/a'}s
+                </Text>
+              </StatRow>
+            );
+          })()}
         <StatRow title="Wall Time:">
           <Text color={theme.text.primary}>{duration}</Text>
         </StatRow>

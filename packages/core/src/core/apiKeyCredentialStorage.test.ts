@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   loadApiKey,
@@ -17,11 +19,13 @@ const setCredentialsMock = vi.hoisted(() => vi.fn());
 const deleteCredentialsMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../mcp/token-storage/hybrid-token-storage.js', () => ({
-  HybridTokenStorage: vi.fn().mockImplementation(() => ({
-    getCredentials: getCredentialsMock,
-    setCredentials: setCredentialsMock,
-    deleteCredentials: deleteCredentialsMock,
-  })),
+  HybridTokenStorage: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      getCredentials: getCredentialsMock,
+      setCredentials: setCredentialsMock,
+      deleteCredentials: deleteCredentialsMock,
+    };
+  }),
 }));
 
 describe('ApiKeyCredentialStorage', () => {

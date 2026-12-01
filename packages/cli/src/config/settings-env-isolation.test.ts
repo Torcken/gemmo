@@ -47,7 +47,7 @@ describe('Environment Isolation', () => {
     process.argv = ['node', 'gemini'];
 
     // Clear env vars that might leak from the host environment
-    delete process.env['GEMINI_API_KEY'];
+    delete process.env['GOOGLE_CLOUD_PROJECT'];
     delete process.env['OTHER_VAR'];
   });
 
@@ -61,7 +61,7 @@ describe('Environment Isolation', () => {
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === workspaceEnv,
     );
-    vi.mocked(fs.readFileSync).mockReturnValue('GEMINI_API_KEY=local');
+    vi.mocked(fs.readFileSync).mockReturnValue('GOOGLE_CLOUD_PROJECT=local');
 
     const settings = { advanced: { ignoreLocalEnv: false } } as Settings;
     loadEnvironment(settings, mockWorkspace, () => ({
@@ -69,8 +69,8 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBe('local');
-    delete process.env['GEMINI_API_KEY'];
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBe('local');
+    delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
   it('should ignore local .env when ignoreLocalEnv is true', () => {
@@ -83,8 +83,8 @@ describe('Environment Isolation', () => {
     });
     vi.mocked(fs.readFileSync).mockImplementation((p) => {
       const ps = p.toString();
-      if (ps === workspaceEnv) return 'GEMINI_API_KEY=local';
-      if (ps === homeEnv) return 'GEMINI_API_KEY=home';
+      if (ps === workspaceEnv) return 'GOOGLE_CLOUD_PROJECT=local';
+      if (ps === homeEnv) return 'GOOGLE_CLOUD_PROJECT=home';
       return '';
     });
 
@@ -95,8 +95,8 @@ describe('Environment Isolation', () => {
     }));
 
     // Should skip local and find home
-    expect(process.env['GEMINI_API_KEY']).toBe('home');
-    delete process.env['GEMINI_API_KEY'];
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBe('home');
+    delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
   it('should still load .gemini/.env even if ignoreLocalEnv is true', () => {
@@ -104,7 +104,9 @@ describe('Environment Isolation', () => {
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === workspaceGeminiEnv,
     );
-    vi.mocked(fs.readFileSync).mockReturnValue('GEMINI_API_KEY=gemini-local');
+    vi.mocked(fs.readFileSync).mockReturnValue(
+      'GOOGLE_CLOUD_PROJECT=gemini-local',
+    );
 
     const settings = { advanced: { ignoreLocalEnv: true } } as Settings;
     loadEnvironment(settings, mockWorkspace, () => ({
@@ -112,8 +114,8 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBe('gemini-local');
-    delete process.env['GEMINI_API_KEY'];
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBe('gemini-local');
+    delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
   it('should respect --ignore-env flag', () => {
@@ -121,7 +123,7 @@ describe('Environment Isolation', () => {
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === workspaceEnv,
     );
-    vi.mocked(fs.readFileSync).mockReturnValue('GEMINI_API_KEY=local');
+    vi.mocked(fs.readFileSync).mockReturnValue('GOOGLE_CLOUD_PROJECT=local');
 
     process.argv = ['node', 'gemini', '--ignore-env'];
     const settings = { advanced: { ignoreLocalEnv: false } } as Settings;
@@ -130,7 +132,7 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBeUndefined();
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBeUndefined();
   });
 
   it('should allow home .env even with ignoreLocalEnv true', () => {
@@ -138,7 +140,7 @@ describe('Environment Isolation', () => {
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === homeEnv,
     );
-    vi.mocked(fs.readFileSync).mockReturnValue('GEMINI_API_KEY=home');
+    vi.mocked(fs.readFileSync).mockReturnValue('GOOGLE_CLOUD_PROJECT=home');
 
     const settings = { advanced: { ignoreLocalEnv: true } } as Settings;
     // Running from home dir
@@ -147,8 +149,8 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBe('home');
-    delete process.env['GEMINI_API_KEY'];
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBe('home');
+    delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
   it('should skip local .env and its parents until home when ignoreLocalEnv is true', () => {
@@ -163,9 +165,9 @@ describe('Environment Isolation', () => {
     });
     vi.mocked(fs.readFileSync).mockImplementation((p) => {
       const ps = p.toString();
-      if (ps === deepEnv) return 'GEMINI_API_KEY=deep';
-      if (ps === parentEnv) return 'GEMINI_API_KEY=parent';
-      if (ps === homeEnv) return 'GEMINI_API_KEY=home';
+      if (ps === deepEnv) return 'GOOGLE_CLOUD_PROJECT=deep';
+      if (ps === parentEnv) return 'GOOGLE_CLOUD_PROJECT=parent';
+      if (ps === homeEnv) return 'GOOGLE_CLOUD_PROJECT=home';
       return '';
     });
 
@@ -175,8 +177,8 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBe('home');
-    delete process.env['GEMINI_API_KEY'];
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBe('home');
+    delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
   it('should respect trust whitelist even when loading from home .env', () => {
@@ -186,7 +188,7 @@ describe('Environment Isolation', () => {
     );
     // Include one whitelisted and one non-whitelisted variable
     vi.mocked(fs.readFileSync).mockReturnValue(
-      'GEMINI_API_KEY=home\nOTHER_VAR=secret',
+      'GOOGLE_CLOUD_PROJECT=home\nOTHER_VAR=secret',
     );
 
     const settings = { advanced: { ignoreLocalEnv: true } } as Settings;
@@ -196,9 +198,9 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBe('home');
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBe('home');
     expect(process.env['OTHER_VAR']).toBeUndefined();
-    delete process.env['GEMINI_API_KEY'];
+    delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
   it('should prioritize --ignore-env flag even if setting is false', () => {
@@ -206,7 +208,7 @@ describe('Environment Isolation', () => {
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === workspaceEnv,
     );
-    vi.mocked(fs.readFileSync).mockReturnValue('GEMINI_API_KEY=local');
+    vi.mocked(fs.readFileSync).mockReturnValue('GOOGLE_CLOUD_PROJECT=local');
 
     process.argv = ['node', 'gemini', '--ignore-env'];
     const settings = { advanced: { ignoreLocalEnv: false } } as Settings;
@@ -215,7 +217,7 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBeUndefined();
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBeUndefined();
   });
 
   it('should respect both -s and --ignore-env flags simultaneously', () => {
@@ -223,7 +225,7 @@ describe('Environment Isolation', () => {
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === workspaceEnv,
     );
-    vi.mocked(fs.readFileSync).mockReturnValue('GEMINI_API_KEY=local');
+    vi.mocked(fs.readFileSync).mockReturnValue('GOOGLE_CLOUD_PROJECT=local');
 
     process.argv = ['node', 'gemini', '-s', '--ignore-env'];
     const settings = { advanced: { ignoreLocalEnv: false } } as Settings;
@@ -232,6 +234,6 @@ describe('Environment Isolation', () => {
       source: 'file',
     }));
 
-    expect(process.env['GEMINI_API_KEY']).toBeUndefined();
+    expect(process.env['GOOGLE_CLOUD_PROJECT']).toBeUndefined();
   });
 });

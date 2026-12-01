@@ -56,6 +56,8 @@ let errorSpy: vi.SpyInstance;
 let debugSpy: vi.SpyInstance;
 
 beforeEach(() => {
+  // Gemmo: Vitest 4 restoreAllMocks no longer clears module-mock call history.
+  vi.clearAllMocks();
   // Unset TMUX environment variable to ensure consistent spinner and terminal behavior in tests unless explicitly stubbed
   vi.stubEnv('TMUX', '');
 

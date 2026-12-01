@@ -4,10 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
 import type React from 'react';
 import { Component, type ReactNode, act } from 'react';
 import { renderHook, render } from '../../test-utils/render.js';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { SettingsContext, useSettingsStore } from './SettingsContext.js';
 import {
   SettingScope,
@@ -118,9 +121,7 @@ describe('SettingsContext', () => {
       ...mockSnapshot,
       merged: { ui: { theme: 'new-theme' } },
     };
-    (
-      mockLoadedSettings.getSnapshot as ReturnType<typeof vi.fn>
-    ).mockReturnValue(newSnapshot);
+    (mockLoadedSettings.getSnapshot as Mock).mockReturnValue(newSnapshot);
 
     // Trigger the listeners (simulate coreEvents emission)
     act(() => {

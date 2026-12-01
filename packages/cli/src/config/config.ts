@@ -85,6 +85,7 @@ import { requestConsentNonInteractive } from './extensions/consent.js';
 import { promptForSetting } from './extensions/extensionSettings.js';
 import type { EventEmitter } from 'node:stream';
 import { runExitCleanup } from '../utils/cleanup.js';
+import { writeStartupError } from '../utils/errors.js';
 
 export interface CliArgs {
   query: string | undefined;
@@ -179,7 +180,15 @@ export async function parseArguments(
   if (aliasRewrite.error) {
     // Gemmo: stdio is patched before arguments are parsed, so
     // process.stderr.write would swallow the usage message.
-    writeToStderr(`${aliasRewrite.error}\n`);
+    if (
+      writeStartupError(
+        new Error(aliasRewrite.error),
+        hideBin(process.argv),
+        2,
+      ) === undefined
+    ) {
+      writeToStderr(`${aliasRewrite.error}\n`);
+    }
     process.exit(2);
   }
   const rawArgv = aliasRewrite.argv;
@@ -554,10 +563,13 @@ export async function parseArguments(
     }
   } catch (e) {
     const msg = getErrorMessage(e);
-    debugLogger.error(msg);
-    yargsInstance.showHelp();
+    const jsonCode = writeStartupError(e, rawArgv, 2);
+    if (jsonCode === undefined) {
+      debugLogger.error(msg);
+      yargsInstance.showHelp();
+    }
     await runExitCleanup();
-    process.exit(1);
+    process.exit(jsonCode ?? 2);
   }
 
   // Handle help and version flags manually since we disabled exitProcess
@@ -642,11 +654,8 @@ export async function loadCliConfig(
 
   const includeDirectoryTree = settings.context?.includeDirectoryTree ?? true;
 
-  const folderTrust =
-    process.env['GEMINI_CLI_INTEGRATION_TEST'] === 'true' ||
-    process.env['VITEST'] === 'true'
-      ? false
-      : (settings.security?.folderTrust?.enabled ?? false);
+  // Gemmo: production trust enforcement cannot depend on test env switches.
+  const folderTrust = settings.security?.folderTrust?.enabled ?? true;
   const trustedFolder =
     isWorkspaceTrusted(settings, cwd, {
       prompt: argv.prompt,

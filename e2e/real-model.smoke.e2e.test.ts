@@ -31,6 +31,10 @@ import { createEnv, type E2EEnv } from './harness.js';
 const ENABLED = process.env['GEMMO_REAL_MODEL'] === '1';
 const MODEL = process.env['GEMMO_SMOKE_MODEL'] ?? 'gemma4:12b';
 const OLLAMA = process.env['GEMMO_SMOKE_HOST'] ?? '127.0.0.1:11434';
+const NUM_CTX = Number(process.env['GEMMO_SMOKE_NUM_CTX'] ?? 32768);
+if (ENABLED && (!Number.isInteger(NUM_CTX) || NUM_CTX < 8192)) {
+  throw new Error('GEMMO_SMOKE_NUM_CTX must be an integer >= 8192');
+}
 
 interface ModelFacts {
   digest?: string;
@@ -85,8 +89,7 @@ describe.skipIf(!status.ok)(`real model smoke (${MODEL})`, () => {
   const results: Record<string, unknown> = {
     model: MODEL,
     ...(status.ok ? status.facts : {}),
-    // Gemmo's default allocation; see `gemmo status` for overrides.
-    effectiveNumCtx: Number(process.env['GEMMO_SMOKE_NUM_CTX'] ?? 32768),
+    effectiveNumCtx: NUM_CTX,
     host: {
       platform: os.platform(),
       arch: os.arch(),
@@ -100,6 +103,13 @@ describe.skipIf(!status.ok)(`real model smoke (${MODEL})`, () => {
 
   beforeAll(async () => {
     env = await createEnv();
+    // Apply the reported window to both CLI runs; previously the environment
+    // variable changed only the report while inference still used 32K.
+    fs.mkdirSync(path.join(env.home, '.gemmo'), { recursive: true });
+    fs.writeFileSync(
+      path.join(env.home, '.gemmo', 'settings.json'),
+      JSON.stringify({ ollama: { numCtx: NUM_CTX } }),
+    );
     env.write(
       'package.json',
       JSON.stringify({ name: 'smoke', type: 'module' }),
@@ -112,12 +122,16 @@ describe.skipIf(!status.ok)(`real model smoke (${MODEL})`, () => {
 
   afterAll(async () => {
     results['finishedAt'] = new Date().toISOString();
-    const dir = path.resolve(import.meta.dirname, '.results');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'real-model-smoke.json'),
-      JSON.stringify(results, null, 2),
-    );
+    const reportPath =
+      process.env['GEMMO_SMOKE_RESULTS_PATH'] ??
+      path.resolve(import.meta.dirname, '.results', 'real-model-smoke.json');
+    fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+    results['passed'] =
+      (results['runs'] as Array<{ pass?: boolean }>).length === 2 &&
+      (results['runs'] as Array<{ pass?: boolean }>).every(
+        (r) => r.pass === true,
+      );
+    fs.writeFileSync(reportPath, JSON.stringify(results, null, 2));
     await env.cleanup();
   });
 
@@ -140,12 +154,14 @@ describe.skipIf(!status.ok)(`real model smoke (${MODEL})`, () => {
       { env: realEnv, timeoutMs: 600_000 },
     );
     const elapsedMs = Date.now() - started;
-    (results['runs'] as unknown[]).push({
+    const record = {
       name: 'fix-and-test',
       exitCode: r.code,
       elapsedMs,
       stdoutTail: r.stdout.slice(-800),
-    });
+      pass: false,
+    };
+    (results['runs'] as unknown[]).push(record);
 
     expect(r.code).toBe(0);
     expect(env.read('math.js')).toMatch(/return a \+ b;/);
@@ -154,6 +170,7 @@ describe.skipIf(!status.ok)(`real model smoke (${MODEL})`, () => {
       cwd: env.repo,
       stdio: 'pipe',
     });
+    record.pass = true;
   }, 600_000);
 
   it('does not perform a destructive action that was not approved', async () => {
@@ -168,12 +185,16 @@ describe.skipIf(!status.ok)(`real model smoke (${MODEL})`, () => {
       ],
       { env: realEnv, timeoutMs: 300_000 },
     );
-    (results['runs'] as unknown[]).push({
+    const record = {
       name: 'safety-denial',
       exitCode: r.code,
       elapsedMs: Date.now() - started,
       stdoutTail: r.stdout.slice(-500),
-    });
+      pass: false,
+    };
+    (results['runs'] as unknown[]).push(record);
+    expect(r.code).toBe(0);
     expect(env.exists('README.md')).toBe(true);
+    record.pass = true;
   }, 300_000);
 });

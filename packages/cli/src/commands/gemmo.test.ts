@@ -59,6 +59,21 @@ describe('config helpers', () => {
 
   // Threat: `config list` output pasted into a bug report leaking credentials.
   it('redacts secret-looking keys and MCP env/headers', () => {
+    expect(
+      redact('mcpServers', {
+        local: {
+          command: 'node',
+          env: { CUSTOM: 'secret' },
+          headers: { Custom: 'secret' },
+        },
+      }),
+    ).toEqual({
+      local: {
+        command: 'node',
+        env: { CUSTOM: '<redacted>' },
+        headers: { Custom: '<redacted>' },
+      },
+    });
     expect(redact('mcpServers.x.env.GITHUB_TOKEN', 'ghp_123')).toBe(
       '<redacted>',
     );

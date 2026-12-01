@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: resolve local imports explicitly for the Vitest 4 test runner.
+
 import { describe, it, expect, vi } from 'vitest';
 import type { BaseLlmClient } from '../core/baseLlmClient.js';
 import {
@@ -12,7 +14,7 @@ import {
   truncateFastAckInput,
   generateSteeringAckMessage,
 } from './fastAckHelper.js';
-import { LlmRole } from 'src/telemetry/llmRole.js';
+import { LlmRole } from '../telemetry/llmRole.js';
 
 describe('truncateFastAckInput', () => {
   it('returns input as-is when below limit', () => {

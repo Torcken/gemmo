@@ -8,18 +8,16 @@
  * @fileoverview ZIP extraction that refuses symbolic links and escaping
  * paths before anything is written.
  *
- * Why: `extract-zip` (all versions, up to 2.0.1) follows symbolic-link
- * entries, so a crafted archive can first create a link pointing outside the
- * target directory and then write files through it (GHSA advisories
- * "unvalidated symlink path traversal" and "arbitrary file writes through
- * symlink archive entries"). No fixed release exists. Archives reach this
- * code from extension and skill installs, so they are untrusted: the whole
- * central directory is checked first, and extraction only starts when no
- * entry is a link and no path leaves the target.
+ * Archives from extension and skill installs are untrusted. Check the whole
+ * central directory before writing, then stream regular files with exclusive
+ * creation and reject symlinks in destination directories. This replaces
+ * extract-zip, whose symlink traversal advisories have no patched release.
  */
 
 import * as path from 'node:path';
-import extract from 'extract-zip';
+import { createWriteStream, promises as fs } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import type { Readable } from 'node:stream';
 import yauzl from 'yauzl';
 
 /** Unix file-type bits in the upper 16 bits of `externalFileAttributes`. */
@@ -42,7 +40,7 @@ export function unsafeZipEntryReason(
   const normalized = fileName.replace(/\\/g, '/');
   if (
     normalized.startsWith('/') ||
-    /^[A-Za-z]:/.test(normalized) ||
+    normalized.includes(':') ||
     path.posix.normalize(normalized).split('/').includes('..')
   ) {
     return 'points outside the extraction directory';
@@ -53,53 +51,108 @@ export function unsafeZipEntryReason(
 /** Reads every entry of the central directory without extracting. */
 function listEntries(
   zipPath: string,
-): Promise<Array<{ fileName: string; externalFileAttributes: number }>> {
+): Promise<{ zip: yauzl.ZipFile; entries: yauzl.Entry[] }> {
   return new Promise((resolve, reject) => {
-    yauzl.open(zipPath, { lazyEntries: true }, (openErr, zip) => {
-      if (openErr || !zip) {
-        reject(openErr ?? new Error(`Cannot open ${zipPath}`));
-        return;
-      }
-      const entries: Array<{
-        fileName: string;
-        externalFileAttributes: number;
-      }> = [];
-      zip.on('entry', (entry: yauzl.Entry) => {
-        entries.push({
-          fileName: entry.fileName,
-          externalFileAttributes: entry.externalFileAttributes,
+    yauzl.open(
+      zipPath,
+      { lazyEntries: true, autoClose: false },
+      (openErr, zip) => {
+        if (openErr || !zip) {
+          reject(openErr ?? new Error(`Cannot open ${zipPath}`));
+          return;
+        }
+        const entries: yauzl.Entry[] = [];
+        zip.on('entry', (entry: yauzl.Entry) => {
+          entries.push(entry);
+          zip.readEntry();
+        });
+        zip.on('end', () => {
+          resolve({ zip, entries });
+        });
+        zip.on('error', (error: Error) => {
+          zip.close();
+          reject(error);
         });
         zip.readEntry();
-      });
-      zip.on('end', () => {
-        zip.close();
-        resolve(entries);
-      });
-      zip.on('error', reject);
-      zip.readEntry();
-    });
+      },
+    );
   });
+}
+
+/** Creates each directory without following existing links or junctions. */
+async function ensureDirectory(root: string, relative: string): Promise<void> {
+  let current = root;
+  for (const part of relative.split('/').filter((p) => p && p !== '.')) {
+    current = path.join(current, part);
+    try {
+      await fs.mkdir(current);
+    } catch (error) {
+      if (
+        !(error instanceof Error && 'code' in error && error.code === 'EEXIST')
+      ) {
+        throw error;
+      }
+    }
+    if (!(await fs.lstat(current)).isDirectory()) {
+      throw new Error(
+        `Refusing to extract through a non-directory: ${current}`,
+      );
+    }
+  }
 }
 
 /**
  * Extracts `zipPath` into `dir` (absolute) after checking every entry.
- * Throws, writing nothing, when any entry is a symbolic link or would land
- * outside `dir`.
+ * Throws before writing when any archive entry is a symbolic link or escapes
+ * `dir`. Existing files are never overwritten. A later I/O failure can leave
+ * partial output; callers extract into disposable staging directories.
  */
 export async function extractZipSafely(
   zipPath: string,
   dir: string,
 ): Promise<void> {
-  for (const entry of await listEntries(zipPath)) {
-    const reason = unsafeZipEntryReason(
-      entry.fileName,
-      entry.externalFileAttributes,
-    );
-    if (reason) {
-      throw new Error(
-        `Refusing to extract ${path.basename(zipPath)}: entry "${entry.fileName}" ${reason}.`,
+  // Keep the same archive handle for validation and extraction.
+  const { zip, entries } = await listEntries(zipPath);
+  try {
+    for (const entry of entries) {
+      const reason = unsafeZipEntryReason(
+        entry.fileName,
+        entry.externalFileAttributes,
+      );
+      if (reason) {
+        throw new Error(
+          `Refusing to extract ${path.basename(zipPath)}: entry "${entry.fileName}" ${reason}.`,
+        );
+      }
+    }
+    await fs.mkdir(dir, { recursive: true });
+    if (!(await fs.lstat(dir)).isDirectory()) {
+      throw new Error(`Refusing to extract into a non-directory: ${dir}`);
+    }
+    const root = await fs.realpath(dir);
+    for (const entry of entries) {
+      const name = path.posix.normalize(entry.fileName.replace(/\\/g, '/'));
+      if (name.endsWith('/')) {
+        await ensureDirectory(root, name);
+        continue;
+      }
+      await ensureDirectory(root, path.posix.dirname(name));
+      const input = await new Promise<Readable>((resolve, reject) => {
+        zip.openReadStream(entry, (error, stream) => {
+          if (error) reject(error);
+          else resolve(stream);
+        });
+      });
+      // Exclusive creation refuses existing files, including symlinks and hard
+      // links. Only executable bits survive; special permission bits do not.
+      const mode =
+        (entry.externalFileAttributes >>> 16) & 0o111 ? 0o755 : 0o644;
+      await pipeline(
+        input,
+        createWriteStream(path.join(root, name), { flags: 'wx', mode }),
       );
     }
+  } finally {
+    zip.close();
   }
-  await extract(zipPath, { dir });
 }

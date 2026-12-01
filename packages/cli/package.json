@@ -1,6 +1,6 @@
 {
   "name": "@gemmo/cli",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.4",
   "description": "Gemmo CLI (internal workspace; published as part of the gemmo bundle)",
   "license": "Apache-2.0",
   "repository": {
@@ -41,9 +41,8 @@
     "comment-json": "4.2.5",
     "diff": "8.0.3",
     "dotenv": "17.1.0",
-    "extract-zip": "2.0.1",
     "fzf": "0.5.2",
-    "glob": "12.0.0",
+    "glob": "14.0.6",
     "highlight.js": "11.11.1",
     "ink": "npm:@jrichman/ink@6.6.9",
     "ink-gradient": "3.0.0",
@@ -65,7 +64,7 @@
     "undici": "7.30.2",
     "ws": "8.23.0",
     "yargs": "17.7.2",
-    "yauzl": "2.10.0",
+    "yauzl": "3.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -81,10 +80,10 @@
     "@types/yargs": "17.0.32",
     "@xterm/headless": "5.5.0",
     "typescript": "5.8.3",
-    "vitest": "3.2.4"
+    "vitest": "4.1.12"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.0.0"
   },
   "private": true,
   "config": {

@@ -13,11 +13,7 @@ export default defineConfig({
     outputFile: {
       junit: 'junit.xml',
     },
-    poolOptions: {
-      threads: {
-        minThreads: 8,
-        maxThreads: 16,
-      },
-    },
+    // Gemmo: Vitest 4 configures workers directly.
+    maxWorkers: 16,
   },
 });

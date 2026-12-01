@@ -25,7 +25,8 @@ vi.mock('ink-gradient', () => {
     default: vi.fn(MockGradient),
   };
 });
-vi.mock('../semantic-colors.js');
+// Gemmo: preserve the theme's nested getters when spying under Vitest 4.
+vi.mock('../semantic-colors.js', { spy: true });
 vi.mock('ink', async () => {
   const originalInk = await vi.importActual<typeof import('ink')>('ink');
   return {
@@ -37,6 +38,10 @@ vi.mock('ink', async () => {
 describe('<Header />', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useTerminalSize.useTerminalSize).mockReturnValue({
+      columns: 120,
+      rows: 20,
+    });
   });
 
   it('renders the long logo on a wide terminal', async () => {

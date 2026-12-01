@@ -796,7 +796,8 @@ export class ChatRecordingService {
           chatsDir = path.join(chatsDir, safeParentId);
         }
 
-        fs.mkdirSync(chatsDir, { recursive: true });
+        // Gemmo: sessions contain source and tool output; keep them private.
+        fs.mkdirSync(chatsDir, { recursive: true, mode: 0o700 });
 
         const timestamp = new Date()
           .toISOString()
@@ -944,9 +945,16 @@ export class ChatRecordingService {
     this.isCacheDirty = true;
     this.fullConversationCache = null;
     try {
-      const line = JSON.stringify(record) + '\n';
-      fs.mkdirSync(path.dirname(this.conversationFile), { recursive: true });
-      fs.appendFileSync(this.conversationFile, line);
+      const line = this.serializeForDisk(record) + '\n';
+      fs.mkdirSync(path.dirname(this.conversationFile), {
+        recursive: true,
+        mode: 0o700,
+      });
+      // Gemmo: tighten legacy files as well as newly created transcripts.
+      fs.chmodSync(path.dirname(this.conversationFile), 0o700);
+      if (fs.existsSync(this.conversationFile))
+        fs.chmodSync(this.conversationFile, 0o600);
+      fs.appendFileSync(this.conversationFile, line, { mode: 0o600 });
     } catch (error) {
       if (isNodeError(error) && error.code === 'ENOSPC') {
         this.conversationFile = null;
@@ -955,6 +963,29 @@ export class ChatRecordingService {
         throw error;
       }
     }
+  }
+
+  /** Gemmo: optional user-controlled payload redaction before any disk write. */
+  private serializeForDisk(record: unknown): string {
+    if (process.env['GEMMO_REDACT_TRANSCRIPTS'] !== '1')
+      return JSON.stringify(record);
+    return JSON.stringify(record, (key, value: unknown) => {
+      if (key === 'args') return {};
+      if (key === 'thoughts') return [];
+      if (key === 'memoryScratchpad') return undefined;
+      if (
+        [
+          'content',
+          'displayContent',
+          'result',
+          'resultDisplay',
+          'summary',
+          'description',
+        ].includes(key)
+      )
+        return '[redacted]';
+      return value;
+    });
   }
 
   /**
@@ -973,17 +1004,21 @@ export class ChatRecordingService {
     }
 
     const { messages, memoryScratchpad, ...metadata } = conversation;
-    const lines: string[] = [JSON.stringify(metadata)];
+    const lines: string[] = [this.serializeForDisk(metadata)];
     for (const msg of messages) {
-      lines.push(JSON.stringify(msg));
+      lines.push(this.serializeForDisk(msg));
     }
     if (memoryScratchpad) {
-      lines.push(JSON.stringify({ $set: { memoryScratchpad } }));
+      lines.push(this.serializeForDisk({ $set: { memoryScratchpad } }));
     }
     const content = lines.join('\n') + '\n';
 
     try {
-      fs.mkdirSync(path.dirname(this.conversationFile), { recursive: true });
+      fs.mkdirSync(path.dirname(this.conversationFile), {
+        recursive: true,
+        mode: 0o700,
+      });
+      fs.chmodSync(path.dirname(this.conversationFile), 0o700);
 
       // The existing file was unreadable, but it may have been only
       // transiently so (a lock or I/O blip) rather than truly corrupt. Keep
@@ -1005,7 +1040,7 @@ export class ChatRecordingService {
 
       const tempFile = `${this.conversationFile}.tmp-${process.pid}`;
       try {
-        fs.writeFileSync(tempFile, content);
+        fs.writeFileSync(tempFile, content, { mode: 0o600, flag: 'wx' });
         fs.renameSync(tempFile, this.conversationFile);
       } catch (error) {
         // The rename did not complete, so the temp file would be left behind.

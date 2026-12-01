@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { main } from './main.js';
 import {
@@ -49,10 +51,12 @@ vi.mock('@gemmo/core', async (importOriginal) => {
     disableMouseEvents: vi.fn(),
     enterAlternateScreen: vi.fn(),
     disableLineWrapping: vi.fn(),
-    ProjectRegistry: vi.fn().mockImplementation(() => ({
-      initialize: vi.fn(),
-      getShortId: vi.fn().mockReturnValue('project-slug'),
-    })),
+    ProjectRegistry: vi.fn().mockImplementation(function MockConstructor() {
+      return {
+        initialize: vi.fn(),
+        getShortId: vi.fn().mockReturnValue('project-slug'),
+      };
+    }),
   };
 });
 
@@ -84,10 +88,12 @@ vi.mock('./config/settings.js', async (importOriginal) => {
 });
 
 vi.mock('./ui/utils/ConsolePatcher.js', () => ({
-  ConsolePatcher: vi.fn().mockImplementation(() => ({
-    patch: vi.fn(),
-    cleanup: vi.fn(),
-  })),
+  ConsolePatcher: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      patch: vi.fn(),
+      cleanup: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock('./config/config.js', () => ({
@@ -97,7 +103,7 @@ vi.mock('./config/config.js', () => ({
     isInteractive: () => false,
     getSessionId: vi.fn().mockReturnValue('test-session-id'),
     storage: { initialize: vi.fn().mockResolvedValue(undefined) },
-  } as unknown as Config),
+  }),
   parseArguments: vi.fn().mockResolvedValue({}),
   isDebugMode: vi.fn(() => false),
   getRequestedWorktreeName: vi.fn(() => undefined),
@@ -358,7 +364,7 @@ describe('main.tsx main function cleanup', () => {
     );
 
     let capturedCleanup: () => void;
-    vi.mocked(ConsolePatcher).mockImplementation(() => {
+    vi.mocked(ConsolePatcher).mockImplementation(function MockConstructor() {
       const instance = {
         patch: vi.fn(),
         cleanup: vi.fn(),
@@ -414,7 +420,7 @@ describe('main.tsx main function cleanup', () => {
     );
 
     let capturedCleanup: () => void;
-    vi.mocked(ConsolePatcher).mockImplementation(() => {
+    vi.mocked(ConsolePatcher).mockImplementation(function MockConstructor() {
       const instance = {
         patch: vi.fn(),
         cleanup: vi.fn(),

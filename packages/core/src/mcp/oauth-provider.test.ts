@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // Mock dependencies AT THE TOP
@@ -19,12 +21,14 @@ vi.mock('./oauth-token-storage.js', () => {
   const mockdeleteCredentials = vi.fn();
 
   return {
-    MCPOAuthTokenStorage: vi.fn(() => ({
-      saveToken: mockSaveToken,
-      getCredentials: mockGetCredentials,
-      isTokenExpired: mockIsTokenExpired,
-      deleteCredentials: mockdeleteCredentials,
-    })),
+    MCPOAuthTokenStorage: vi.fn(function MockConstructor() {
+      return {
+        saveToken: mockSaveToken,
+        getCredentials: mockGetCredentials,
+        isTokenExpired: mockIsTokenExpired,
+        deleteCredentials: mockdeleteCredentials,
+      };
+    }),
   };
 });
 vi.mock('../utils/events.js', () => ({
@@ -120,7 +124,7 @@ const createMockResponse = (options: {
     response.text =
       typeof options.text === 'string'
         ? () => Promise.resolve(options.text as string)
-        : (options.text as () => Promise<string>);
+        : options.text;
   }
 
   if (options.json !== undefined) {
@@ -174,7 +178,8 @@ describe('MCPOAuthProvider', () => {
   };
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    // Gemmo: restore module-mock implementations as well as call history.
+    vi.resetAllMocks();
     mockOpenBrowserSecurely.mockClear();
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});

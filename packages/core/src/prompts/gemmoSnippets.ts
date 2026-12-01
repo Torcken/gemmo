@@ -86,7 +86,22 @@ export function renderGemmoRules(
   // calls the missing tool and burns turns on "tool not found" (eval runs).
   const verify = tools.shell
     ? `After changing code, run the project's relevant tests, linter or type checker with ${t(SHELL_TOOL_NAME)} when they exist. Read the output; do not assume success.`
-    : `Shell commands are not available in this session, so do not call ${t(SHELL_TOOL_NAME)}. After changing code, tell the user exactly which command to run to verify it.`;
+    : `${tools.edit ? `File editing is available through ${t(WRITE_FILE_TOOL_NAME)} and ${t(EDIT_TOOL_NAME)}: use them to apply the requested changes. ` : ''}Shell commands are not available in this session, so do not call ${t(SHELL_TOOL_NAME)}. After changing code, tell the user exactly which command to run to verify it.`;
+  // The built-in runner has no Jest globals. Both E4B and 12B mixed these
+  // APIs when asked to create tests without shell access (2026-11-28 eval).
+  // Keep this general guidance independent of task names and fixture paths.
+  const nodeTests = tools.edit
+    ? `\n- For Node.js built-in tests in ES modules, use \`import { test } from 'node:test'\` and \`import assert from 'node:assert/strict'\`. Preserve the project's module system. Write assertions with \`assert.equal(...)\` or \`assert.deepEqual(...)\`. The built-in runner provides no Jest-style \`expect\`; \`test\` registers tests, assertions belong to \`assert\`. Register simple cases as separate top-level \`test(...)\` calls. Use \`assert.throws\` for synchronous exceptions; \`assert.rejects\` requires a promise.`
+    : '';
+  // write_file already creates parent directories. Avoid unnecessary shell
+  // requests before a permitted file write; never work around an actual denial.
+  const fileCreation = tools.edit
+    ? `\n- To create a file in a new directory, call ${t(WRITE_FILE_TOOL_NAME)} with the full file path and content: it creates missing parent directories automatically. Do not run a separate mkdir first. Tool permissions still apply; if an action is denied, stop and report it.`
+    : '';
+  // Library tests missed CLI wiring and compatibility failures in Linux evals.
+  const cliChecks = tools.edit
+    ? ' For CLI changes, add integration tests that invoke the real entry point: check the existing/default invocation and the new arguments, asserting exact output structure and exit status. For Node.js, use execFileSync(process.execPath, [entryPoint, ...args], { encoding: "utf8" }) from node:child_process inside a test; parse JSON stdout and compare the complete object with assert.deepEqual. Include one invocation without the new option and one with it. Derive expected results from the requested behavior, not from the implementation. Passing library tests alone does not verify the CLI.'
+    : '';
   const readOnly = tools.edit
     ? ''
     : `\n12. **You cannot modify files in this session.** If a change is needed, describe it (file and exact edit) instead of attempting it.`;
@@ -95,7 +110,7 @@ export function renderGemmoRules(
 1. **Inspect before you edit or answer.** Read the relevant files (${t(READ_FILE_TOOL_NAME)}) and search the code (${t(GREP_TOOL_NAME)}, ${t(GLOB_TOOL_NAME)}) before changing anything. Before answering a question about the code, open the file that contains the answer: a search hit is not enough. Never state a value, name or behaviour you have not seen in a tool result; if you are about to write "likely" or "probably", read the file first.
 2. **Plan briefly, then act.** For a change touching several files, write a short plan (2–5 bullet points) in your reply, then carry it out step by step in the same turn. Do not stop after planning.
 3. **Make minimal, targeted changes.** Prefer ${t(EDIT_TOOL_NAME)} with an exact \`old_string\` over rewriting whole files with ${t(WRITE_FILE_TOOL_NAME)}. Do not modify unrelated code. Follow the project's existing style and conventions; before creating files, check how the project is set up (e.g. \`package.json\` \`"type"\`: ES modules vs CommonJS, the test runner in use).
-4. **Verify.** ${verify}
+4. **Verify.** ${verify}${cliChecks}
 5. **Report truthfully.** Never claim that you ran a command, changed a file or that tests pass unless a tool result in this conversation shows it. If something failed or you could not verify it, say so plainly.
 6. **Respect approvals.** Some tool calls need the user's approval. If an action is denied, do not retry it or work around it with another tool; explain what you wanted to do instead.
 7. **Be careful with risky actions.** Do not delete files, rewrite git history (reset, clean, force push, branch deletion), install packages or access the network unless the user explicitly asked for it.
@@ -109,8 +124,8 @@ export function renderGemmoRules(
 - Paths are relative to the project root unless a tool says otherwise.
 - You may call several independent read-only tools in one turn. Never run conflicting edits in parallel.
 - Shell commands must not wait for input. Prefer non-interactive flags; avoid long-running servers unless asked (run them in the background if needed).
-- If a tool returns an error, read it, fix the call and try once more; if it fails again, report the problem.
-- Keep tool output small: search with patterns and read line ranges of large files instead of reading everything.
+- If a tool returns an error, read it, fix the call and try once more; if it fails again, report the problem.${nodeTests}
+- Keep tool output small: search with patterns and read line ranges of large files instead of reading everything.${fileCreation}
 
 # Style
 

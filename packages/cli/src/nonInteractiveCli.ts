@@ -73,7 +73,7 @@ interface RunNonInteractiveParams {
  */
 export async function runNonInteractive(
   params: RunNonInteractiveParams,
-): Promise<void> {
+): Promise<number | void> {
   const useAgentSession = params.config.getAgentSessionNoninteractiveEnabled();
   if (useAgentSession) {
     debugLogger.debug(
@@ -652,7 +652,8 @@ export async function runNonInteractive(
           } else {
             textOutput.ensureTrailingNewline(); // Ensure a final newline
           }
-          return;
+          // Gemmo: a formatted error is still a failed process outcome.
+          return invalidStreamError ? 1 : undefined;
         }
       }
     } catch (error) {
@@ -678,5 +679,6 @@ export async function runNonInteractive(
     if (errorToHandle) {
       handleError(errorToHandle, config);
     }
+    return undefined;
   });
 }

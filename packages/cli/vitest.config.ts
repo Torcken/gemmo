@@ -29,6 +29,7 @@ export default defineConfig({
       react: path.resolve(__dirname, '../../node_modules/react'),
     },
     setupFiles: ['./test-setup.ts'],
+    globalSetup: ['../../scripts/tests/unit-home-setup.ts'],
     testTimeout: 60000,
     hookTimeout: 60000,
     pool: 'forks',
@@ -46,12 +47,8 @@ export default defineConfig({
         ['json-summary', { outputFile: 'coverage-summary.json' }],
       ],
     },
-    poolOptions: {
-      threads: {
-        minThreads: 1,
-        maxThreads: 4,
-      },
-    },
+    // Gemmo: Vitest 4 configures workers directly.
+    maxWorkers: 4,
     server: {
       deps: {
         inline: [/@google\/gemini-cli-core/],

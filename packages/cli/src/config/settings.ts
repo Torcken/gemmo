@@ -806,10 +806,22 @@ export function loadEnvironment(
 
       const excludedVars =
         settings?.advanced?.excludedEnvVars || DEFAULT_EXCLUDED_ENV_VARS;
-      const isProjectEnvFile = !envFilePath.includes(GEMINI_DIR);
+      const isProjectEnvFile = ![
+        path.join(homedir(), '.env'),
+        path.join(homedir(), GEMINI_DIR, '.env'),
+      ].includes(envFilePath);
 
       for (const key in parsedEnv) {
         if (Object.hasOwn(parsedEnv, key)) {
+          // Gemmo: repository trust does not authorize changing the agent,
+          // model endpoint, sandbox or Node loader through a project .env.
+          if (
+            isProjectEnvFile &&
+            /^(?:GEMMO_|GEMINI_|OLLAMA_|SANDBOX_|NODE_|PATH$|HOME$|USERPROFILE$|BASH_ENV$|ENV$|LD_|DYLD_)/i.test(
+              key,
+            )
+          )
+            continue;
           let value = parsedEnv[key];
           // If the workspace is untrusted, only allow whitelisted variables.
           if (!isTrusted) {

@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import {
   CoreEventEmitter,
   CoreEvent,
@@ -431,7 +442,7 @@ describe('CoreEventEmitter', () => {
       progress: 0,
     };
 
-    let listener: ReturnType<typeof vi.fn>;
+    let listener: Mock;
 
     afterEach(() => {
       if (listener) {

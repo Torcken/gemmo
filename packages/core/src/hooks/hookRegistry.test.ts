@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import { HookRegistry } from './hookRegistry.js';
@@ -48,7 +50,9 @@ const { mockTrustedHooksManager, mockCoreEvents } = vi.hoisted(() => ({
 }));
 
 vi.mock('./trustedHooks.js', () => ({
-  TrustedHooksManager: vi.fn(() => mockTrustedHooksManager),
+  TrustedHooksManager: vi.fn(function MockConstructor() {
+    return mockTrustedHooksManager;
+  }),
 }));
 
 vi.mock('../utils/events.js', () => ({
@@ -678,11 +682,7 @@ describe('HookRegistry', () => {
         configWithExtras[field] = field === 'disabled' ? [] : true;
       }
 
-      vi.mocked(mockConfig.getHooks).mockReturnValue(
-        configWithExtras as unknown as {
-          [K in HookEventName]?: HookDefinition[];
-        },
-      );
+      vi.mocked(mockConfig.getHooks).mockReturnValue(configWithExtras);
 
       await hookRegistry.initialize();
 

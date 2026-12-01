@@ -22,7 +22,7 @@ import type { Config, WorkspaceContext } from '@gemmo/core';
 import type { MultiFolderTrustDialogProps } from '../components/MultiFolderTrustDialog.js';
 import type { CommandContext, OpenCustomDialogActionReturn } from './types.js';
 import { MessageType } from '../types.js';
-import * as os from 'node:os';
+import { homedir } from '@gemmo/core';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as trustedFolders from '../../config/trustedFolders.js';
@@ -452,7 +452,7 @@ describe('directoryCommand', () => {
 
   it('should correctly expand a Windows-style home directory path', () => {
     const windowsPath = '%userprofile%\\Documents';
-    const expectedPath = path.win32.join(os.homedir(), 'Documents');
+    const expectedPath = path.win32.join(homedir(), 'Documents');
     const result = expandHomeDir(windowsPath);
     expect(path.win32.normalize(result)).toBe(
       path.win32.normalize(expectedPath),

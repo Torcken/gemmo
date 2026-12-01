@@ -17,7 +17,7 @@ describe('AES-GCM Tag Length Verification', () => {
   beforeEach(async () => {
     // Create a unique temporary directory for test isolation
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gemini-test-keychain-'));
-    vi.stubEnv('GEMINI_CLI_HOME', tempDir);
+    vi.stubEnv('GEMMO_HOME', tempDir);
   });
 
   afterEach(async () => {

@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { StartupProfiler } from './startupProfiler.js';
 import type { Config } from '../config/config.js';
 import { debugLogger } from '../utils/debugLogger.js';
@@ -38,19 +49,18 @@ vi.mock('node:fs', () => ({
 describe('StartupProfiler', () => {
   let profiler: StartupProfiler;
   let mockConfig: Config;
-  let recordStartupPerformance: ReturnType<typeof vi.fn>;
-  let logStartupStats: ReturnType<typeof vi.fn>;
+  let recordStartupPerformance: Mock;
+  let logStartupStats: Mock;
 
   beforeEach(async () => {
     vi.resetAllMocks();
 
     // Get the mocked function
     const metricsModule = await import('./metrics.js');
-    recordStartupPerformance =
-      metricsModule.recordStartupPerformance as ReturnType<typeof vi.fn>;
+    recordStartupPerformance = metricsModule.recordStartupPerformance as Mock;
 
     const loggersModule = await import('./loggers.js');
-    logStartupStats = loggersModule.logStartupStats as ReturnType<typeof vi.fn>;
+    logStartupStats = loggersModule.logStartupStats as Mock;
 
     // Create a fresh profiler instance
     profiler = StartupProfiler.getInstance();
@@ -214,7 +224,7 @@ describe('StartupProfiler', () => {
 
     it('should detect Docker environment', async () => {
       const fs = await import('node:fs');
-      (fs.existsSync as ReturnType<typeof vi.fn>).mockReturnValue(true);
+      (fs.existsSync as Mock).mockReturnValue(true);
 
       const handle = profiler.start('test_phase');
       handle?.end();

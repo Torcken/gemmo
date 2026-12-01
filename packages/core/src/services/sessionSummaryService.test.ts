@@ -4,16 +4,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { SessionSummaryService } from './sessionSummaryService.js';
 import type { BaseLlmClient } from '../core/baseLlmClient.js';
 import type { MessageRecord } from './chatRecordingService.js';
-import type { GenerateContentResponse } from '@google/genai';
 
 describe('SessionSummaryService', () => {
   let service: SessionSummaryService;
   let mockBaseLlmClient: BaseLlmClient;
-  let mockGenerateContent: ReturnType<typeof vi.fn>;
+  let mockGenerateContent: Mock;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -28,7 +38,7 @@ describe('SessionSummaryService', () => {
           },
         },
       ],
-    } as unknown as GenerateContentResponse);
+    });
 
     mockBaseLlmClient = {
       generateContent: mockGenerateContent,
@@ -427,7 +437,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {
@@ -458,7 +468,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {
@@ -483,7 +493,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {
@@ -816,7 +826,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {
@@ -841,7 +851,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {
@@ -866,7 +876,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {
@@ -891,7 +901,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {
@@ -921,7 +931,7 @@ describe('SessionSummaryService', () => {
             },
           },
         ],
-      } as unknown as GenerateContentResponse);
+      });
 
       const messages: MessageRecord[] = [
         {

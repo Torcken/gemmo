@@ -76,6 +76,36 @@ describe('ChatRecordingService', () => {
   let mockConfig: Config;
   let testTempDir: string;
 
+  it('creates private transcripts and tightens legacy file permissions', async () => {
+    await chatRecordingService.initialize();
+    const file = chatRecordingService.getConversationFilePath()!;
+    expect(fs.statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    fs.chmodSync(file, 0o644);
+    chatRecordingService.recordMessage({
+      type: 'user',
+      content: 'private payload',
+      model: 'gemma4:12b',
+    });
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it('can redact payloads before persistence', async () => {
+    vi.stubEnv('GEMMO_REDACT_TRANSCRIPTS', '1');
+    await chatRecordingService.initialize();
+    chatRecordingService.recordMessage({
+      type: 'user',
+      content: 'PRIVATE_SENTINEL_TOKEN',
+      model: 'gemma4:12b',
+    });
+    const text = fs.readFileSync(
+      chatRecordingService.getConversationFilePath()!,
+      'utf8',
+    );
+    expect(text).not.toContain('PRIVATE_SENTINEL_TOKEN');
+    expect(text).toContain('[redacted]');
+    vi.unstubAllEnvs();
+  });
+
   function createTestMockConfig(promptId: string = 'test-session-id'): Config {
     const configObj = {
       toolRegistry: {
@@ -115,6 +145,8 @@ describe('ChatRecordingService', () => {
     vi.restoreAllMocks();
   });
   beforeEach(async () => {
+    // Gemmo: Vitest 4 restoreAllMocks leaves module mocks unchanged.
+    vi.resetAllMocks();
     testTempDir = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), 'chat-recording-test-'),
     );
@@ -251,7 +283,7 @@ describe('ChatRecordingService', () => {
             role: 'user',
             parts: [{ text: '<session_context>env</session_context>' }],
           },
-        } as HistoryTurn,
+        },
       ]);
 
       const secondFilePath = secondRecordingService.getConversationFilePath()!;
@@ -1843,7 +1875,7 @@ describe('ChatRecordingService', () => {
       const conversationFile = chatRecordingService.getConversationFilePath()!;
       expect(mkdirSyncSpy).toHaveBeenCalledWith(
         path.dirname(conversationFile),
-        { recursive: true },
+        { recursive: true, mode: 0o700 },
       );
 
       // mkdirSync should be called before writeFileSync

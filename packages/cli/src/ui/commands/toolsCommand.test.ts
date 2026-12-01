@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, type vi } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect } from 'vitest';
+
 import { toolsCommand } from './toolsCommand.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import { MessageType } from '../types.js';
@@ -78,8 +81,7 @@ describe('toolsCommand', () => {
     if (!toolsCommand.action) throw new Error('Action not defined');
     await toolsCommand.action(mockContext, '');
 
-    const [message] = (mockContext.ui.addItem as ReturnType<typeof vi.fn>).mock
-      .calls[0];
+    const [message] = (mockContext.ui.addItem as Mock).mock.calls[0];
     expect(message.type).toBe(MessageType.TOOLS_LIST);
     expect(message.showDescriptions).toBe(false);
     expect(message.tools).toHaveLength(2);
@@ -99,8 +101,7 @@ describe('toolsCommand', () => {
     if (!toolsCommand.action) throw new Error('Action not defined');
     await toolsCommand.action(mockContext, 'list');
 
-    const [message] = (mockContext.ui.addItem as ReturnType<typeof vi.fn>).mock
-      .calls[0];
+    const [message] = (mockContext.ui.addItem as Mock).mock.calls[0];
     expect(message.type).toBe(MessageType.TOOLS_LIST);
     expect(message.showDescriptions).toBe(false);
     expect(message.tools).toHaveLength(2);
@@ -120,8 +121,7 @@ describe('toolsCommand', () => {
     if (!toolsCommand.action) throw new Error('Action not defined');
     await toolsCommand.action(mockContext, 'desc');
 
-    const [message] = (mockContext.ui.addItem as ReturnType<typeof vi.fn>).mock
-      .calls[0];
+    const [message] = (mockContext.ui.addItem as Mock).mock.calls[0];
     expect(message.type).toBe(MessageType.TOOLS_LIST);
     expect(message.showDescriptions).toBe(true);
     expect(message.tools).toHaveLength(2);
@@ -154,8 +154,7 @@ describe('toolsCommand', () => {
     if (!listCmd?.action) throw new Error('Action not defined');
     await listCmd.action(mockContext, '');
 
-    const [message] = (mockContext.ui.addItem as ReturnType<typeof vi.fn>).mock
-      .calls[0];
+    const [message] = (mockContext.ui.addItem as Mock).mock.calls[0];
     expect(message.showDescriptions).toBe(false);
     expect(message.tools).toHaveLength(2);
     expect(message.tools[0].displayName).toBe('File Reader');
@@ -175,8 +174,7 @@ describe('toolsCommand', () => {
     if (!descCmd?.action) throw new Error('Action not defined');
     await descCmd.action(mockContext, '');
 
-    const [message] = (mockContext.ui.addItem as ReturnType<typeof vi.fn>).mock
-      .calls[0];
+    const [message] = (mockContext.ui.addItem as Mock).mock.calls[0];
     expect(message.showDescriptions).toBe(true);
     expect(message.tools).toHaveLength(2);
     expect(message.tools[0].displayName).toBe('File Reader');
@@ -205,8 +203,7 @@ describe('toolsCommand', () => {
     if (!descSubCommand?.action) throw new Error('Action not defined');
     await descSubCommand.action(mockContext, '');
 
-    const [message] = (mockContext.ui.addItem as ReturnType<typeof vi.fn>).mock
-      .calls[0];
+    const [message] = (mockContext.ui.addItem as Mock).mock.calls[0];
     expect(message.type).toBe(MessageType.TOOLS_LIST);
     expect(message.showDescriptions).toBe(true);
   });

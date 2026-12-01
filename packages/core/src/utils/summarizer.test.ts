@@ -21,10 +21,7 @@ import {
   defaultSummarizer,
 } from './summarizer.js';
 import type { ToolResult } from '../tools/tools.js';
-import type {
-  ModelConfigService,
-  ResolvedModelConfig,
-} from '../services/modelConfigService.js';
+import type { ResolvedModelConfig } from '../services/modelConfigService.js';
 import { DEFAULT_GEMINI_MODEL } from '../config/models.js';
 import { debugLogger } from './debugLogger.js';
 
@@ -34,7 +31,7 @@ vi.mock('../config/config.js');
 
 describe('summarizers', () => {
   let mockGeminiClient: GeminiClient;
-  let MockConfig: Mock;
+  let MockConfig: Mock<typeof Config>;
   let mockConfigInstance: Config;
   const abortSignal = new AbortController().signal;
   const mockResolvedConfig = {
@@ -46,21 +43,13 @@ describe('summarizers', () => {
 
   beforeEach(() => {
     MockConfig = vi.mocked(Config);
+    // Gemmo: constructor mocks now require the actual constructor signature.
     mockConfigInstance = new MockConfig(
-      'test-api-key',
-      'gemini-pro',
-      false,
-      '.',
-      false,
-      undefined,
-      false,
-      undefined,
-      undefined,
-      undefined,
+      {} as ConstructorParameters<typeof Config>[0],
     );
     (mockConfigInstance.modelConfigService as unknown) = {
       getResolvedConfig: vi.fn().mockReturnValue(mockResolvedConfig),
-    } as unknown as ModelConfigService;
+    };
 
     // .config is already set correctly by the getter on the instance.
     Object.defineProperty(mockConfigInstance, 'promptId', {

@@ -48,7 +48,7 @@ try {
   if (envCommit && /^[0-9a-f]+$/i.test(envCommit)) {
     gitCommitInfo = envCommit;
   } else {
-    const gitHash = execSync('git rev-parse --short HEAD', {
+    const gitHash = execSync('git rev-parse HEAD', {
       encoding: 'utf-8',
     }).trim();
     if (gitHash) {
@@ -63,7 +63,7 @@ try {
 
 const fileContent = `/**
  * @license
- * Copyright ${new Date().getUTCFullYear()} Google LLC
+ * Copyright 2025 Google LLC
  * SPDX-License-Identifier: Apache-2.0
  */
 

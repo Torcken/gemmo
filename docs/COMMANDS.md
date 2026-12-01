@@ -60,9 +60,27 @@ and hooks.
 
 ### Exit codes
 
-`0` success · `1` failure (check failed, model unavailable, task error) · `2`
-usage or configuration error · `41` inference back-end/configuration error in
-headless mode · `42` no input provided in headless mode.
+The shared constants live in `packages/core/src/utils/exitCodes.ts`.
+
+| Code | Meaning                                                               |
+| ---- | --------------------------------------------------------------------- |
+| 0    | Success                                                               |
+| 1    | Task/model/runtime failure (including malformed or truncated streams) |
+| 2    | Usage or command configuration error                                  |
+| 41   | Inference startup/authentication configuration failure                |
+| 42   | Invalid/missing headless input                                        |
+| 44   | Sandbox startup failure                                               |
+| 52   | Fatal configuration error                                             |
+| 53   | Session turn limit reached                                            |
+| 54   | Fatal tool execution error                                            |
+| 55   | Untrusted workspace                                                   |
+| 130  | Cancellation                                                          |
+
+HTTP statuses and arbitrary numeric API codes are never process exit codes.
+`--output-format json` and `stream-json` emit `schema_version: 1`, including
+startup/trust failures. The contract is published in
+[`schemas/headless-output.schema.json`](../schemas/headless-output.schema.json).
+Unknown additional fields may be introduced without changing this version.
 
 ## In-session slash commands
 

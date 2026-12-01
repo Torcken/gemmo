@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { renderWithProviders, cleanup } from '../../test-utils/render.js';
 import { createMockSettings } from '../../test-utils/settings.js';
 import { makeFakeConfig } from '@gemmo/core';
@@ -43,7 +45,7 @@ import {
   type InputPromptProps,
 } from './InputPrompt.js';
 import { InputContext } from '../contexts/InputContext.js';
-import { type UIState } from '../contexts/UIStateContext.js';
+
 import {
   calculateTransformationsForLine,
   calculateTransformedLine,
@@ -105,16 +107,18 @@ vi.mock('clipboardy');
 vi.mock('../utils/clipboardUtils.js');
 vi.mock('../hooks/useKittyKeyboardProtocol.js');
 vi.mock('./ListeningIndicator.js', () => ({
-  ListeningIndicator: vi.fn(({ color }) => <Text color={color}>~~~ </Text>),
+  ListeningIndicator: vi.fn(function MockConstructor({ color }) {
+    return <Text color={color}>~~~ </Text>;
+  }),
 }));
 // Mock ink BEFORE importing components that use it to intercept terminalCursorPosition
 vi.mock('ink', async (importOriginal) => {
   const actual = await importOriginal<typeof import('ink')>();
   return {
     ...actual,
-    Text: vi.fn(({ children, ...props }) => (
-      <actual.Text {...props}>{children}</actual.Text>
-    )),
+    Text: vi.fn(function MockConstructor({ children, ...props }) {
+      return <actual.Text {...props}>{children}</actual.Text>;
+    }),
   };
 });
 
@@ -5116,7 +5120,7 @@ describe('InputPrompt', () => {
       const { stdin, unmount, lastFrame } = await renderWithProviders(
         <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
         {
-          uiState: { isVoiceModeEnabled: true } as UIState,
+          uiState: { isVoiceModeEnabled: true },
           settings: createMockSettings({
             experimental: { voice: { activationMode: 'toggle' } },
           }),
@@ -5144,7 +5148,7 @@ describe('InputPrompt', () => {
       const { stdin, unmount } = await renderWithProviders(
         <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
         {
-          uiState: { isVoiceModeEnabled: true } as UIState,
+          uiState: { isVoiceModeEnabled: true },
           settings: createMockSettings({
             experimental: { voice: { activationMode: 'toggle' } },
           }),
@@ -5171,7 +5175,7 @@ describe('InputPrompt', () => {
       const { stdin, unmount, lastFrame } = await renderWithProviders(
         <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
         {
-          uiState: { isVoiceModeEnabled: true } as UIState,
+          uiState: { isVoiceModeEnabled: true },
           settings: createMockSettings({
             experimental: { voice: { activationMode: 'toggle' } },
           }),
@@ -5197,7 +5201,7 @@ describe('InputPrompt', () => {
       const { stdin, unmount } = await renderWithProviders(
         <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
         {
-          uiState: { isVoiceModeEnabled: false } as UIState,
+          uiState: { isVoiceModeEnabled: false },
           settings: createMockSettings({
             experimental: { voice: { activationMode: 'toggle' } },
           }),
@@ -5221,7 +5225,7 @@ describe('InputPrompt', () => {
       const { stdin, unmount } = await renderWithProviders(
         <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
         {
-          uiState: { isVoiceModeEnabled: true } as UIState,
+          uiState: { isVoiceModeEnabled: true },
           settings: createMockSettings({
             experimental: { voice: { activationMode: 'toggle' } },
           }),
@@ -5273,7 +5277,7 @@ describe('InputPrompt', () => {
       const { stdin, unmount } = await renderWithProviders(
         <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
         {
-          uiState: { isVoiceModeEnabled: true } as UIState,
+          uiState: { isVoiceModeEnabled: true },
           settings: createMockSettings({
             experimental: { voice: { activationMode: 'toggle' } },
           }),
@@ -5311,7 +5315,7 @@ describe('InputPrompt', () => {
       const { stdin, unmount } = await renderWithProviders(
         <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
         {
-          uiState: { isVoiceModeEnabled: true } as UIState,
+          uiState: { isVoiceModeEnabled: true },
           settings: createMockSettings({
             experimental: { voice: { activationMode: 'toggle' } },
           }),
@@ -5351,7 +5355,7 @@ describe('InputPrompt', () => {
         const { stdin, unmount, lastFrame } = await renderWithProviders(
           <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
           {
-            uiState: { isVoiceModeEnabled: true } as UIState,
+            uiState: { isVoiceModeEnabled: true },
             settings: createMockSettings({
               experimental: { voice: { activationMode: 'push-to-talk' } },
             }),
@@ -5383,7 +5387,7 @@ describe('InputPrompt', () => {
         const { stdin, unmount } = await renderWithProviders(
           <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
           {
-            uiState: { isVoiceModeEnabled: true } as UIState,
+            uiState: { isVoiceModeEnabled: true },
             settings: createMockSettings({
               experimental: { voice: { activationMode: 'push-to-talk' } },
             }),
@@ -5413,7 +5417,7 @@ describe('InputPrompt', () => {
         const { stdin, unmount, lastFrame } = await renderWithProviders(
           <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
           {
-            uiState: { isVoiceModeEnabled: true } as UIState,
+            uiState: { isVoiceModeEnabled: true },
             settings: createMockSettings({
               experimental: { voice: { activationMode: 'push-to-talk' } },
             }),
@@ -5445,7 +5449,7 @@ describe('InputPrompt', () => {
         const { stdin, unmount } = await renderWithProviders(
           <TestInputPrompt {...props} focus={true} buffer={mockBuffer} />,
           {
-            uiState: { isVoiceModeEnabled: true } as UIState,
+            uiState: { isVoiceModeEnabled: true },
             settings: createMockSettings({
               experimental: { voice: { activationMode: 'push-to-talk' } },
             }),

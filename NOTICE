@@ -13,14 +13,20 @@ carry "Copyright (C) 2026 Guillaume S. Condamine & all awesome contributors."
 Modifications to upstream files are marked with a "Gemmo modification" or
 "Gemmo:" comment. See docs/UPSTREAM.md for the list of major changes.
 
-Gemmo is an independent project. It is not affiliated with, endorsed by,
-or sponsored by Google LLC. "Google", "Gemini" and "Gemma" are trademarks of
-Google LLC and are used only to identify the upstream project and the
-compatible model family.
+Gemmo is an independent project. Gemmo is not affiliated with Google.
+It is not endorsed by or sponsored by Google LLC.
+Gemma is a registered trademark owned by Google LLC.
+"Google" and "Gemini" are trademarks of Google LLC. These names are used
+only to identify the upstream project and the compatible model family.
 
 Gemma 4 model weights are not part of this distribution. They are downloaded
 separately through Ollama and are subject to their own terms of use.
 
-Third-party components bundled with this product are listed, with their
-licenses, in the third_party/ directory and in the license fields of the
-dependencies recorded in package-lock.json.
+Third-party npm components bundled with this product are listed, with their
+original license and attribution texts, in
+bundle/third_party/THIRD_PARTY_NOTICES.txt. The accompanying manifest.json
+identifies component versions and hashes the included texts. These files are
+generated from the CLI, worker and embedded debug-UI build inputs.
+External optional dependencies retain their own licenses and notices in their
+installed package distributions. Gemmo's Apache-2.0 license does not replace
+the licenses of third-party components.

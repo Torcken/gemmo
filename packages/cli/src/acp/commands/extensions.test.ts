@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import type { CommandContext } from './types.js';
 import {
   DisableExtensionCommand,
@@ -36,9 +39,9 @@ vi.mock('../../config/extension-manager.js', () => {
 });
 
 type TestExtensionManager = InstanceType<typeof ExtensionManager> & {
-  disableExtension: ReturnType<typeof vi.fn>;
-  uninstallExtension: ReturnType<typeof vi.fn>;
-  getExtensions: ReturnType<typeof vi.fn>;
+  disableExtension: Mock;
+  uninstallExtension: Mock;
+  getExtensions: Mock;
 };
 
 function createExtensionManager(): TestExtensionManager {

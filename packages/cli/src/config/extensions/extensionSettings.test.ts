@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -50,33 +52,31 @@ describe('extensionSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockKeychainData = {};
-    vi.mocked(KeychainTokenStorage).mockImplementation(
-      (serviceName: string) => {
-        if (!mockKeychainData[serviceName]) {
-          mockKeychainData[serviceName] = {};
-        }
-        const keychainData = mockKeychainData[serviceName];
-        return {
-          getSecret: vi
-            .fn()
-            .mockImplementation(
-              async (key: string) => keychainData[key] || null,
-            ),
-          setSecret: vi
-            .fn()
-            .mockImplementation(async (key: string, value: string) => {
-              keychainData[key] = value;
-            }),
-          deleteSecret: vi.fn().mockImplementation(async (key: string) => {
-            delete keychainData[key];
+    vi.mocked(KeychainTokenStorage).mockImplementation(function MockConstructor(
+      serviceName: string,
+    ) {
+      if (!mockKeychainData[serviceName]) {
+        mockKeychainData[serviceName] = {};
+      }
+      const keychainData = mockKeychainData[serviceName];
+      return {
+        getSecret: vi
+          .fn()
+          .mockImplementation(async (key: string) => keychainData[key] || null),
+        setSecret: vi
+          .fn()
+          .mockImplementation(async (key: string, value: string) => {
+            keychainData[key] = value;
           }),
-          listSecrets: vi
-            .fn()
-            .mockImplementation(async () => Object.keys(keychainData)),
-          isAvailable: vi.fn().mockResolvedValue(true),
-        } as unknown as KeychainTokenStorage;
-      },
-    );
+        deleteSecret: vi.fn().mockImplementation(async (key: string) => {
+          delete keychainData[key];
+        }),
+        listSecrets: vi
+          .fn()
+          .mockImplementation(async () => Object.keys(keychainData)),
+        isAvailable: vi.fn().mockResolvedValue(true),
+      } as unknown as KeychainTokenStorage;
+    });
     tempHomeDir = os.tmpdir() + path.sep + `gemini-cli-test-home-${Date.now()}`;
     tempWorkspaceDir = path.join(
       os.tmpdir(),
@@ -432,14 +432,15 @@ describe('extensionSettings', () => {
       const mockListSecrets = vi.fn();
 
       vi.mocked(KeychainTokenStorage).mockImplementation(
-        () =>
-          ({
+        function MockConstructor() {
+          return {
             isAvailable: mockIsAvailable,
             listSecrets: mockListSecrets,
             deleteSecret: vi.fn(),
             getSecret: vi.fn(),
             setSecret: vi.fn(),
-          }) as unknown as KeychainTokenStorage,
+          } as unknown as KeychainTokenStorage;
+        },
       );
 
       const config: ExtensionConfig = {
@@ -508,7 +509,7 @@ describe('extensionSettings', () => {
     ])('$description', async ({ setting, expectedType, promptValue }) => {
       vi.mocked(prompts).mockResolvedValue({ value: promptValue });
 
-      const result = await promptForSetting(setting as ExtensionSetting);
+      const result = await promptForSetting(setting);
 
       expect(prompts).toHaveBeenCalledWith({
         type: expectedType,

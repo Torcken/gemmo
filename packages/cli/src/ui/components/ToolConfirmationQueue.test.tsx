@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from 'react';
 import { ToolConfirmationQueue } from './ToolConfirmationQueue.js';
@@ -23,7 +25,9 @@ vi.mock('./StickyHeader.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./StickyHeader.js')>();
   return {
     ...actual,
-    StickyHeader: vi.fn((props) => actual.StickyHeader(props)),
+    StickyHeader: vi.fn(function MockConstructor(props) {
+      return actual.StickyHeader(props);
+    }),
   };
 });
 

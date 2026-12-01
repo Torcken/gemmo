@@ -15,6 +15,7 @@ describe('JsonFormatter', () => {
     const response = 'This is a test response.';
     const formatted = formatter.format(undefined, response);
     const expected = {
+      schema_version: 1,
       response,
     };
     expect(JSON.parse(formatted)).toEqual(expected);
@@ -26,6 +27,7 @@ describe('JsonFormatter', () => {
     const sessionId = 'test-session-id';
     const formatted = formatter.format(sessionId, response);
     const expected = {
+      schema_version: 1,
       session_id: sessionId,
       response,
     };
@@ -132,6 +134,7 @@ describe('JsonFormatter', () => {
     };
     const formatted = formatter.format(undefined, response, stats);
     const expected = {
+      schema_version: 1,
       response,
       stats,
     };
@@ -147,6 +150,7 @@ describe('JsonFormatter', () => {
     };
     const formatted = formatter.format(undefined, undefined, undefined, error);
     const expected = {
+      schema_version: 1,
       error,
     };
     expect(JSON.parse(formatted)).toEqual(expected);
@@ -162,6 +166,7 @@ describe('JsonFormatter', () => {
     };
     const formatted = formatter.format(undefined, response, undefined, error);
     const expected = {
+      schema_version: 1,
       response,
       error,
     };
@@ -175,6 +180,7 @@ describe('JsonFormatter', () => {
     const parsed = JSON.parse(formatted);
 
     expect(parsed).toEqual({
+      schema_version: 1,
       error: {
         type: 'Error',
         message: 'Something went wrong',
@@ -191,6 +197,7 @@ describe('JsonFormatter', () => {
     const parsed = JSON.parse(formatted);
 
     expect(parsed).toEqual({
+      schema_version: 1,
       session_id: sessionId,
       error: {
         type: 'Error',
@@ -214,6 +221,7 @@ describe('JsonFormatter', () => {
     const parsed = JSON.parse(formatted);
 
     expect(parsed).toEqual({
+      schema_version: 1,
       error: {
         type: 'CustomError',
         message: 'Custom error occurred',
@@ -252,6 +260,7 @@ describe('JsonFormatter', () => {
 
     const formatted = formatter.format(undefined, response, stats, error);
     const expected = {
+      schema_version: 1,
       response,
       stats,
       error,
@@ -268,6 +277,7 @@ describe('JsonFormatter', () => {
     const parsed = JSON.parse(formatted);
 
     expect(parsed).toEqual({
+      schema_version: 1,
       error: {
         type: 'Error',
         message: 'API returned: {"error": "Invalid request", "code": 400}',
@@ -286,6 +296,7 @@ describe('JsonFormatter', () => {
     const parsed = JSON.parse(formatted);
 
     expect(parsed).toEqual({
+      schema_version: 1,
       error: {
         type: 'Error',
         message: 'Error: "quoted text" and \\backslash',

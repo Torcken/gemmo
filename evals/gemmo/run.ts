@@ -19,12 +19,15 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ALL_TASKS } from './tasks/index.js';
+import { navigationTasks } from './tasks/navigation.task.js';
+import { workflowTasks } from './tasks/workflow.task.js';
 import { renderMarkdown, summarize, type ReportMeta } from './report.js';
 import { runTaskOnce, type TaskRunResult } from './runner.js';
 
@@ -46,6 +49,7 @@ const { values } = parseArgs({
     keep: { type: 'boolean', default: false },
     'num-ctx': { type: 'string' },
     list: { type: 'boolean', default: false },
+    suite: { type: 'string', default: 'beta' },
   },
 });
 
@@ -64,7 +68,15 @@ function list(v: string | undefined): string[] {
 
 const taskFilter = list(values.task);
 const categoryFilter = list(values.category);
-const tasks = ALL_TASKS.filter(
+if (!['beta', 'navigation', 'workflow'].includes(values.suite))
+  fail('--suite must be beta or navigation or workflow');
+const tasks = (
+  values.suite === 'workflow'
+    ? workflowTasks
+    : values.suite === 'navigation'
+      ? navigationTasks
+      : ALL_TASKS
+).filter(
   (t) =>
     (taskFilter.length === 0 || taskFilter.some((f) => t.id.includes(f))) &&
     (categoryFilter.length === 0 || categoryFilter.includes(t.category)),
@@ -213,6 +225,10 @@ const pkg = JSON.parse(
   fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'),
 ) as { version: string };
 const meta: ReportMeta = {
+  suite: values.suite,
+  cliSha256: createHash('sha256')
+    .update(fs.readFileSync(values.cli))
+    .digest('hex'),
   startedAt,
   finishedAt: new Date().toISOString(),
   gemmoVersion: pkg.version,

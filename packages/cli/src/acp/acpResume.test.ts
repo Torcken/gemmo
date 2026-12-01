@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires constructable class mock implementations.
+
 import {
   describe,
   it,
@@ -178,12 +180,16 @@ describe('GeminiAgent Session Resume', () => {
       ],
     };
 
-    (SessionSelector as unknown as Mock).mockImplementation(() => ({
-      resolveSession: vi.fn().mockResolvedValue({
-        sessionData,
-        sessionPath: '/path/to/session.json',
-      }),
-    }));
+    (SessionSelector as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          resolveSession: vi.fn().mockResolvedValue({
+            sessionData,
+            sessionPath: '/path/to/session.json',
+          }),
+        };
+      },
+    );
 
     const mockClientHistory = [
       { role: 'user', parts: [{ text: 'Hello' }] },
@@ -323,9 +329,13 @@ describe('GeminiAgent Session Resume', () => {
       };
     });
 
-    (SessionSelector as unknown as Mock).mockImplementation(() => ({
-      resolveSession: resolveSessionMock,
-    }));
+    (SessionSelector as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          resolveSession: resolveSessionMock,
+        };
+      },
+    );
     mockConfig.initialize.mockImplementation(async () => {
       callOrder.push('config.initialize');
     });
@@ -353,13 +363,17 @@ describe('GeminiAgent Session Resume', () => {
   });
 
   it('should not initialize config if session resolution fails', async () => {
-    (SessionSelector as unknown as Mock).mockImplementation(() => ({
-      resolveSession: vi
-        .fn()
-        .mockRejectedValue(
-          new Error('No previous sessions found for this project.'),
-        ),
-    }));
+    (SessionSelector as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          resolveSession: vi
+            .fn()
+            .mockRejectedValue(
+              new Error('No previous sessions found for this project.'),
+            ),
+        };
+      },
+    );
 
     await expect(
       agent.loadSession({

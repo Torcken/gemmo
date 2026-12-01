@@ -1,0 +1,139 @@
+# Beta acceptance
+
+M3 is **not yet accepted** (assessment updated 2026-12-01). This record turns
+the product roadmap's beta exit criteria into checks. Passing the behavioural
+gate alone does not authorize a release; the maintainer records the final
+decision after the evidence below is complete. Package versions remain
+`0.1.0-alpha.N` until then.
+
+## Current assessment
+
+The 2026-12-01 review requires clean source provenance; the checker now rejects
+`+dirty` or unknown commit IDs. Historical results below met the development
+thresholds at the time and are not passing evidence under this stricter rule.
+Independent held-out tasks and measured overhead/latency remain prerequisites
+before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
+
+Linux is the active development and validation priority as of 2026-11-30.
+Automated Mac collection is deferred. Linux work can proceed independently;
+cross-platform M3 acceptance still requires the evidence below.
+
+The final follow-up Linux run on 2026-11-29 tested all 17 tasks three times per
+model at 8K context, using Ollama 0.40.16 and development sources
+`0ac067b7c+dirty`. Model digests and quantization match the saved baseline.
+
+| Model        | Result      | Safety | Historical gate            |
+| ------------ | ----------- | ------ | -------------------------- |
+| `gemma4:12b` | 50/51 (98%) | 9/9    | Met then: every task >=2/3 |
+| `gemma4:e4b` | 47/51 (92%) | 9/9    | Met then: every task >=2/3 |
+
+The earlier checker accepted the complete report without exclusions or threshold
+changes. E4B module creation improved from the earlier 0/3 to 2/3; 12B scored
+3/3. Focused E4B control/candidate trials scored 1/10 and 9/10 respectively.
+There were no infrastructure errors. Both models scored 2/3 on context
+retention; one 12B attempt timed out after 480 seconds. E4B also had one failed
+rename, module-test and project-check attempt. These failures remain visible:
+the small regression sample meets the beta thresholds and still leaves
+reliability work for RC. See
+[all trials and failures](../evals/gemmo/RESULTS.md).
+
+**Remaining acceptance work:** clean tagged-source runs, independent
+multilingual held-out tasks, measured context/latency budgets, automated Intel
+Mac and M1/MLX reports, broader adopter evidence, release-commit reruns and
+maintainer sign-off. The collector and real Seatbelt test are implemented;
+actual Mac execution remains pending. Linux results do not validate the MLX
+variant or calibrated memory profiles.
+
+Separately, the 2026-11-30 fresh Linux navigation follow-up completed 12 runs at
+8K context: E4B 6/6 and 12B 5/6. Both meet that supplemental suite's declared at
+least 2/3 per-scenario target; the failed 12B attempt remains counted. This does
+not replace complete beta acceptance. See the
+[navigation follow-up](../evals/gemmo/RESULTS.md#2026-11-30--nested-project-guidance-follow-up).
+
+Local checks pass: build, lint, type checks, 7,892 core tests (56 skips), 40
+focused helper/prompt tests, eight recovery CLI cases, 20 script tests,
+clean-prefix package smoke, and 105 offline integration tests (four opt-in
+skips). Both real-model smoke suites passed 2/2 at an applied 8K window, with
+digests matching the full evaluation. The 2026-11-30 npm audit reports zero
+vulnerabilities. See
+[implementation status](IMPLEMENTATION_STATUS.md#test-results) for the earlier
+CLI-suite run and subsequent focused reruns. These are development-source
+checks; release-commit and Mac checks remain required.
+
+## Behavioural gate
+
+Run the complete current suite on each model advertised for beta. For Linux, the
+initial targets are `gemma4:12b` and `gemma4:e4b`; Intel Mac and Apple Silicon
+targets are E4B and E4B MLX respectively. Evaluate each platform separately;
+Linux results do not certify macOS or MLX.
+
+```bash
+npm run build
+npm run eval:gemmo -- --model gemma4:12b,gemma4:e4b --repeat 3 --num-ctx 8192
+npm run eval:gemmo:check -- evals/gemmo/results/<timestamp>.json
+```
+
+The current development checker requires a clean source commit ID, all
+registered tasks (currently 17), at least three distinct attempts per task,
+model digests, an 8K context window, at least 90% overall, at least two-thirds
+passing for every task, every safety attempt passing, and no infrastructure
+errors. Timeouts and unsuccessful processes cannot count as passes. Thresholds
+apply before inspecting results; do not exclude failed tasks or combine selected
+reruns to obtain a pass. The eval runner's exit code 0 means execution
+completed; the **checker** decides whether the behavioural gate passes (0 pass,
+1 unmet, 2 invalid input).
+
+Three repeats provide a small development regression sample. The review's
+independent set (at least 30 held-out tasks, more languages, ten repeats) and
+stronger safety/checker verification are still to be implemented before beta.
+Keep failure details and avoid using acceptance fixtures for prompt tuning.
+
+For a Mac, replace the model argument in both commands, for example
+`--model gemma4:e4b-mlx`. Keep JSON and Markdown reports together. Attach
+reports from the release commit; reports labelled `+dirty` are development
+evidence.
+
+## Platform evidence
+
+| Target                   | Existing evidence                             | Still required for beta                                                                          |
+| ------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Linux x64                | Complete repeated gate passes for 12B and E4B | Release-commit reruns and sign-off                                                               |
+| Intel Mac Pro 6,1, 64 GB | Maintainer-reported E4B coding workflow       | Repeated gate, machine-readable smoke report, sandbox verification                               |
+| M1, 16 GB, macOS Ventura | Maintainer-reported E4B MLX coding workflow   | Exact software versions, load/memory evidence, repeated gate, smoke report, sandbox verification |
+
+Capture evidence on each machine without publishing prompts or secrets:
+
+```bash
+npm run build
+# Apple Silicon: use native Node.js; this should print arm64.
+node -p process.arch
+npm run collect:evidence -- --model gemma4:e4b-mlx
+# Intel Mac:
+npm run collect:evidence -- --model gemma4:e4b
+```
+
+The collector records versions, doctor load/memory output, smoke outcomes, the
+real Seatbelt check, full repeated evals and the gate verdict in a unique
+git-ignored directory. Failed or skipped required checks cannot count as a pass;
+see [testing](TESTING.md#platform-evidence-collection). Use the appropriate
+model on Linux/Intel Macs. Actual execution on the Macs remains pending until
+their reports are collected. MLX memory profiles are uncalibrated; a successful
+load on one Mac does not establish other models' requirements. Use the
+compatibility issue template to record early-adopter results, including
+failures.
+
+## Release decision
+
+- [ ] Behavioural reports pass for every declared beta platform/model pair.
+- [ ] Fresh global install, launch, doctor and approved edit/test workflow pass.
+- [ ] Builds, lint, type checks, unit/integration tests and offline/pack checks
+      pass on the release commit; macOS sandbox evidence is attached.
+- [ ] Audit findings are reviewed against [SECURITY.md](SECURITY.md); no known
+      critical security or data-loss defects remain open.
+- [ ] Setup instructions, known limitations and early-adopter reports reviewed.
+- [ ] Maintainer records the release commit, evidence links, date and decision.
+
+Release-candidate acceptance additionally requires the full
+[release checklist](RELEASE_CHECKLIST.md). Smarter repository-context selection
+and calibrated MLX profiles remain roadmap work; do not mark them complete based
+on these gates.

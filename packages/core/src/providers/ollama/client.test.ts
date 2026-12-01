@@ -209,6 +209,58 @@ describe('OllamaClient.chat (non-streamed)', () => {
 });
 
 describe('OllamaClient.pullModel', () => {
+  it('times out a pull that stops producing progress and releases the request', async () => {
+    let aborted = false;
+    const stalled = new OllamaClient({
+      streamIdleTimeoutMs: 20,
+      fetch: async (_url, init) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              init.signal?.addEventListener(
+                'abort',
+                () => {
+                  aborted = true;
+                  controller.error(new DOMException('Aborted', 'AbortError'));
+                },
+                { once: true },
+              );
+            },
+          }),
+        ),
+    });
+    await expect(async () => {
+      for await (const _frame of stalled.pullModel('gemma4:e4b')) {
+        // No frames arrive.
+      }
+    }).rejects.toMatchObject({ kind: OllamaErrorKind.TIMEOUT });
+    expect(aborted).toBe(true);
+  });
+
+  it('bounds HTTP error reads and cancels the remaining body', async () => {
+    let reads = 0;
+    let cancelled = false;
+    const hostile = new OllamaClient({
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              reads++;
+              controller.enqueue(
+                new TextEncoder().encode('x'.repeat(32 * 1024)),
+              );
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 500 },
+        ),
+    });
+    await expect(hostile.version()).rejects.toMatchObject({ status: 500 });
+    expect(cancelled).toBe(true);
+    expect(reads).toBeLessThanOrEqual(3);
+  });
   it('streams progress frames', async () => {
     const statuses: string[] = [];
     for await (const p of client.pullModel('gemma4:e2b'))

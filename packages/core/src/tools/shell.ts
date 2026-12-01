@@ -36,6 +36,7 @@ import { formatBytes } from '../utils/formatters.js';
 import type { AnsiOutput } from '../utils/terminalSerializer.js';
 import {
   getCommandRoots,
+  splitCommands,
   initializeShellParsers,
   stripShellWrapper,
   parseCommandDetails,
@@ -325,13 +326,15 @@ export class ShellToolInvocation extends BaseToolInvocation<
       if (this.hasTaintedOrBuildFileRisk()) {
         return undefined;
       }
-      const rootCommands = [...new Set(getCommandRoots(command))];
+      // Gemmo: persist only the approved command segments. Saving "git" for
+      // "git status" would also authorize destructive git subcommands.
+      const commandPrefixes = [...new Set(splitCommands(command))];
       const allowRedirection = hasRedirection(command) ? true : undefined;
 
-      if (rootCommands.length > 0) {
-        return { commandPrefix: rootCommands, allowRedirection };
+      if (commandPrefixes.length > 0) {
+        return { commandPrefix: commandPrefixes, allowRedirection };
       }
-      return { commandPrefix: this.params.command, allowRedirection };
+      return undefined;
     }
     return undefined;
   }
@@ -541,6 +544,7 @@ export class ShellToolInvocation extends BaseToolInvocation<
       command: this.params.command,
       rootCommand: rootCommandDisplay,
       rootCommands,
+      approvalPrefixes: splitCommands(command),
       untrustedFlags: untrustedFlags.length > 0 ? untrustedFlags : undefined,
       modifiedBuildFiles:
         isBuildCmd && modifiedBuildFiles.length > 0

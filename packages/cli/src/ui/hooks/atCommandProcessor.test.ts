@@ -1533,9 +1533,10 @@ describe('handleAtCommand', () => {
       })),
     };
     const viSpy = vi.spyOn(core, 'ReadManyFilesTool');
-    viSpy.mockImplementation(
-      () => mockToolInstance as unknown as core.ReadManyFilesTool,
-    );
+    // Gemmo: the spied tool is invoked as a constructor.
+    viSpy.mockImplementation(function MockReadManyFilesTool() {
+      return mockToolInstance as unknown as core.ReadManyFilesTool;
+    });
 
     const result = await handleAtCommand({
       query,

@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  vi,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { A2AClientManager } from './a2a-client-manager.js';
 import type { AgentCard } from '@a2a-js/sdk';
 import {
@@ -12,17 +23,15 @@ import {
   DefaultAgentCardResolver,
   createAuthenticatingFetchWithRetry,
   ClientFactoryOptions,
-  type AuthenticationHandler,
-  type Client,
 } from '@a2a-js/sdk/client';
 import type { Config } from '../config/config.js';
 import { Agent as UndiciAgent, ProxyAgent } from 'undici';
 import { debugLogger } from '../utils/debugLogger.js';
 
 interface MockClient {
-  sendMessageStream: ReturnType<typeof vi.fn>;
-  getTask: ReturnType<typeof vi.fn>;
-  cancelTask: ReturnType<typeof vi.fn>;
+  sendMessageStream: Mock;
+  getTask: Mock;
+  cancelTask: Mock;
 }
 
 vi.mock('@a2a-js/sdk/client', async (importOriginal) => {
@@ -83,23 +92,23 @@ describe('A2AClientManager', () => {
       resolve: vi.fn(),
     };
 
-    vi.mocked(ClientFactory).mockReturnValue(
-      factoryInstance as unknown as ClientFactory,
-    );
-    vi.mocked(DefaultAgentCardResolver).mockReturnValue(
-      resolverInstance as unknown as DefaultAgentCardResolver,
+    vi.mocked(ClientFactory).mockImplementation(function MockConstructor() {
+      return factoryInstance as unknown as ClientFactory;
+    });
+    vi.mocked(DefaultAgentCardResolver).mockImplementation(
+      function MockConstructor() {
+        return resolverInstance as unknown as DefaultAgentCardResolver;
+      },
     );
 
-    vi.spyOn(factoryInstance, 'createFromUrl').mockResolvedValue(
-      mockClient as unknown as Client,
-    );
+    vi.spyOn(factoryInstance, 'createFromUrl').mockResolvedValue(mockClient);
     vi.spyOn(factoryInstance, 'createFromAgentCard').mockResolvedValue(
-      mockClient as unknown as Client,
+      mockClient,
     );
     vi.spyOn(resolverInstance, 'resolve').mockResolvedValue({
       ...mockAgentCard,
       url: 'http://test.agent/real/endpoint',
-    } as AgentCard);
+    });
 
     vi.spyOn(ClientFactoryOptions, 'createFrom').mockImplementation(
       (_defaults, overrides) => overrides as unknown as ClientFactoryOptions,
@@ -109,7 +118,7 @@ describe('A2AClientManager', () => {
       authFetchMock.mockResolvedValue({
         ok: true,
         json: async () => ({}),
-      } as Response),
+      }),
     );
 
     vi.stubGlobal(
@@ -117,7 +126,7 @@ describe('A2AClientManager', () => {
       vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({}),
-      } as Response),
+      }),
     );
   });
 
@@ -223,7 +232,7 @@ describe('A2AClientManager', () => {
       await manager.loadAgent(
         'TestAgent',
         { type: 'url', url: 'http://test.agent/card' },
-        customAuthHandler as unknown as AuthenticationHandler,
+        customAuthHandler,
       );
 
       // Card resolver should NOT use the authenticated fetch by default.
@@ -240,7 +249,7 @@ describe('A2AClientManager', () => {
       await manager.loadAgent(
         'AuthCardAgent',
         { type: 'url', url: 'http://authcard.agent/card' },
-        customAuthHandler as unknown as AuthenticationHandler,
+        customAuthHandler,
       );
 
       const resolverOptions = vi.mocked(DefaultAgentCardResolver).mock
@@ -271,7 +280,7 @@ describe('A2AClientManager', () => {
       await manager.loadAgent(
         'AuthCardAgent401',
         { type: 'url', url: 'http://authcard.agent/card' },
-        customAuthHandler as unknown as AuthenticationHandler,
+        customAuthHandler,
       );
 
       const resolverOptions = vi.mocked(DefaultAgentCardResolver).mock
@@ -348,8 +357,10 @@ describe('A2AClientManager', () => {
       const resolverInstance = {
         resolve: vi.fn().mockRejectedValue(new Error('Resolution failed')),
       };
-      vi.mocked(DefaultAgentCardResolver).mockReturnValue(
-        resolverInstance as unknown as DefaultAgentCardResolver,
+      vi.mocked(DefaultAgentCardResolver).mockImplementation(
+        function MockConstructor() {
+          return resolverInstance as unknown as DefaultAgentCardResolver;
+        },
       );
 
       await expect(
@@ -366,9 +377,9 @@ describe('A2AClientManager', () => {
           .fn()
           .mockRejectedValue(new Error('Factory failed')),
       };
-      vi.mocked(ClientFactory).mockReturnValue(
-        factoryInstance as unknown as ClientFactory,
-      );
+      vi.mocked(ClientFactory).mockImplementation(function MockConstructor() {
+        return factoryInstance as unknown as ClientFactory;
+      });
 
       await expect(
         manager.loadAgent('FailAgent', {

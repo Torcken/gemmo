@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   describe,
   it,
@@ -98,9 +100,7 @@ describe('handleAutoUpdate', () => {
       unref: vi.fn(),
     }) as unknown as ChildProcess;
 
-    mockSpawn.mockReturnValue(
-      mockChildProcess as unknown as ReturnType<typeof mockSpawn>,
-    );
+    mockSpawn.mockReturnValue(mockChildProcess);
   });
 
   afterEach(() => {
@@ -815,8 +815,8 @@ describe('handleAutoUpdate', () => {
 });
 
 describe('setUpdateHandler', () => {
-  let addItem: ReturnType<typeof vi.fn>;
-  let setUpdateInfo: ReturnType<typeof vi.fn>;
+  let addItem: Mock;
+  let setUpdateInfo: Mock;
   let unregister: () => void;
 
   beforeEach(() => {

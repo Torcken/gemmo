@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import * as glob from 'glob';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -28,14 +30,18 @@ import { AtFileProcessor } from './prompt-processors/atFileProcessor.js';
 const mockShellProcess = vi.hoisted(() => vi.fn());
 const mockAtFileProcess = vi.hoisted(() => vi.fn());
 vi.mock('./prompt-processors/atFileProcessor.js', () => ({
-  AtFileProcessor: vi.fn().mockImplementation(() => ({
-    process: mockAtFileProcess,
-  })),
+  AtFileProcessor: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      process: mockAtFileProcess,
+    };
+  }),
 }));
 vi.mock('./prompt-processors/shellProcessor.js', () => ({
-  ShellProcessor: vi.fn().mockImplementation(() => ({
-    process: mockShellProcess,
-  })),
+  ShellProcessor: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      process: mockShellProcess,
+    };
+  }),
   ConfirmationRequiredError: class extends Error {
     constructor(
       message: string,
@@ -55,7 +61,9 @@ vi.mock('./prompt-processors/argumentProcessor.js', async (importOriginal) => {
   return {
     DefaultArgumentProcessor: vi
       .fn()
-      .mockImplementation(() => new original.DefaultArgumentProcessor()),
+      .mockImplementation(function MockConstructor() {
+        return new original.DefaultArgumentProcessor();
+      }),
   };
 });
 vi.mock('@gemmo/core', async (importOriginal) => {
@@ -166,7 +174,7 @@ describe('FileCommandLoader', () => {
         }),
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
 
       expect(commands).toHaveLength(1);
@@ -192,7 +200,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
 
       expect(commands).toHaveLength(1);
@@ -480,7 +488,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).not.toHaveBeenCalled();
@@ -495,7 +503,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).toHaveBeenCalledTimes(1);
@@ -510,7 +518,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).toHaveBeenCalledTimes(1);
@@ -525,7 +533,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).toHaveBeenCalledTimes(1);
@@ -540,7 +548,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(AtFileProcessor).toHaveBeenCalledTimes(1);
@@ -556,7 +564,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).toHaveBeenCalledTimes(1);
@@ -572,7 +580,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).toHaveBeenCalledTimes(1);
@@ -960,7 +968,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
       const command = commands.find((c) => c.name === 'shorthand');
       expect(command).toBeDefined();
@@ -994,7 +1002,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
       const command = commands.find((c) => c.name === 'model_led');
       expect(command).toBeDefined();
@@ -1027,7 +1035,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).toHaveBeenCalledWith('args_only');
@@ -1040,7 +1048,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).toHaveBeenCalledWith('shell');
@@ -1054,7 +1062,7 @@ describe('FileCommandLoader', () => {
         },
       });
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       await loader.loadCommands(signal);
 
       expect(ShellProcessor).not.toHaveBeenCalled();
@@ -1069,7 +1077,7 @@ describe('FileCommandLoader', () => {
       });
       mockShellProcess.mockResolvedValue([{ text: 'Run hello' }]);
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
       const command = commands.find((c) => c.name === 'shell');
       expect(command).toBeDefined();
@@ -1102,7 +1110,7 @@ describe('FileCommandLoader', () => {
       ]);
       mockShellProcess.mockRejectedValue(error);
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
       const command = commands.find((c) => c.name === 'shell');
       expect(command).toBeDefined();
@@ -1132,7 +1140,7 @@ describe('FileCommandLoader', () => {
       const genericError = new Error('Something else went wrong');
       mockShellProcess.mockRejectedValue(genericError);
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
       const command = commands.find((c) => c.name === 'shell');
       expect(command).toBeDefined();
@@ -1179,13 +1187,14 @@ describe('FileCommandLoader', () => {
       );
 
       vi.mocked(DefaultArgumentProcessor).mockImplementation(
-        () =>
-          ({
+        function MockConstructor() {
+          return {
             process: defaultProcessMock,
-          }) as unknown as DefaultArgumentProcessor,
+          } as unknown as DefaultArgumentProcessor;
+        },
       );
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
       const command = commands.find((c) => c.name === 'pipeline');
       expect(command).toBeDefined();
@@ -1275,13 +1284,14 @@ describe('FileCommandLoader', () => {
 
       // Prevent default processor from interfering
       vi.mocked(DefaultArgumentProcessor).mockImplementation(
-        () =>
-          ({
+        function MockConstructor() {
+          return {
             process: (p: PromptPipelineContent) => Promise.resolve(p),
-          }) as unknown as DefaultArgumentProcessor,
+          } as unknown as DefaultArgumentProcessor;
+        },
       );
 
-      const loader = new FileCommandLoader(null as unknown as Config);
+      const loader = new FileCommandLoader(null);
       const commands = await loader.loadCommands(signal);
       const command = commands.find((c) => c.name === 'at-file');
       expect(command).toBeDefined();

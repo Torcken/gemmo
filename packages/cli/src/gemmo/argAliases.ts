@@ -57,6 +57,21 @@ const VALUE_OPTIONS = new Set([
   '--record-responses',
 ]);
 
+/** Recover the requested wire format even when startup fails before config exists. */
+export function requestedHeadlessFormat(
+  argv: readonly string[],
+): 'json' | 'stream-json' | undefined {
+  let format: 'json' | 'stream-json' | undefined;
+  for (let i = 0; i < argv.length && argv[i] !== '--'; i++) {
+    const [option, inlineValue] = argv[i].split('=', 2);
+    if (option === '--output-format' || option === '-o') {
+      const value = inlineValue ?? argv[++i];
+      format = value === 'json' || value === 'stream-json' ? value : undefined;
+    } else if (VALUE_OPTIONS.has(option) && inlineValue === undefined) i++;
+  }
+  return format;
+}
+
 /** Global boolean options that may precede an alias. */
 const BOOLEAN_OPTIONS = new Set([
   '--debug',
@@ -144,7 +159,7 @@ function rewriteAt(rawArgv: readonly string[]): AliasRewrite {
     ) {
       return { argv: rest };
     }
-    const positional = rest.findIndex((a) => !a.startsWith('-'));
+    const positional = firstPositionalIndex(rest);
     if (positional === -1) {
       return {
         argv: [],

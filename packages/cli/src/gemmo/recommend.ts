@@ -16,6 +16,8 @@
  * profile fall back to a rough size at 32K, labelled approximate. A
  * recommendation is only ever a suggestion: nothing here pulls or selects a
  * model.
+ * Apple Silicon uses the manually validated E4B MLX starting point on 16 GB+
+ * machines, without applying these CUDA/GGUF profiles to MLX variants.
  *
  * Rules, in order:
  * 1. The first of gemma4:12b → e4b → e2b that fits in GPU memory (largest
@@ -204,6 +206,23 @@ export function placementFor(
 /** Recommends a Gemma 4 preset for this machine. Pure; never throws. */
 export function recommendModel(hw: HardwareProfile): ModelRecommendation {
   const hardware = describeHardware(hw);
+  // MLX tags have different weights and cache layouts. Do not apply the
+  // measured CUDA/GGUF profiles to them. Start with the maintainer-validated
+  // 16 GB M1 setup until MLX-specific measurements support finer sizing.
+  if (hw.platform === 'darwin' && hw.arch === 'arm64') {
+    const supported =
+      hw.totalMemoryBytes >= 16 * GIB &&
+      hw.gpus.some((g) => g.vendor === 'apple' && g.unified);
+    return {
+      tag: supported ? 'gemma4:e4b-mlx' : undefined,
+      placement: supported ? 'gpu' : 'none',
+      hardware,
+      reason: supported
+        ? 'Start with gemma4:e4b-mlx through Ollama: a coding workflow was validated manually on an M1 with 16 GB RAM and macOS Ventura. MLX memory sizing is not calibrated; run `gemmo doctor --load` to check this machine. Existing model selections are preserved.'
+        : 'No validated MLX recommendation for this configuration. The tested starting point is Apple Silicon with 16 GB RAM; MLX memory sizing is not calibrated. See docs/OLLAMA.md.',
+      alsoFits: [],
+    };
+  }
   const def = preset(DEFAULT_GEMMA4_MODEL);
   const fit = (p: GemmaPreset) => fitPreset(hw, p);
   const defIndex = GEMMA4_PRESETS.indexOf(def);

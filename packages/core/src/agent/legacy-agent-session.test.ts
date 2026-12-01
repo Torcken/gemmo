@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, expect, it, vi, beforeEach } from 'vitest';
+
 import { FinishReason } from '@google/genai';
 import { LegacyAgentSession } from './legacy-agent-session.js';
 import type { LegacyAgentSessionDeps } from './legacy-agent-session.js';
@@ -58,7 +61,7 @@ function createMockDeps(
     streamId: 'test-stream',
     getPreferredEditor: vi.fn().mockReturnValue(undefined),
     ...overrides,
-  } as Required<LegacyAgentSessionDeps>;
+  };
 }
 
 async function* makeStream(
@@ -115,7 +118,7 @@ function makeCompletedToolCall(
     invocation: {} as CompletedToolCall extends { invocation: infer T }
       ? T
       : never,
-  } as CompletedToolCall;
+  };
 }
 
 async function collectEvents(
@@ -406,7 +409,7 @@ describe('LegacyAgentSession', () => {
         ]),
       );
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockResolvedValueOnce([
         makeCompletedToolCall('call-1', 'read_file', 'file contents'),
       ]);
@@ -482,7 +485,7 @@ describe('LegacyAgentSession', () => {
         },
       } as CompletedToolCall;
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockResolvedValueOnce([errorToolCall]);
 
       const session = new LegacyAgentSession(deps);
@@ -530,9 +533,9 @@ describe('LegacyAgentSession', () => {
           error: new Error('Stopped by policy'),
           errorType: ToolErrorType.STOP_EXECUTION,
         },
-      } as CompletedToolCall;
+      };
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockResolvedValueOnce([stopToolCall]);
 
       const session = new LegacyAgentSession(deps);
@@ -574,9 +577,9 @@ describe('LegacyAgentSession', () => {
           error: new Error('Disk full'),
           errorType: ToolErrorType.NO_SPACE_LEFT,
         },
-      } as CompletedToolCall;
+      };
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockResolvedValueOnce([fatalToolCall]);
 
       const session = new LegacyAgentSession(deps);
@@ -642,7 +645,7 @@ describe('LegacyAgentSession', () => {
         ]),
       );
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockResolvedValueOnce([
         makeCompletedToolCall('call-1', 'read_file', 'file contents'),
       ]);
@@ -991,7 +994,7 @@ describe('LegacyAgentSession', () => {
         ]),
       );
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockReturnValue(
         new Promise<CompletedToolCall[]>((resolve) => {
           resolveSchedule = resolve;
@@ -1330,7 +1333,7 @@ describe('LegacyAgentSession', () => {
         ]),
       );
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockResolvedValueOnce([
         makeCompletedToolCall('call-1', 'read_file', 'data'),
       ]);
@@ -1377,7 +1380,7 @@ describe('LegacyAgentSession', () => {
         ]),
       );
 
-      const scheduleMock = deps.scheduler.schedule as ReturnType<typeof vi.fn>;
+      const scheduleMock = deps.scheduler.schedule as Mock;
       scheduleMock.mockResolvedValueOnce([
         makeCompletedToolCall('call-1', 'read_file', 'contents'),
       ]);

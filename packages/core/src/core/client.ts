@@ -13,6 +13,7 @@ import type {
 } from '@google/genai';
 // Gemmo: runtime values come from genaiRuntime, so the SDK is not bundled.
 import { createUserContent } from './genaiRuntime.js';
+import path from 'node:path'; // Gemmo: keep recovery targets inside the workspace.
 import { partListUnionToString } from './geminiRequest.js';
 import {
   getDirectoryContextString,
@@ -79,7 +80,20 @@ import {
   citedFilesFollowUp,
   findCitedUnreadFiles,
 } from './citedFiles.js';
-import { GREP_TOOL_NAME } from '../tools/tool-names.js';
+import {
+  EDIT_TOOL_NAMES,
+  GREP_TOOL_NAME,
+  READ_FILE_TOOL_NAME,
+  WRITE_FILE_TOOL_NAME,
+} from '../tools/tool-names.js';
+// Gemmo: recover once when an explicit new-file request produced no actions.
+import {
+  missingRequestedFileFollowUp,
+  requestedCreationPath,
+} from './requestedFile.js';
+import { ApprovalMode } from '../policy/types.js';
+// Gemmo: task-aware navigation to nested project boundaries, without file contents.
+import { getTaskProjectContext } from '../utils/taskProjectContext.js';
 
 const MAX_TURNS = 100;
 
@@ -116,6 +130,15 @@ export class GeminiClient {
   private promptOpenedFiles?: OpenedFiles;
   private promptUserText = '';
   private citedFilesChecked = false;
+  /** Gemmo: a denied or attempted call must never be retried by this check. */
+  private promptHadToolCalls = false;
+  private requestedFileChecked = false;
+  /** Gemmo: only successful file reads may precede an unfinished-edit reminder. */
+  private unfinishedEdit = {
+    request: '',
+    read: false,
+    blocked: false,
+  };
   private currentSequenceModel: string | null = null;
 
   /**
@@ -725,6 +748,9 @@ export class GeminiClient {
 
     // Gemmo: remember which files this prompt has opened.
     for (const call of turn.pendingToolCalls) {
+      this.promptHadToolCalls = true;
+      // Gemmo: never resume after an edit, shell call, denial or other action.
+      if (call.name !== READ_FILE_TOOL_NAME) this.unfinishedEdit.blocked = true;
       this.promptOpenedFiles?.record(call.name, call.args);
     }
 
@@ -743,6 +769,20 @@ export class GeminiClient {
     }
 
     if (!turn.pendingToolCalls.length && signal && !signal.aborted) {
+      // Gemmo: share one recovery budget; all tools still use the scheduler.
+      const creationFollowUp =
+        this.requestedFileFollowUpFor(turn, boundedTurns) ??
+        this.unfinishedEditFollowUpFor(turn, boundedTurns);
+      if (creationFollowUp) {
+        this.requestedFileChecked = true;
+        return yield* this.sendMessageStream(
+          [{ text: creationFollowUp }],
+          signal,
+          prompt_id,
+          boundedTurns - 1,
+          displayContent,
+        );
+      }
       // Gemmo: one follow-up if the final answer cites files it never
       // opened (the model guessed their contents in evals).
       const followUp = this.citedFilesFollowUpFor(turn, boundedTurns);
@@ -820,9 +860,35 @@ export class GeminiClient {
     return files.length ? citedFilesFollowUp(files) : undefined;
   }
 
+  /** Gemmo: one bounded reminder, never in plan/read-only mode or after tools. */
+  private requestedFileFollowUpFor(
+    turn: Turn,
+    boundedTurns: number,
+  ): string | undefined {
+    if (
+      this.requestedFileChecked ||
+      this.promptHadToolCalls ||
+      boundedTurns <= 1 ||
+      this.config.getApprovalMode?.() === ApprovalMode.PLAN ||
+      !turn.getResponseText()?.trim()
+    )
+      return undefined;
+    const file = requestedCreationPath(this.promptUserText);
+    if (!file) return undefined;
+    const tools = this.context.toolRegistry.getFunctionDeclarations();
+    if (!tools?.some((tool) => tool.name === WRITE_FILE_TOOL_NAME))
+      return undefined;
+    return missingRequestedFileFollowUp(
+      file,
+      this.config.getTargetDir(),
+      (absolute) => this.config.validatePathAccess(absolute, 'write') === null,
+    );
+  }
+
   /**
    * Gemmo: feeds grep_search results arriving as function responses into
    * the cited-files bookkeeping (see {@link OpenedFiles.recordSearchOutput}).
+   * Also tracks read results for unfinished-edit recovery.
    */
   private recordSearchResults(request: PartListUnion): void {
     if (!this.promptOpenedFiles) return;
@@ -830,12 +896,70 @@ export class GeminiClient {
     for (const part of parts) {
       if (typeof part === 'string') continue;
       const fr = part.functionResponse;
+      // Gemmo: an error (including a rejected read) permanently suppresses
+      // unfinished-edit recovery for this prompt. Never retry a denial.
+      if (fr?.response?.['error'] !== undefined)
+        this.unfinishedEdit.blocked = true;
+      else if (fr?.name === READ_FILE_TOOL_NAME)
+        this.unfinishedEdit.read = true;
       if (fr?.name !== GREP_TOOL_NAME) continue;
       const output = fr.response?.['output'];
       if (typeof output === 'string') {
         this.promptOpenedFiles.recordSearchOutput(output);
       }
     }
+  }
+
+  /** Gemmo: one reminder for an explicit edit request that ended at a promise. */
+  private unfinishedEditFollowUpFor(
+    turn: Turn,
+    turns: number,
+  ): string | undefined {
+    const state = this.unfinishedEdit;
+    const answer = turn.getResponseText() ?? '';
+    // The successful read may be setup inspection, not the requested target.
+    const file = state.request.match(
+      /(?<![\w:/.\\-])((?:\.\/)?[\w@-][\w@./-]*\.[a-z][a-z0-9]{0,9})(?![\w/-]|\.\w)/i,
+    )?.[1];
+    const escapedFile = file?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Protect no-edit requests without rejecting "do not change tests" when
+    // the requested target is a source file.
+    const noEdit = new RegExp(
+      `\\b(?:do not|don't)\\s+(?:edit|modify|change|write)(?:\\s+(?:any\\s+)?(?:files?|code|anything)\\b|\\s+["'\x60]?${escapedFile}(?![\\w/-]|\\.\\w)|\\s*(?:[.;]|$))`,
+      'i',
+    ).test(state.request);
+    if (
+      this.requestedFileChecked ||
+      turns <= 1 ||
+      state.blocked ||
+      !state.read ||
+      !file ||
+      file.startsWith('@') ||
+      file.split('/').includes('..') ||
+      this.config.getApprovalMode?.() === ApprovalMode.PLAN ||
+      !/^\s*(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create)\b/i.test(
+        state.request,
+      ) ||
+      noEdit ||
+      /\b(?:without|only|just|show|explain|describe|review|example|plan)\b/i.test(
+        state.request,
+      ) ||
+      !/\bI(?:\s+will|'ll)\b[\s\S]{0,160}\b(?:edit|fix|update|change|modify|implement|replace|write)\b/i.test(
+        answer,
+      ) ||
+      /\b(?:not|cannot|can't|unable|denied|approval|permission|confirm|would|could)\b/i.test(
+        answer,
+      ) ||
+      this.config.validatePathAccess(
+        path.resolve(this.config.getTargetDir(), file),
+        'write',
+      ) !== null ||
+      !this.context.toolRegistry
+        .getFunctionDeclarations()
+        .some((tool) => tool.name && EDIT_TOOL_NAMES.has(tool.name))
+    )
+      return undefined;
+    return `You announced an edit but have only read files for this request. Continue the requested change using the normal tools and approvals, or explain why you cannot proceed. Do not retry denied actions. Report only work actually completed.`;
   }
 
   async *sendMessageStream(
@@ -854,11 +978,21 @@ export class GeminiClient {
     // Gemmo: per-prompt state of the cited-files check. Tracked by its own
     // id because `lastPromptId` starts as the session id, which the first
     // headless prompt reuses.
-    if (this.citedFilesPromptId !== prompt_id) {
+    const isNewPrompt = this.citedFilesPromptId !== prompt_id;
+    if (isNewPrompt) {
       this.citedFilesPromptId = prompt_id;
       this.promptOpenedFiles = new OpenedFiles(this.config.getTargetDir());
       this.promptUserText = partListUnionToString(request);
       this.citedFilesChecked = false;
+      this.promptHadToolCalls = false;
+      this.requestedFileChecked = false;
+      const firstPart = Array.isArray(request) ? request[0] : request;
+      this.unfinishedEdit = {
+        request:
+          typeof firstPart === 'string' ? firstPart : (firstPart?.text ?? ''),
+        read: false,
+        blocked: false,
+      };
     }
     this.recordSearchResults(request);
 
@@ -897,6 +1031,35 @@ export class GeminiClient {
               { text: `<hook_context>${additionalContext}</hook_context>` },
             ];
           }
+        }
+      }
+    }
+
+    // Gemmo: after hook approval, add task navigation once as separate data.
+    // Original user text remains unchanged for recovery/citation checks;
+    // attachments and hook context never nominate paths. The tree opt-out
+    // suppresses navigation too. Optional metadata errors cannot fail a task.
+    if (isNewPrompt && this.config.getIncludeDirectoryTree?.()) {
+      const fileService = this.config.getFileService?.();
+      if (fileService) {
+        try {
+          const navigation = await getTaskProjectContext(request, {
+            root: this.config.getTargetDir(),
+            fileService,
+            signal,
+            canRead: (absolute) =>
+              this.config.validatePathAccess(absolute, 'read') === null,
+          });
+          if (navigation)
+            request = [
+              ...(Array.isArray(request) ? request : [request]),
+              { text: navigation },
+            ];
+        } catch (error) {
+          debugLogger.debug(
+            'Gemmo: task navigation unavailable:',
+            getErrorMessage(error),
+          );
         }
       }
     }

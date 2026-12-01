@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   AgentTerminateMode,
@@ -63,17 +65,15 @@ function setupMockSession(config: {
     abort: vi.fn(),
     subscribe: vi.fn().mockReturnValue(vi.fn()),
   };
-  MockLocalSubagentSession.mockImplementation(
-    (
-      _def: LocalAgentDefinition,
-      _ctx: AgentLoopContext,
-      _bus: MessageBus,
-      rawCallback?: (activity: SubagentActivityEvent) => void,
-    ) => {
-      capturedActivityCallback = rawCallback;
-      return mockSession as unknown as LocalSubagentSession;
-    },
-  );
+  MockLocalSubagentSession.mockImplementation(function MockConstructor(
+    _def: LocalAgentDefinition,
+    _ctx: AgentLoopContext,
+    _bus: MessageBus,
+    rawCallback?: (activity: SubagentActivityEvent) => void,
+  ) {
+    capturedActivityCallback = rawCallback;
+    return mockSession as unknown as LocalSubagentSession;
+  });
   return mockSession;
 }
 
@@ -84,7 +84,7 @@ describe('LocalSessionInvocation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedActivityCallback = undefined;
-    mockContext = makeFakeConfig() as unknown as AgentLoopContext;
+    mockContext = makeFakeConfig();
     mockMessageBus = createMockMessageBus();
   });
 

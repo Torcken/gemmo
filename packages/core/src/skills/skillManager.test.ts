@@ -27,6 +27,8 @@ describe('SkillManager', () => {
   let testRootDir: string;
 
   beforeEach(async () => {
+    // Gemmo: Vitest 4 restoreAllMocks leaves module mocks unchanged.
+    vi.resetAllMocks();
     testRootDir = await fs.mkdtemp(
       path.join(os.tmpdir(), 'skill-manager-test-'),
     );

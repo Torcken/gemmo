@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  afterEach,
+  beforeEach,
+} from 'vitest';
+
 import { act } from 'react';
 import { renderWithProviders } from '../../test-utils/render.js';
 import { createMockSettings } from '../../test-utils/settings.js';
@@ -115,11 +126,13 @@ Implement a comprehensive authentication system with multiple providers.
 - Security penetration testing
 - Load testing for session management`;
 
-  let onApprove: ReturnType<typeof vi.fn>;
-  let onFeedback: ReturnType<typeof vi.fn>;
-  let onCancel: ReturnType<typeof vi.fn>;
+  let onApprove: Mock;
+  let onFeedback: Mock;
+  let onCancel: Mock;
 
   beforeEach(() => {
+    // Gemmo: reset module-mock implementations between cases in Vitest 4.
+    vi.resetAllMocks();
     vi.useFakeTimers();
     vi.mocked(processSingleFileContent).mockResolvedValue({
       llmContent: samplePlanContent,

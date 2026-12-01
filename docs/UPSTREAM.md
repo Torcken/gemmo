@@ -29,6 +29,13 @@ git diff upstream-v0.67.0 HEAD
   ESLint header rule accepts exactly these two holders.
 - `NOTICE` states the fork relationship, non-affiliation with Google and
   trademark use. Gemma 4 weights are not distributed.
+- Bundled dependency license/notice texts are generated from CLI, worker and
+  embedded debug-UI build inputs into `bundle/third_party/`. Reviewed,
+  version-pinned supplements live in `third_party/`; builds fail when bundled
+  components lack license texts. Package smoke checks the installed notices.
+
+Gemma is a registered trademark owned by Google LLC. Gemmo is not affiliated
+with Google.
 
 ## Major changes relative to upstream
 
@@ -59,7 +66,8 @@ git diff upstream-v0.67.0 HEAD
 
 **Product surface**
 
-- Binary `gemmo`; root package `gemmo` (npm); version `0.1.0-alpha.1`.
+- Binary `gemmo`; root package `gemmo` (npm); current version from the root
+  `package.json`.
 - Storage `~/.gemmo`, `.gemmo/`, `GEMMO.md`, `.gemmoignore`, system settings
   under `/etc/gemmo` (and platform equivalents).
 - New subcommands: `doctor`, `status`, `models`, `config`, `init`, plus the
@@ -91,7 +99,7 @@ git diff upstream-v0.67.0 HEAD
   `agents.browser` in settings only shows a notice.
 - ZIP extraction (extension and skill installs) goes through
   `cli/src/utils/safeZip.ts`, which refuses symbolic links and escaping paths
-  before `extract-zip` runs.
+  before streaming extraction with `yauzl`; `extract-zip` is removed.
 - `bundle/` is emptied before each bundle build, and `docs/planning/` is not
   copied into it.
 

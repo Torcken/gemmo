@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { PromptProvider } from './promptProvider.js';
 import type { Config } from '../config/config.js';
 import { makeRelative } from '../utils/paths.js';
@@ -56,7 +67,7 @@ describe('PromptProvider', () => {
       get toolRegistry() {
         return (
           this as { getToolRegistry: () => ToolRegistry }
-        ).getToolRegistry?.() as unknown as ToolRegistry;
+        ).getToolRegistry?.();
       },
       getToolRegistry: vi.fn().mockReturnValue(mockToolRegistry),
       getProjectRoot: vi.fn().mockReturnValue('/tmp/project-temp'),
@@ -181,9 +192,7 @@ describe('PromptProvider', () => {
       vi.mocked(getAllGeminiMdFilenames).mockReturnValue([
         DEFAULT_CONTEXT_FILENAME,
       ]);
-      (mockConfig.getApprovalMode as ReturnType<typeof vi.fn>).mockReturnValue(
-        ApprovalMode.PLAN,
-      );
+      (mockConfig.getApprovalMode as Mock).mockReturnValue(ApprovalMode.PLAN);
     });
 
     it('should list all active tools from ToolRegistry in plan mode prompt', () => {
@@ -193,7 +202,7 @@ describe('PromptProvider', () => {
         new MockTool({ name: 'write_file', displayName: 'WriteFile' }),
         new MockTool({ name: 'replace', displayName: 'Replace' }),
       ];
-      (mockConfig.getToolRegistry as ReturnType<typeof vi.fn>).mockReturnValue({
+      (mockConfig.getToolRegistry as Mock).mockReturnValue({
         getAllToolNames: vi.fn().mockReturnValue(mockTools.map((t) => t.name)),
         getAllTools: vi.fn().mockReturnValue(mockTools),
       });
@@ -222,7 +231,7 @@ describe('PromptProvider', () => {
         new MockTool({ name: 'glob', displayName: 'Glob' }),
         mcpTool,
       ];
-      (mockConfig.getToolRegistry as ReturnType<typeof vi.fn>).mockReturnValue({
+      (mockConfig.getToolRegistry as Mock).mockReturnValue({
         getAllToolNames: vi.fn().mockReturnValue(mockTools.map((t) => t.name)),
         getAllTools: vi.fn().mockReturnValue(mockTools),
       });
@@ -239,7 +248,7 @@ describe('PromptProvider', () => {
         new MockTool({ name: 'write_file', displayName: 'WriteFile' }),
         new MockTool({ name: 'replace', displayName: 'Replace' }),
       ];
-      (mockConfig.getToolRegistry as ReturnType<typeof vi.fn>).mockReturnValue({
+      (mockConfig.getToolRegistry as Mock).mockReturnValue({
         getAllToolNames: vi.fn().mockReturnValue(mockTools.map((t) => t.name)),
         getAllTools: vi.fn().mockReturnValue(mockTools),
       });
@@ -264,9 +273,7 @@ describe('PromptProvider', () => {
   describe('getCompressionPrompt', () => {
     it('should include plan preservation instructions when an approved plan path is provided', () => {
       const planPath = '/path/to/plan.md';
-      (
-        mockConfig.getApprovedPlanPath as ReturnType<typeof vi.fn>
-      ).mockReturnValue(planPath);
+      (mockConfig.getApprovedPlanPath as Mock).mockReturnValue(planPath);
 
       const provider = new PromptProvider();
       const prompt = provider.getCompressionPrompt(mockConfig);
@@ -287,9 +294,7 @@ describe('PromptProvider', () => {
     });
 
     it('should NOT include plan preservation instructions when no approved plan path is provided', () => {
-      (
-        mockConfig.getApprovedPlanPath as ReturnType<typeof vi.fn>
-      ).mockReturnValue(undefined);
+      (mockConfig.getApprovedPlanPath as Mock).mockReturnValue(undefined);
 
       const provider = new PromptProvider();
       const prompt = provider.getCompressionPrompt(mockConfig);
@@ -304,22 +309,20 @@ describe('PromptProvider', () => {
     beforeEach(() => {
       provider = new PromptProvider();
       mockConfig.topicState.reset();
-      (mockConfig.getToolRegistry as ReturnType<typeof vi.fn>).mockReturnValue({
+      (mockConfig.getToolRegistry as Mock).mockReturnValue({
         getAllToolNames: vi.fn().mockReturnValue([UPDATE_TOPIC_TOOL_NAME]),
       });
-      (mockConfig.getAgentRegistry as ReturnType<typeof vi.fn>).mockReturnValue(
-        {
-          getAllDefinitions: vi.fn().mockReturnValue([]),
-          getDefinition: vi.fn().mockReturnValue(undefined),
-        },
-      );
+      (mockConfig.getAgentRegistry as Mock).mockReturnValue({
+        getAllDefinitions: vi.fn().mockReturnValue([]),
+        getDefinition: vi.fn().mockReturnValue(undefined),
+      });
     });
 
     it('should disable topic update narration when override is false, even if config is true', () => {
       vi.mocked(mockConfig.isTopicUpdateNarrationEnabled).mockReturnValue(true);
 
       const prompt = provider.getCoreSystemPrompt(
-        mockConfig as unknown as Config,
+        mockConfig,
         /*userMemory=*/ undefined,
         /*interactiveOverride=*/ undefined,
         /*topicUpdateNarrationOverride=*/ false,
@@ -336,7 +339,7 @@ describe('PromptProvider', () => {
       );
 
       const prompt = provider.getCoreSystemPrompt(
-        mockConfig as unknown as Config,
+        mockConfig,
         /*userMemory=*/ undefined,
         /*interactiveOverride=*/ undefined,
         /*topicUpdateNarrationOverride=*/ true,
@@ -352,7 +355,7 @@ describe('PromptProvider', () => {
     beforeEach(() => {
       mockConfig.topicState.reset();
       vi.mocked(mockConfig.isTopicUpdateNarrationEnabled).mockReturnValue(true);
-      (mockConfig.getToolRegistry as ReturnType<typeof vi.fn>).mockReturnValue({
+      (mockConfig.getToolRegistry as Mock).mockReturnValue({
         getAllToolNames: vi.fn().mockReturnValue([UPDATE_TOPIC_TOOL_NAME]),
         getAllTools: vi.fn().mockReturnValue([
           new MockTool({

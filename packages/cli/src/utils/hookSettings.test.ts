@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { enableHook, disableHook } from './hookSettings.js';
 import { SettingScope, type LoadedSettings } from '../config/settings.js';
 
@@ -18,7 +21,7 @@ describe('hookSettings', () => {
     path: string;
     settings: { hooksConfig: { disabled: string[] } };
   };
-  let mockSetValue: ReturnType<typeof vi.fn>;
+  let mockSetValue: Mock;
 
   beforeEach(() => {
     mockUser = {

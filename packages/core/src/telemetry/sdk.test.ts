@@ -285,14 +285,14 @@ describe('Telemetry SDK', () => {
       expect(callback).toHaveBeenCalled();
     });
 
-    it('should buffer if SDK is not initialized, and flush on initialization', async () => {
+    it('discards disabled events instead of retaining them until initialization', async () => {
       const callback = vi.fn();
       bufferTelemetryEvent(callback);
       expect(callback).not.toHaveBeenCalled();
 
       await initializeTelemetry(mockConfig);
       await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(callback).toHaveBeenCalled();
+      expect(callback).not.toHaveBeenCalled();
     });
   });
 

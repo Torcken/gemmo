@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import * as path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { HistoryItemDisplay } from './HistoryItemDisplay.js';
@@ -21,7 +23,9 @@ import { makeFakeConfig } from '@gemmo/core';
 
 // Mock child components
 vi.mock('./messages/ToolGroupMessage.js', () => ({
-  ToolGroupMessage: vi.fn(() => <div />),
+  ToolGroupMessage: vi.fn(function MockConstructor() {
+    return <div />;
+  }),
 }));
 
 describe('<HistoryItemDisplay />', () => {

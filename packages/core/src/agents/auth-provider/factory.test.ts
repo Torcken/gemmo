@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi } from 'vitest';
 import { A2AAuthProviderFactory } from './factory.js';
 import type { AgentCard, SecurityScheme } from '@a2a-js/sdk';
@@ -11,12 +13,16 @@ import type { A2AAuthConfig } from './types.js';
 
 // Mock token storage so OAuth2AuthProvider.initialize() works without disk I/O.
 vi.mock('../../mcp/oauth-token-storage.js', () => {
-  const MCPOAuthTokenStorage = vi.fn().mockImplementation(() => ({
-    getCredentials: vi.fn().mockResolvedValue(null),
-    saveToken: vi.fn().mockResolvedValue(undefined),
-    deleteCredentials: vi.fn().mockResolvedValue(undefined),
-    isTokenExpired: vi.fn().mockReturnValue(false),
-  }));
+  const MCPOAuthTokenStorage = vi
+    .fn()
+    .mockImplementation(function MockConstructor() {
+      return {
+        getCredentials: vi.fn().mockResolvedValue(null),
+        saveToken: vi.fn().mockResolvedValue(undefined),
+        deleteCredentials: vi.fn().mockResolvedValue(undefined),
+        isTokenExpired: vi.fn().mockReturnValue(false),
+      };
+    });
   return { MCPOAuthTokenStorage };
 });
 

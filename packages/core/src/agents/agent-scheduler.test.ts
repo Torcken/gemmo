@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, type Mocked } from 'vitest';
 import { scheduleAgentTools } from './agent-scheduler.js';
 import { Scheduler } from '../scheduler/scheduler.js';
@@ -13,10 +15,12 @@ import type { ToolCallRequestInfo } from '../scheduler/types.js';
 import type { MessageBus } from '../confirmation-bus/message-bus.js';
 
 vi.mock('../scheduler/scheduler.js', () => ({
-  Scheduler: vi.fn().mockImplementation(() => ({
-    schedule: vi.fn().mockResolvedValue([{ status: 'success' }]),
-    dispose: vi.fn(),
-  })),
+  Scheduler: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      schedule: vi.fn().mockResolvedValue([{ status: 'success' }]),
+      dispose: vi.fn(),
+    };
+  }),
 }));
 
 describe('agent-scheduler', () => {
@@ -66,11 +70,7 @@ describe('agent-scheduler', () => {
       signal: new AbortController().signal,
     };
 
-    const results = await scheduleAgentTools(
-      mockConfig as unknown as Config,
-      requests,
-      options,
-    );
+    const results = await scheduleAgentTools(mockConfig, requests, options);
 
     expect(results).toEqual([{ status: 'success' }]);
     expect(Scheduler).toHaveBeenCalledWith(
@@ -104,7 +104,7 @@ describe('agent-scheduler', () => {
     });
 
     await scheduleAgentTools(
-      config as unknown as Config,
+      config,
       [
         {
           callId: 'c1',
@@ -116,7 +116,7 @@ describe('agent-scheduler', () => {
       ],
       {
         schedulerId: 'browser-1',
-        toolRegistry: agentRegistry as unknown as ToolRegistry,
+        toolRegistry: agentRegistry,
         signal: new AbortController().signal,
       },
     );
@@ -140,7 +140,7 @@ describe('agent-scheduler', () => {
       signal: new AbortController().signal,
     };
 
-    await scheduleAgentTools(mockConfig as unknown as Config, [], options);
+    await scheduleAgentTools(mockConfig, [], options);
 
     const schedulerInstance = vi.mocked(Scheduler).mock.results[0].value;
     expect(schedulerInstance.dispose).toHaveBeenCalledOnce();
@@ -148,13 +148,12 @@ describe('agent-scheduler', () => {
 
   it('should dispose the scheduler even when schedule throws', async () => {
     const scheduleError = new Error('schedule failed');
-    vi.mocked(Scheduler).mockImplementationOnce(
-      () =>
-        ({
-          schedule: vi.fn().mockRejectedValue(scheduleError),
-          dispose: vi.fn(),
-        }) as unknown as Scheduler,
-    );
+    vi.mocked(Scheduler).mockImplementationOnce(function MockConstructor() {
+      return {
+        schedule: vi.fn().mockRejectedValue(scheduleError),
+        dispose: vi.fn(),
+      } as unknown as Scheduler;
+    });
 
     const mockConfig = {
       getPromptRegistry: vi.fn(),
@@ -192,7 +191,7 @@ describe('agent-scheduler', () => {
       signal: new AbortController().signal,
     };
 
-    await scheduleAgentTools(mockConfig as unknown as Config, [], options);
+    await scheduleAgentTools(mockConfig, [], options);
 
     const schedulerContext = vi.mocked(Scheduler).mock.calls[0][0].context;
     expect(schedulerContext.config).toBeDefined();

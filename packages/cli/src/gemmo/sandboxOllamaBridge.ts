@@ -33,6 +33,12 @@
 
 import * as fs from 'node:fs';
 import * as http from 'node:http';
+import { z } from 'zod';
+import {
+  OllamaClient,
+  verifyGemma4Model,
+  resolveOllamaEndpoint,
+} from '@gemmo/core';
 
 /**
  * Method + path pairs the bridge forwards. Mirrors the calls made by
@@ -94,6 +100,10 @@ export interface OllamaBridge {
 
 /** Options for {@link startOllamaBridge}. */
 export interface OllamaBridgeOptions {
+  /** Selected host session model; metadata is verified before listening. */
+  model: string;
+  /** Upper bound on context allocation, resolved from the host session. */
+  numCtx: number;
   /** Host path of the Unix socket to create (must not exist). */
   socketPath: string;
   /**
@@ -124,10 +134,76 @@ export async function startOllamaBridge(
   // URL keeps IPv6 literals bracketed; http.request wants them bare.
   const upstreamHost = upstream.hostname.replace(/^\[|\]$/g, '');
   const upstreamPort = Number(upstream.port || 80);
+  resolveOllamaEndpoint(options.upstreamBaseUrl, false);
+  if (
+    !Number.isInteger(options.numCtx) ||
+    options.numCtx < 8192 ||
+    options.numCtx > 262144
+  )
+    throw new Error('Invalid sandbox session context size');
+  const client = new OllamaClient({ endpoint: options.upstreamBaseUrl });
+  const verdict = verifyGemma4Model(
+    options.model,
+    await client.showModel(options.model),
+  );
+  if (!verdict.allowed)
+    throw new Error(`Sandbox model rejected: ${verdict.detail}`);
+
+  const sampling = z
+    .object({
+      num_ctx: z.number().int().positive().optional(),
+      num_predict: z.number().int().positive().optional(),
+      temperature: z.number().min(0).max(2).optional(),
+      top_p: z.number().min(0).max(1).optional(),
+      top_k: z.number().int().min(0).max(1000).optional(),
+      min_p: z.number().min(0).max(1).optional(),
+      repeat_penalty: z.number().min(0).max(10).optional(),
+      repeat_last_n: z.number().int().min(0).max(262144).optional(),
+      presence_penalty: z.number().min(-2).max(2).optional(),
+      frequency_penalty: z.number().min(-2).max(2).optional(),
+      seed: z.number().int().optional(),
+      stop: z.array(z.string()).max(32).optional(),
+    })
+    .strict();
+  const showSchema = z
+    .object({
+      model: z.literal(options.model),
+      verbose: z.boolean().optional(),
+    })
+    .strict();
+  const chatSchema = z
+    .object({
+      model: z.literal(options.model),
+      messages: z
+        .array(
+          z
+            .object({
+              role: z.enum(['system', 'user', 'assistant', 'tool']),
+              content: z.string().optional(),
+              images: z.array(z.string()).optional(),
+              tool_calls: z.array(z.unknown()).optional(),
+              tool_name: z.string().optional(),
+              tool_call_id: z.string().optional(),
+              thinking: z.string().optional(),
+            })
+            .strict(),
+        )
+        .max(4096),
+      tools: z.array(z.unknown()).optional(),
+      stream: z.boolean().optional(),
+      think: z.union([z.boolean(), z.string()]).optional(),
+      format: z
+        .union([z.literal('json'), z.record(z.string(), z.unknown())])
+        .optional(),
+      options: sampling.optional(),
+      keep_alive: z.unknown().optional(),
+    })
+    .strict();
 
   const inflight = new Set<http.ClientRequest>();
 
-  const server = http.createServer((req, res) => {
+  let active = 0;
+  const server = http.createServer(async (req, res) => {
     if (!isBridgeRouteAllowed(req.method, req.url)) {
       res.writeHead(403, { 'content-type': 'application/json' });
       res.end(
@@ -142,11 +218,84 @@ export async function startOllamaBridge(
       return;
     }
 
+    if (active >= 4) {
+      res.writeHead(429);
+      res.end(JSON.stringify({ error: 'Sandbox inference concurrency limit' }));
+      req.resume();
+      return;
+    }
+    active++;
+    res.once('close', () => {
+      active--;
+    });
+    let payload: Buffer | undefined;
+    try {
+      const maxBody = 8 * 1024 * 1024;
+      const body = await new Promise<Buffer>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        let rejected = false;
+        req.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > maxBody) {
+            if (!rejected) reject(new Error('Body too large'));
+            rejected = true;
+            return;
+          }
+          if (!rejected) chunks.push(chunk);
+        });
+        req.on('end', () => {
+          if (!rejected) resolve(Buffer.concat(chunks));
+        });
+        req.on('error', reject);
+        req.on('aborted', () => reject(new Error('Request aborted')));
+      });
+      if (req.method === 'POST') {
+        const parsed: unknown = JSON.parse(body.toString('utf8'));
+        if (req.url?.split('?')[0] === '/api/show')
+          payload = Buffer.from(JSON.stringify(showSchema.parse(parsed)));
+        else {
+          const chat = chatSchema.parse(parsed);
+          const { keep_alive: _keepAlive, ...safe } = chat;
+          payload = Buffer.from(
+            JSON.stringify({
+              ...safe,
+              options: {
+                ...chat.options,
+                num_ctx: options.numCtx,
+                num_predict: Math.min(
+                  chat.options?.num_predict ?? options.numCtx,
+                  options.numCtx,
+                ),
+              },
+            }),
+          );
+        }
+      } else if (body.length) throw new Error('GET bodies are forbidden');
+    } catch (error) {
+      if (!res.destroyed) {
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: `Gemmo sandbox: request rejected (${error instanceof Error ? error.message : 'invalid JSON'})`,
+          }),
+        );
+      }
+      req.resume();
+      return;
+    }
+
     const headers: http.OutgoingHttpHeaders = {};
     for (const [name, value] of Object.entries(req.headers)) {
-      if (value !== undefined && !HOP_BY_HOP.has(name)) headers[name] = value;
+      if (
+        value !== undefined &&
+        !HOP_BY_HOP.has(name) &&
+        name !== 'content-length'
+      )
+        headers[name] = value;
     }
     headers['host'] = upstream.host;
+    if (payload) headers['content-length'] = payload.length;
 
     const proxied = http.request(
       {
@@ -169,7 +318,17 @@ export async function startOllamaBridge(
       },
     );
     inflight.add(proxied);
-    proxied.on('close', () => inflight.delete(proxied));
+    const deadline = setTimeout(
+      () => proxied.destroy(new Error('Sandbox inference deadline exceeded')),
+      300_000,
+    );
+    proxied.setTimeout(120_000, () =>
+      proxied.destroy(new Error('Sandbox upstream idle timeout')),
+    );
+    proxied.on('close', () => {
+      clearTimeout(deadline);
+      inflight.delete(proxied);
+    });
     proxied.on('error', (err) => {
       if (!res.headersSent) {
         res.writeHead(502, { 'content-type': 'application/json' });
@@ -189,12 +348,15 @@ export async function startOllamaBridge(
     res.on('close', () => {
       if (!res.writableFinished) proxied.destroy();
     });
-    req.pipe(proxied);
+    proxied.end(payload);
   });
 
   // Each HTTP request is short-lived or a single stream; no keep-alive pooling
   // concerns, but don't let idle sockets hold the session open at close().
   server.keepAliveTimeout = 5_000;
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 300_000;
+  server.maxConnections = 16;
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -203,6 +365,7 @@ export async function startOllamaBridge(
       resolve();
     });
   });
+  fs.chmodSync(options.socketPath, 0o600);
 
   return {
     socketPath: options.socketPath,

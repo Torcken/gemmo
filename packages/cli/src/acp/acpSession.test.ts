@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires constructable class mock implementations.
+
 import {
   describe,
   it,
@@ -22,7 +24,6 @@ import {
   type GeminiChat,
   type Config,
   type MessageBus,
-  type GitService,
   InvalidStreamError,
   GeminiEventType,
   type ServerGeminiStreamEvent,
@@ -140,7 +141,7 @@ describe('Session', () => {
       setModel: vi.fn(),
       isPlanEnabled: vi.fn().mockReturnValue(true),
       getCheckpointingEnabled: vi.fn().mockReturnValue(false),
-      getGitService: vi.fn().mockResolvedValue({} as GitService),
+      getGitService: vi.fn().mockResolvedValue({}),
       getPolicyEngine: vi.fn().mockReturnValue({
         check: vi.fn(),
       }),
@@ -176,17 +177,21 @@ describe('Session', () => {
       errors: [],
     } as unknown as LoadedSettings);
 
-    (ReadManyFilesTool as unknown as Mock).mockImplementation(() => ({
-      name: 'read_many_files',
-      kind: 'read',
-      build: vi.fn().mockReturnValue({
-        getDescription: () => 'Read files',
-        toolLocations: () => [],
-        execute: vi.fn().mockResolvedValue({
-          llmContent: ['--- file.txt ---\n\nFile content\n\n'],
-        }),
-      }),
-    }));
+    (ReadManyFilesTool as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          name: 'read_many_files',
+          kind: 'read',
+          build: vi.fn().mockReturnValue({
+            getDescription: () => 'Read files',
+            toolLocations: () => [],
+            execute: vi.fn().mockResolvedValue({
+              llmContent: ['--- file.txt ---\n\nFile content\n\n'],
+            }),
+          }),
+        };
+      },
+    );
   });
 
   afterEach(() => {
@@ -724,11 +729,15 @@ describe('Session', () => {
 
   it('should resolve @directory resource_link without eagerly reading directory contents via ReadManyFilesTool', async () => {
     const mockBuild = vi.fn();
-    (ReadManyFilesTool as unknown as Mock).mockImplementation(() => ({
-      name: 'read_many_files',
-      kind: 'read',
-      build: mockBuild,
-    }));
+    (ReadManyFilesTool as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          name: 'read_many_files',
+          kind: 'read',
+          build: mockBuild,
+        };
+      },
+    );
 
     (path.resolve as unknown as Mock).mockReturnValue(
       '/tmp/Documents/internal',
@@ -775,11 +784,15 @@ describe('Session', () => {
         llmContent: ['--- file.txt ---\n\nFile content\n\n'],
       }),
     });
-    (ReadManyFilesTool as unknown as Mock).mockImplementation(() => ({
-      name: 'read_many_files',
-      kind: 'read',
-      build: mockBuild,
-    }));
+    (ReadManyFilesTool as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          name: 'read_many_files',
+          kind: 'read',
+          build: mockBuild,
+        };
+      },
+    );
 
     (path.resolve as unknown as Mock).mockImplementation(
       (_dir: string, p: string) => `/tmp/${p}`,

@@ -3,7 +3,18 @@
  * Copyright 2026 Google LLC
  * SPDX-License-Identifier: Apache-2.0
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { ContextCompressionService } from './contextCompressionService.js';
 import type { Config } from '../config/config.js';
 import type { Content } from '@google/genai';
@@ -25,8 +36,8 @@ vi.mock('node:fs', async (importOriginal) => {
 describe('ContextCompressionService', () => {
   let mockConfig: Partial<Config>;
   let service: ContextCompressionService;
-  const generateContentMock: ReturnType<typeof vi.fn> = vi.fn();
-  const generateJsonMock: ReturnType<typeof vi.fn> = vi.fn();
+  const generateContentMock: Mock = vi.fn();
+  const generateJsonMock: Mock = vi.fn();
 
   beforeEach(() => {
     mockConfig = {

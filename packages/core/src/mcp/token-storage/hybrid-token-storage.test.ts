@@ -4,22 +4,35 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  vi,
+} from 'vitest';
+
 import { HybridTokenStorage } from './hybrid-token-storage.js';
 import { KeychainTokenStorage } from './keychain-token-storage.js';
 import { type OAuthCredentials, TokenStorageType } from './types.js';
 
 vi.mock('./keychain-token-storage.js', () => ({
-  KeychainTokenStorage: vi.fn().mockImplementation(() => ({
-    isAvailable: vi.fn(),
-    isUsingFileFallback: vi.fn(),
-    getCredentials: vi.fn(),
-    setCredentials: vi.fn(),
-    deleteCredentials: vi.fn(),
-    listServers: vi.fn(),
-    getAllCredentials: vi.fn(),
-    clearAll: vi.fn(),
-  })),
+  KeychainTokenStorage: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      isAvailable: vi.fn(),
+      isUsingFileFallback: vi.fn(),
+      getCredentials: vi.fn(),
+      setCredentials: vi.fn(),
+      deleteCredentials: vi.fn(),
+      listServers: vi.fn(),
+      getAllCredentials: vi.fn(),
+      clearAll: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock('../../code_assist/oauth-credential-storage.js', () => ({
@@ -37,14 +50,14 @@ vi.mock('../../core/apiKeyCredentialStorage.js', () => ({
 }));
 
 interface MockStorage {
-  isAvailable?: ReturnType<typeof vi.fn>;
-  isUsingFileFallback: ReturnType<typeof vi.fn>;
-  getCredentials: ReturnType<typeof vi.fn>;
-  setCredentials: ReturnType<typeof vi.fn>;
-  deleteCredentials: ReturnType<typeof vi.fn>;
-  listServers: ReturnType<typeof vi.fn>;
-  getAllCredentials: ReturnType<typeof vi.fn>;
-  clearAll: ReturnType<typeof vi.fn>;
+  isAvailable?: Mock;
+  isUsingFileFallback: Mock;
+  getCredentials: Mock;
+  setCredentials: Mock;
+  deleteCredentials: Mock;
+  listServers: Mock;
+  getAllCredentials: Mock;
+  clearAll: Mock;
 }
 
 describe('HybridTokenStorage', () => {
@@ -68,9 +81,11 @@ describe('HybridTokenStorage', () => {
       clearAll: vi.fn(),
     };
 
-    (
-      KeychainTokenStorage as unknown as ReturnType<typeof vi.fn>
-    ).mockImplementation(() => mockKeychainStorage);
+    (KeychainTokenStorage as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return mockKeychainStorage;
+      },
+    );
 
     storage = new HybridTokenStorage('test-service');
   });

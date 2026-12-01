@@ -5,14 +5,19 @@
  */
 
 import esbuild from 'esbuild';
+import process from 'node:process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Gemmo: preserve legal notices for the browser code embedded in the CLI.
+import { collectLicenseNotices } from '../../scripts/license-notices.js';
 
 mkdirSync('dist/client', { recursive: true });
 
-await esbuild.build({
+const { metafile } = await esbuild.build({
   entryPoints: ['client/src/main.tsx'],
   bundle: true,
   minify: true,
+  metafile: true,
+  legalComments: 'inline',
   format: 'esm',
   target: 'es2020',
   jsx: 'automatic',
@@ -21,6 +26,11 @@ await esbuild.build({
     'process.env.NODE_ENV': '"production"',
   },
 });
+
+writeFileSync(
+  'dist/client/third-party.json',
+  JSON.stringify(collectLicenseNotices(metafile, process.cwd())),
+);
 
 // Embed client assets as string constants so the devtools server can be
 // bundled into the CLI without needing readFileSync + __dirname at runtime.

@@ -1,5 +1,9 @@
 # Ollama and Gemma 4
 
+Gemma is a registered trademark owned by Google LLC. Gemmo is not affiliated
+with Google. See [NOTICE](../NOTICE) for attribution and model-weight
+distribution information.
+
 ## How Gemmo uses Ollama
 
 Gemmo talks to Ollama's native REST API on `http://127.0.0.1:11434`:
@@ -21,7 +25,7 @@ Ollama's implicit context is small and silently truncates long prompts.
 A model is usable when **all** of these hold:
 
 1. It is installed locally (`/api/tags`).
-2. Its GGUF metadata says `general.architecture = gemma4` (older daemons:
+2. Its Ollama metadata says `general.architecture = gemma4` (family fallback:
    `details.family = gemma4`). The _name_ is irrelevant: a re-tagged Gemma 4 is
    accepted, a non-Gemma model named `gemma4:…` is rejected.
 3. It is not cloud-backed: no `:cloud`/`-cloud` tag and no
@@ -56,6 +60,43 @@ on the Ollama registry at the time you pull.
 If the configured model is not installed, Gemmo does **not** switch silently:
 interactively it asks whether to use an installed alternative; headless runs
 fail and list the alternatives.
+
+## Apple Silicon (ARM64) and MLX
+
+The Apple Silicon validation target uses Ollama's MLX variants. Ollama
+[documents its MLX engine](https://ollama.com/blog/mlx-performance) and
+[publishes Gemma 4 MLX tags](https://ollama.com/library/gemma4), including
+`gemma4:e2b-mlx`, `gemma4:e4b-mlx`, `gemma4:12b-mlx`, `gemma4:26b-mlx` and
+`gemma4:31b-mlx`. MLX is the inference backend; NVFP4 is a quantization format
+supported by that backend.
+
+On an Apple Silicon Mac with sufficient memory and a current Ollama release:
+
+```bash
+ollama pull gemma4:e4b-mlx
+gemmo models info gemma4:e4b-mlx
+gemmo models use gemma4:e4b-mlx
+gemmo doctor --load
+gemmo
+```
+
+Gemmo continues to use Ollama's local API and verifies the model's architecture
+or family, locality and tool capability. The `-mlx` suffix alone is not proof
+that a model is acceptable. If verification or loading fails, retain that output
+for the ARM compatibility investigation.
+
+On Apple Silicon with at least 16 GB RAM and a detected Apple GPU, onboarding
+and `doctor` suggest `gemma4:e4b-mlx`, the manually validated starting point.
+This is a compatibility baseline, not a calibrated memory estimate or a claim
+that larger MLX models cannot run. Existing selections are preserved; use
+`gemmo models use <tag>` to change them. Below this baseline Gemmo offers no
+automatic MLX recommendation. The Q4/GGUF figures above do not establish MLX
+memory needs; check the installed variant with `doctor --load`. The maintainer
+reported a successful E4B MLX coding workflow on an Apple M1 with 16 GB RAM
+running macOS Ventura on 2026-11-28, separately from the Intel Mac Pro test.
+Detailed software versions, memory-use measurements and automated smoke evidence
+remain pending; see
+[implementation status](IMPLEMENTATION_STATUS.md#test-results).
 
 ## Choosing a context window (`ollama.numCtx`)
 

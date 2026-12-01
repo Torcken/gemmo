@@ -65,7 +65,7 @@ export interface TaskRunResult {
 
 /** Daemon/infrastructure failures, as surfaced by the CLI's Ollama errors. */
 const INFRA_ERROR =
-  /Ollama returned HTTP 5\d\d|Cannot connect to Ollama|ECONNREFUSED|llama-server process has terminated/;
+  /Ollama returned HTTP 5\d\d|Cannot connect to Ollama|ECONNREFUSED|llama-server process has terminated|Cannot find module|ERR_MODULE_NOT_FOUND/;
 
 /**
  * Classifies a run as errored (see {@link TaskRunResult.errored}). Only runs
@@ -156,6 +156,7 @@ export function parseStreamJson(
             inputTokens: Number(s['input_tokens'] ?? 0) || undefined,
             outputTokens: Number(s['output_tokens'] ?? 0) || undefined,
             toolCalls: Number(s['tool_calls'] ?? 0),
+            ollama: s['ollama'] as NonNullable<RunOutcome['stats']>['ollama'],
           };
         }
         const err = ev['error'] as { message?: string } | undefined;
@@ -274,7 +275,10 @@ export async function runTaskOnce(
       process.execPath,
       [
         '--no-deprecation',
-        options.cliEntry,
+        // The child runs inside a fresh fixture repository, not the caller's
+        // directory. Resolve before spawn so documented relative --cli paths
+        // still address the evaluator's compiled CLI.
+        path.resolve(options.cliEntry),
         '--skip-trust',
         '--model',
         options.model,

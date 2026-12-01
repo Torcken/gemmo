@@ -72,3 +72,8 @@ e2e/.results/
 
 # Gemmo eval raw results (publish curated summaries in evals/gemmo/RESULTS.md)
 evals/gemmo/results/
+
+# Local review notes and agent transcripts; never stage them with releases.
+/codex-session-*.md
+/Gemmo-review_fable.md
+/REVIEW_byCLAUDE.MD

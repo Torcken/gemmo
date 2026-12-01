@@ -118,6 +118,8 @@ export type SerializableConfirmationDetails =
       command: string;
       rootCommand: string;
       rootCommands: string[];
+      /** Gemmo: reviewed prefixes shown for persistent shell approvals. */
+      approvalPrefixes?: string[];
       commands?: string[];
       untrustedFlags?: string[];
       modifiedBuildFiles?: string[];

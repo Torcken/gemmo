@@ -45,8 +45,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should format user message event', () => {
@@ -59,8 +64,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should format assistant message event with delta', () => {
@@ -74,7 +84,9 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
       const parsed = JSON.parse(result.trim());
       expect(parsed.delta).toBe(true);
     });
@@ -90,8 +102,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should format tool_result event (success)', () => {
@@ -105,8 +122,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should format tool_result event (error)', () => {
@@ -123,8 +145,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should format error event', () => {
@@ -137,8 +164,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should format result event with success status', () => {
@@ -160,8 +192,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should format result event with error status', () => {
@@ -187,8 +224,13 @@ describe('StreamJsonFormatter', () => {
 
       const result = formatter.formatEvent(event);
 
-      expect(result).toBe(JSON.stringify(event) + '\n');
-      expect(JSON.parse(result.trim())).toEqual(event);
+      expect(result).toBe(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
+      expect(JSON.parse(result.trim())).toEqual({
+        schema_version: 1,
+        ...event,
+      });
     });
 
     it('should produce minified JSON without pretty-printing', () => {
@@ -219,7 +261,9 @@ describe('StreamJsonFormatter', () => {
       formatter.emitEvent(event);
 
       expect(stdoutWriteSpy).toHaveBeenCalledTimes(1);
-      expect(stdoutWriteSpy).toHaveBeenCalledWith(JSON.stringify(event) + '\n');
+      expect(stdoutWriteSpy).toHaveBeenCalledWith(
+        JSON.stringify({ schema_version: 1, ...event }) + '\n',
+      );
     });
 
     it('should emit multiple events sequentially', () => {
@@ -243,11 +287,11 @@ describe('StreamJsonFormatter', () => {
       expect(stdoutWriteSpy).toHaveBeenCalledTimes(2);
       expect(stdoutWriteSpy).toHaveBeenNthCalledWith(
         1,
-        JSON.stringify(event1) + '\n',
+        JSON.stringify({ schema_version: 1, ...event1 }) + '\n',
       );
       expect(stdoutWriteSpy).toHaveBeenNthCalledWith(
         2,
-        JSON.stringify(event2) + '\n',
+        JSON.stringify({ schema_version: 1, ...event2 }) + '\n',
       );
     });
   });

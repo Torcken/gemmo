@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs/promises';
 import { saveClipboardImage } from './clipboardUtils.js';
@@ -16,8 +18,12 @@ vi.mock('@gemmo/core', async (importOriginal) => {
     ...actual,
     spawnAsync: vi.fn(),
     Storage: class {
-      getProjectTempDir = vi.fn(() => "C:\\User's Files");
-      initialize = vi.fn(() => Promise.resolve(undefined));
+      getProjectTempDir = vi.fn(function MockConstructor() {
+        return "C:\\User's Files";
+      });
+      initialize = vi.fn(function MockConstructor() {
+        return Promise.resolve(undefined);
+      });
     },
   };
 });
@@ -48,7 +54,7 @@ describe('saveClipboardImage Windows Path Escaping', () => {
     vi.mocked(spawnAsync).mockResolvedValue({
       stdout: 'success',
       stderr: '',
-    } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+    });
 
     const targetDir = "C:\\User's Files";
     await saveClipboardImage(targetDir);

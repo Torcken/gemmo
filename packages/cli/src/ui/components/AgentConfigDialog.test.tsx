@@ -4,9 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '../../test-utils/render.js';
 import { waitFor } from '../../test-utils/async.js';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { act } from 'react';
 import { AgentConfigDialog } from './AgentConfigDialog.js';
 import { LoadedSettings, SettingScope } from '../../config/settings.js';
@@ -102,8 +105,8 @@ const createMockAgentDefinition = (
   }) as AgentDefinition;
 
 describe('AgentConfigDialog', () => {
-  let mockOnClose: ReturnType<typeof vi.fn>;
-  let mockOnSave: ReturnType<typeof vi.fn>;
+  let mockOnClose: Mock;
+  let mockOnSave: Mock;
 
   beforeEach(() => {
     vi.clearAllMocks();

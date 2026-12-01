@@ -25,6 +25,7 @@ vi.mock('node:fs/promises');
 vi.mock('../config/storage.js');
 vi.mock('../utils/shell-utils.js', () => ({
   getCommandRoots: vi.fn(),
+  splitCommands: vi.fn(),
   stripShellWrapper: vi.fn(),
   hasRedirection: vi.fn(),
 }));
@@ -82,7 +83,7 @@ describe('createPolicyUpdater', () => {
         priority: ALWAYS_ALLOW_PRIORITY,
         mcpName: 'test-mcp',
         argsPattern: new RegExp(
-          escapeRegex('"command":"echo') + '(?:[\\s"]|\\\\")',
+          escapeRegex('"command":"echo') + String.raw`(?:[\s"]|\\")`,
         ),
       }),
     );
@@ -93,7 +94,7 @@ describe('createPolicyUpdater', () => {
         priority: ALWAYS_ALLOW_PRIORITY,
         mcpName: 'test-mcp',
         argsPattern: new RegExp(
-          escapeRegex('"command":"ls') + '(?:[\\s"]|\\\\")',
+          escapeRegex('"command":"ls') + String.raw`(?:[\s"]|\\")`,
         ),
       }),
     );
@@ -176,7 +177,7 @@ describe('createPolicyUpdater', () => {
         toolName: 'run_shell_command',
         priority: ALWAYS_ALLOW_PRIORITY,
         argsPattern: new RegExp(
-          escapeRegex('"command":"git') + '(?:[\\s"]|\\\\")',
+          escapeRegex('"command":"git') + String.raw`(?:[\s"]|\\")`,
         ),
       }),
     );
@@ -269,8 +270,11 @@ describe('ShellToolInvocation Policy Update', () => {
     vi.mocked(shellUtils.hasRedirection).mockReturnValue(false);
   });
 
-  it('should extract multiple root commands for chained commands', () => {
-    vi.mocked(shellUtils.getCommandRoots).mockReturnValue(['git', 'npm']);
+  it('should retain reviewed prefixes for chained commands', () => {
+    vi.mocked(shellUtils.splitCommands).mockReturnValue([
+      'git status',
+      'npm test',
+    ]);
 
     const invocation = new ShellToolInvocation(
       mockConfig,
@@ -284,14 +288,14 @@ describe('ShellToolInvocation Policy Update', () => {
     const options = (
       invocation as unknown as TestableShellToolInvocation
     ).getPolicyUpdateOptions(ToolConfirmationOutcome.ProceedAlways);
-    expect(options!.commandPrefix).toEqual(['git', 'npm']);
-    expect(shellUtils.getCommandRoots).toHaveBeenCalledWith(
+    expect(options!.commandPrefix).toEqual(['git status', 'npm test']);
+    expect(shellUtils.splitCommands).toHaveBeenCalledWith(
       'git status && npm test',
     );
   });
 
   it('should extract a single root command', () => {
-    vi.mocked(shellUtils.getCommandRoots).mockReturnValue(['ls']);
+    vi.mocked(shellUtils.splitCommands).mockReturnValue(['ls -la /tmp']);
 
     const invocation = new ShellToolInvocation(
       mockConfig,
@@ -305,12 +309,12 @@ describe('ShellToolInvocation Policy Update', () => {
     const options = (
       invocation as unknown as TestableShellToolInvocation
     ).getPolicyUpdateOptions(ToolConfirmationOutcome.ProceedAlways);
-    expect(options!.commandPrefix).toEqual(['ls']);
-    expect(shellUtils.getCommandRoots).toHaveBeenCalledWith('ls -la /tmp');
+    expect(options!.commandPrefix).toEqual(['ls -la /tmp']);
+    expect(shellUtils.splitCommands).toHaveBeenCalledWith('ls -la /tmp');
   });
 
   it('should include allowRedirection if command has redirection', () => {
-    vi.mocked(shellUtils.getCommandRoots).mockReturnValue(['echo']);
+    vi.mocked(shellUtils.splitCommands).mockReturnValue(['echo "hello"']);
     vi.mocked(shellUtils.hasRedirection).mockReturnValue(true);
 
     const invocation = new ShellToolInvocation(
@@ -324,7 +328,7 @@ describe('ShellToolInvocation Policy Update', () => {
     const options = (
       invocation as unknown as TestableShellToolInvocation
     ).getPolicyUpdateOptions(ToolConfirmationOutcome.ProceedAlways);
-    expect(options!.commandPrefix).toEqual(['echo']);
+    expect(options!.commandPrefix).toEqual(['echo "hello"']);
     expect(options!.allowRedirection).toBe(true);
     expect(shellUtils.hasRedirection).toHaveBeenCalledWith(
       'echo "hello" > file.txt',

@@ -216,6 +216,12 @@ async function run() {
         clearTimeout(cleanupTimeout);
       }
 
+      // Gemmo: pre-config errors (including untrusted workspaces) retain the
+      // headless wire contract rather than falling through to terminal text.
+      const { writeStartupError } = await import('./src/utils/errors.js');
+      const jsonExitCode = writeStartupError(error, getScriptArgs());
+      if (jsonExitCode !== undefined) process.exit(jsonExitCode);
+
       if (error instanceof FatalError) {
         let errorMessage = error.message;
         if (!process.env['NO_COLOR']) {

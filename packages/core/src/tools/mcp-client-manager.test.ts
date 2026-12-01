@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   afterEach,
   beforeEach,
@@ -18,7 +20,7 @@ import { McpClient, MCPDiscoveryState, MCPServerStatus } from './mcp-client.js';
 import type { ToolRegistry } from './tool-registry.js';
 import type { Config, GeminiCLIExtension } from '../config/config.js';
 import { MCPServerConfig } from '../config/config.js';
-import type { PromptRegistry } from '../prompts/prompt-registry.js';
+
 import type { ResourceRegistry } from '../resources/resource-registry.js';
 
 vi.mock('./mcp-client.js', async () => {
@@ -43,7 +45,9 @@ describe('McpClientManager', () => {
       getServerConfig: vi.fn(),
       getServerName: vi.fn().mockReturnValue('test-server'),
     } as unknown as MockedObject<McpClient>;
-    vi.mocked(McpClient).mockReturnValue(mockedMcpClient);
+    vi.mocked(McpClient).mockImplementation(function MockConstructor() {
+      return mockedMcpClient;
+    });
     mockConfig = {
       isTrustedFolder: vi.fn().mockReturnValue(true),
       getMcpServers: vi.fn().mockReturnValue({}),
@@ -80,10 +84,8 @@ describe('McpClientManager', () => {
   const setupManager = (manager: McpClientManager) => {
     manager.setMainRegistries({
       toolRegistry,
-      promptRegistry:
-        mockConfig.getPromptRegistry() as unknown as PromptRegistry,
-      resourceRegistry:
-        mockConfig.getResourceRegistry() as unknown as ResourceRegistry,
+      promptRegistry: mockConfig.getPromptRegistry(),
+      resourceRegistry: mockConfig.getResourceRegistry(),
     });
     return manager;
   };
@@ -360,7 +362,9 @@ describe('McpClientManager', () => {
 
       // Track McpClient constructor calls
       const constructorCalls: unknown[][] = [];
-      vi.mocked(McpClient).mockImplementation((...args: unknown[]) => {
+      vi.mocked(McpClient).mockImplementation(function MockConstructor(
+        ...args: unknown[]
+      ) {
         constructorCalls.push(args);
         return mockedMcpClient;
       });
@@ -388,8 +392,8 @@ describe('McpClientManager', () => {
   describe('getMcpInstructions', () => {
     it('should not return instructions for servers that do not have instructions', async () => {
       vi.mocked(McpClient).mockImplementation(
-        (name, config) =>
-          ({
+        function MockConstructor(name, config) {
+          return {
             connect: vi.fn(),
             discoverInto: vi.fn(),
             disconnect: vi.fn(),
@@ -402,7 +406,8 @@ describe('McpClientManager', () => {
                   ? `Instructions for ${name}`
                   : '',
               ),
-          }) as unknown as McpClient,
+          } as unknown as McpClient;
+        },
       );
       const manager = new McpClientManager('0.0.1', mockConfig);
 
@@ -431,7 +436,7 @@ describe('McpClientManager', () => {
 
   describe('Promise rejection handling', () => {
     it('should handle errors thrown during client initialization', async () => {
-      vi.mocked(McpClient).mockImplementation(() => {
+      vi.mocked(McpClient).mockImplementation(function MockConstructor() {
         throw new Error('Client initialization failed');
       });
 

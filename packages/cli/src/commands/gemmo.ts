@@ -487,12 +487,20 @@ export function flattenSettings(
 /** Redacts secret-looking keys and MCP env/headers. */
 export function redact(key: string, value: unknown): unknown {
   if (value === undefined || value === null || value === '') return value;
+  if (Array.isArray(value))
+    return value.map((item, index) => redact(`${key}.${index}`, item));
+  if (typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([name, item]) => [
+        name,
+        redact(`${key}.${name}`, item),
+      ]),
+    );
   if (
-    SECRET_KEY.test(key.split('.').pop() ?? '') ||
+    key.split('.').some((part) => SECRET_KEY.test(part)) ||
     /\.(env|headers)\./.test(`${key}.`)
-  ) {
+  )
     return '<redacted>';
-  }
   return value;
 }
 
@@ -561,6 +569,7 @@ export function parseSettingValue(
 const USER_SCOPE_ONLY = new Set([
   'ollama.allowRemoteHost',
   'security.network.allowedHosts',
+  'tools.webFetch',
 ]);
 
 export const configCommand: CommandModule = {
@@ -650,7 +659,9 @@ export const configCommand: CommandModule = {
               }
               if (
                 scope === SettingScope.Workspace &&
-                USER_SCOPE_ONLY.has(key)
+                [...USER_SCOPE_ONLY].some(
+                  (name) => key === name || key.startsWith(`${name}.`),
+                )
               ) {
                 err(
                   `"${key}" is security-sensitive and can only be set in user settings.`,

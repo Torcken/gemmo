@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import {
   AggregationTemporality,
   type ResourceMetrics,
@@ -20,8 +23,8 @@ import type { ReadableLogRecord } from '@opentelemetry/sdk-logs';
 import * as fs from 'node:fs';
 
 function createMockWriteStream(): {
-  write: ReturnType<typeof vi.fn>;
-  end: ReturnType<typeof vi.fn>;
+  write: Mock;
+  end: Mock;
   writable: boolean;
 } {
   return {

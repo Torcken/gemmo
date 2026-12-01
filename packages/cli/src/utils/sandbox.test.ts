@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  vi,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { spawn, exec, execFile, execSync } from 'node:child_process';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -126,8 +137,8 @@ describe('sandbox', () => {
   const originalEnv = process.env;
   const originalArgv = process.argv;
   let mockProcessIn: {
-    pause: ReturnType<typeof vi.fn>;
-    resume: ReturnType<typeof vi.fn>;
+    pause: Mock;
+    resume: Mock;
     isTTY: boolean;
   };
 
@@ -860,16 +871,26 @@ describe('sandbox', () => {
         ).resolves.toBe(0);
 
         expect(startOllamaBridge).toHaveBeenCalledWith({
-          socketPath: path.join('/tmp/gemini-sandbox-test-tmp', 'ollama.sock'),
+          socketPath: path.join(
+            '/tmp/gemini-sandbox-test-tmp',
+            'bridge',
+            'ollama.sock',
+          ),
           upstreamBaseUrl: 'http://127.0.0.1:11434',
+          model: 'gemma4:12b',
+          numCtx: 32768,
         });
         const args = runArgs();
         expect(args).toContain('GEMMO_OLLAMA_HOST=http://127.0.0.1:11434');
         const cmd = args.at(-1)!;
         // The settings-dir name comes from GEMINI_DIR, which this file mocks.
         expect(cmd).toMatch(
-          /socat TCP4-LISTEN:11434,bind=127\.0\.0\.1,.*UNIX-CONNECT:\/home\/node\/\.[a-z]+\/ollama\.sock/,
+          /socat TCP4-LISTEN:11434,bind=127\.0\.0\.1,.*UNIX-CONNECT:\/run\/gemmo-bridge\/ollama\.sock/,
         );
+        expect(args.join(' ')).toContain(
+          '/settings.json:/home/node/.gemini/settings.json:ro',
+        );
+        expect(args.join(' ')).toContain('/bridge:/run/gemmo-bridge:ro');
         // Closed during cleanup.
         expect(close).toHaveBeenCalled();
       });

@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  vi,
+  afterEach,
+} from 'vitest';
+
 import { PipelineOrchestrator } from './orchestrator.js';
 import { ContextWorkingBufferImpl } from './contextWorkingBuffer.js';
 import {
@@ -64,7 +75,7 @@ function createThrowingProcessor(id: string): ContextProcessor {
 // A mock async processor that signals it ran
 function createMockAsyncProcessor(
   id: string,
-  executeSpy: ReturnType<typeof vi.fn>,
+  executeSpy: Mock,
 ): AsyncContextProcessor {
   return {
     id,

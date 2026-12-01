@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { renderHook } from '../../test-utils/render.js';
@@ -30,11 +32,13 @@ vi.mock('@gemmo/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@gemmo/core')>();
   return {
     ...actual,
-    Scheduler: vi.fn().mockImplementation(() => ({
-      schedule: vi.fn().mockResolvedValue([]),
-      cancelAll: vi.fn(),
-      dispose: vi.fn(),
-    })),
+    Scheduler: vi.fn().mockImplementation(function MockConstructor() {
+      return {
+        schedule: vi.fn().mockResolvedValue([]),
+        cancelAll: vi.fn(),
+        dispose: vi.fn(),
+      };
+    }),
   };
 });
 
@@ -70,7 +74,7 @@ describe('useToolScheduler', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockMessageBus = createMockMessageBus() as unknown as MessageBus;
+    mockMessageBus = createMockMessageBus();
     mockConfig = {
       getMessageBus: () => mockMessageBus,
     } as unknown as Config;
@@ -120,7 +124,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [mockToolCall],
         schedulerId: ROOT_SCHEDULER_ID,
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     const [toolCalls] = result.current;
@@ -168,7 +172,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [mockToolCall],
         schedulerId: ROOT_SCHEDULER_ID,
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     act(() => {
@@ -184,7 +188,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [mockToolCall],
         schedulerId: ROOT_SCHEDULER_ID,
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     expect(result.current[0][0].responseSubmittedToGemini).toBe(true);
@@ -221,7 +225,7 @@ describe('useToolScheduler', () => {
           },
         ],
         schedulerId: ROOT_SCHEDULER_ID,
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     const [, , , , , lastOutputTime] = result.current;
@@ -275,13 +279,12 @@ describe('useToolScheduler', () => {
 
     // Mock the specific return value for this test
     const { Scheduler } = await import('@gemmo/core');
-    vi.mocked(Scheduler).mockImplementation(
-      () =>
-        ({
-          schedule: vi.fn().mockResolvedValue([completedToolCall]),
-          cancelAll: vi.fn(),
-        }) as unknown as Scheduler,
-    );
+    vi.mocked(Scheduler).mockImplementation(function MockConstructor() {
+      return {
+        schedule: vi.fn().mockResolvedValue([completedToolCall]),
+        cancelAll: vi.fn(),
+      } as unknown as Scheduler;
+    });
 
     const { result } = await renderHook(() =>
       useToolScheduler(onComplete, mockConfig, () => undefined),
@@ -351,7 +354,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [callRoot],
         schedulerId: ROOT_SCHEDULER_ID,
-      } as ToolCallsUpdateMessage);
+      });
 
       void mockMessageBus.publish({
         type: MessageBusType.TOOL_CALLS_UPDATE,
@@ -409,7 +412,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [subagentCall],
         schedulerId: 'subagent-1',
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     expect(result.current[0]).toHaveLength(0);
@@ -444,7 +447,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [subagentCall],
         schedulerId: 'subagent-1',
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     const [toolCalls] = result.current;
@@ -482,7 +485,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [subagentCall],
         schedulerId: 'subagent-1',
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     expect(result.current[0]).toHaveLength(1);
@@ -497,7 +500,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [approvedCall],
         schedulerId: 'subagent-1',
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     expect(result.current[0]).toHaveLength(1);
@@ -523,7 +526,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [backgroundTool],
         schedulerId: 'subagent-1',
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     // The subagent list should now be empty because the previously approved tool
@@ -575,7 +578,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [mockToolCall],
         schedulerId: ROOT_SCHEDULER_ID,
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     const [toolCalls, , , , , lastOutputTime] = result.current;
@@ -616,7 +619,7 @@ describe('useToolScheduler', () => {
         type: MessageBusType.TOOL_CALLS_UPDATE,
         toolCalls: [mockToolCall],
         schedulerId: ROOT_SCHEDULER_ID,
-      } as ToolCallsUpdateMessage);
+      });
     });
 
     expect(result.current[0]).toHaveLength(1);

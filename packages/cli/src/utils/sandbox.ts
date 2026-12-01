@@ -68,6 +68,8 @@ export interface GemmoSandboxOptions {
    * When omitted, no bridge is started (upstream behaviour; tests only).
    */
   ollamaEndpoint?: { baseUrl: string; isLoopback: boolean };
+  model?: string;
+  numCtx?: number;
 }
 
 /** Host-side bridge socket file name, inside the per-session sandbox temp dir. */
@@ -603,7 +605,14 @@ export async function start_sandbox(
     // Force HOME to /home/node inside the container so that the isolated settings are correctly resolved
     args.push('--env', 'HOME=/home/node');
 
-    args.push('--volume', `${sandboxTmpDir}:${userSettingsDirInSandbox}:rw`);
+    // Gemmo: keep writable state separate from immutable session configuration.
+    const stateDir = path.join(sandboxTmpDir, 'state');
+    fs.mkdirSync(stateDir, { mode: 0o700 });
+    args.push('--volume', `${stateDir}:${userSettingsDirInSandbox}:rw`);
+    args.push(
+      '--volume',
+      `${sanitizedSettingsFile}:${userSettingsDirInSandbox}/settings.json:ro`,
+    );
 
     // Gemmo: upstream mounted ~/.config/gcloud and the
     // GOOGLE_APPLICATION_CREDENTIALS file here for Google auth. Gemmo has
@@ -620,7 +629,9 @@ export async function start_sandbox(
             'Run without --sandbox, or point Gemmo at a local daemon.',
         );
       }
-      const socketPath = path.join(sandboxTmpDir, OLLAMA_BRIDGE_SOCKET);
+      const bridgeDir = path.join(sandboxTmpDir, 'bridge');
+      fs.mkdirSync(bridgeDir, { mode: 0o700 });
+      const socketPath = path.join(bridgeDir, OLLAMA_BRIDGE_SOCKET);
       if (socketPath.length > MAX_UNIX_SOCKET_PATH) {
         throw new FatalSandboxError(
           `Temporary directory path is too long for the Ollama bridge socket (${socketPath}). Set TMPDIR to a shorter path.`,
@@ -629,8 +640,11 @@ export async function start_sandbox(
       ollamaBridge = await startOllamaBridge({
         socketPath,
         upstreamBaseUrl: gemmo.ollamaEndpoint.baseUrl,
+        model: gemmo.model ?? cliConfig?.getModel() ?? 'gemma4:12b',
+        numCtx: gemmo.numCtx ?? 32768,
       });
-      ollamaSocketInContainer = `${userSettingsDirInSandbox}/${OLLAMA_BRIDGE_SOCKET}`;
+      args.push('--volume', `${bridgeDir}:/run/gemmo-bridge:ro`);
+      ollamaSocketInContainer = `/run/gemmo-bridge/${OLLAMA_BRIDGE_SOCKET}`;
       // Highest-precedence endpoint override (see gemmo/runtime.ts), so a
       // host-only `ollama.endpoint` or OLLAMA_HOST cannot leak in.
       args.push(
@@ -769,13 +783,7 @@ export async function start_sandbox(
       );
     }
 
-    // copy GEMINI_API_KEY(s)
-    if (process.env['GEMINI_API_KEY']) {
-      args.push('--env', `GEMINI_API_KEY=${process.env['GEMINI_API_KEY']}`);
-    }
-    if (process.env['GOOGLE_API_KEY']) {
-      args.push('--env', `GOOGLE_API_KEY=${process.env['GOOGLE_API_KEY']}`);
-    }
+    // Gemmo: never forward hosted-provider credentials.
 
     // copy GOOGLE_GEMINI_BASE_URL and GOOGLE_VERTEX_BASE_URL
     if (process.env['GOOGLE_GEMINI_BASE_URL']) {
@@ -1260,15 +1268,6 @@ async function start_lxc_sandbox(
     // Build the environment variable arguments for `lxc exec`.
     const envArgs: string[] = [];
     const envVarsToForward: Record<string, string | undefined> = {
-      GEMINI_API_KEY: process.env['GEMINI_API_KEY'],
-      GOOGLE_API_KEY: process.env['GOOGLE_API_KEY'],
-      GOOGLE_GEMINI_BASE_URL: process.env['GOOGLE_GEMINI_BASE_URL'],
-      GOOGLE_VERTEX_BASE_URL: process.env['GOOGLE_VERTEX_BASE_URL'],
-      GOOGLE_GENAI_USE_VERTEXAI: process.env['GOOGLE_GENAI_USE_VERTEXAI'],
-      GOOGLE_GENAI_USE_GCA: process.env['GOOGLE_GENAI_USE_GCA'],
-      GOOGLE_CLOUD_PROJECT: process.env['GOOGLE_CLOUD_PROJECT'],
-      GOOGLE_CLOUD_LOCATION: process.env['GOOGLE_CLOUD_LOCATION'],
-      GEMINI_MODEL: process.env['GEMINI_MODEL'],
       TERM: process.env['TERM'],
       COLORTERM: process.env['COLORTERM'],
       GEMINI_CLI_IDE_SERVER_PORT: process.env['GEMINI_CLI_IDE_SERVER_PORT'],

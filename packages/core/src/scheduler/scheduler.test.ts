@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   describe,
   it,
@@ -38,7 +40,9 @@ vi.mock('../telemetry/loggers.js', () => ({
   logToolCall: vi.fn(),
 }));
 vi.mock('../telemetry/types.js', () => ({
-  ToolCallEvent: vi.fn().mockImplementation((call) => ({ ...call })),
+  ToolCallEvent: vi.fn().mockImplementation(function MockConstructor(call) {
+    return { ...call };
+  }),
 }));
 
 import {
@@ -183,7 +187,7 @@ describe('Scheduler (Orchestrator)', () => {
       getSessionId: vi.fn().mockReturnValue('test-session-id'),
     } as unknown as Mocked<Config>;
 
-    (mockConfig as unknown as { config: Config }).config = mockConfig as Config;
+    (mockConfig as unknown as { config: Config }).config = mockConfig;
 
     mockMessageBus = {
       publish: vi.fn(),
@@ -204,7 +208,7 @@ describe('Scheduler (Orchestrator)', () => {
     mockStateManager = {
       enqueue: vi.fn((calls: ToolCall[]) => {
         // Clone to preserve initial state for Phase 1 tests
-        mockQueue.push(...calls.map((c) => ({ ...c }) as ToolCall));
+        mockQueue.push(...calls.map((c) => ({ ...c })));
       }),
       dequeue: vi.fn(() => {
         const next = mockQueue.shift();
@@ -278,11 +282,11 @@ describe('Scheduler (Orchestrator)', () => {
     mockModifier = {
       handleModifyWithEditor: vi.fn(),
       applyInlineModify: vi.fn(),
-    } as unknown as Mocked<ToolModificationHandler>;
+    };
 
     let capturedTerminalHandler: TerminalCallHandler | undefined;
     vi.mocked(SchedulerStateManager).mockImplementation(
-      (_messageBus, _schedulerId, onTerminalCall) => {
+      function MockConstructor(_messageBus, _schedulerId, onTerminalCall) {
         capturedTerminalHandler = onTerminalCall;
         return mockStateManager as unknown as SchedulerStateManager;
       },
@@ -302,9 +306,9 @@ describe('Scheduler (Orchestrator)', () => {
       // but most tests here check if finalizing is called.
     });
 
-    vi.mocked(ToolExecutor).mockReturnValue(
-      mockExecutor as unknown as Mocked<ToolExecutor>,
-    );
+    vi.mocked(ToolExecutor).mockImplementation(function MockConstructor() {
+      return mockExecutor;
+    });
     mockExecutor.execute.mockResolvedValue({
       status: 'success',
       response: {
@@ -312,8 +316,10 @@ describe('Scheduler (Orchestrator)', () => {
         responseParts: [],
       } as unknown as ToolCallResponseInfo,
     } as unknown as SuccessfulToolCall);
-    vi.mocked(ToolModificationHandler).mockReturnValue(
-      mockModifier as unknown as Mocked<ToolModificationHandler>,
+    vi.mocked(ToolModificationHandler).mockImplementation(
+      function MockConstructor() {
+        return mockModifier;
+      },
     );
 
     // Initialize Scheduler
@@ -1638,24 +1644,23 @@ describe('Scheduler MCP Progress', () => {
     ...overrides,
   });
 
-  const makeExecutingCall = (callId: string): ExecutingToolCall =>
-    ({
-      status: CoreToolCallStatus.Executing,
-      request: {
-        callId,
-        name: 'mcp-tool',
-        args: {},
-        isClientInitiated: false,
-        prompt_id: 'p-1',
-        schedulerId: ROOT_SCHEDULER_ID,
-        parentCallId: undefined,
-      },
-      tool: {
-        name: 'mcp-tool',
-        build: vi.fn(),
-      } as unknown as AnyDeclarativeTool,
-      invocation: {} as unknown as AnyToolInvocation,
-    }) as ExecutingToolCall;
+  const makeExecutingCall = (callId: string): ExecutingToolCall => ({
+    status: CoreToolCallStatus.Executing,
+    request: {
+      callId,
+      name: 'mcp-tool',
+      args: {},
+      isClientInitiated: false,
+      prompt_id: 'p-1',
+      schedulerId: ROOT_SCHEDULER_ID,
+      parentCallId: undefined,
+    },
+    tool: {
+      name: 'mcp-tool',
+      build: vi.fn(),
+    } as unknown as AnyDeclarativeTool,
+    invocation: {} as unknown as AnyToolInvocation,
+  });
 
   beforeEach(() => {
     vi.mocked(randomUUID).mockReturnValue(
@@ -1720,7 +1725,7 @@ describe('Scheduler MCP Progress', () => {
       getSessionId: vi.fn().mockReturnValue('test-session-id'),
     } as unknown as Mocked<Config>;
 
-    (mockConfig as unknown as { config: Config }).config = mockConfig as Config;
+    (mockConfig as unknown as { config: Config }).config = mockConfig;
 
     mockMessageBus = {
       publish: vi.fn(),
@@ -1735,8 +1740,9 @@ describe('Scheduler MCP Progress', () => {
     getPreferredEditor = vi.fn().mockReturnValue('vim');
 
     vi.mocked(SchedulerStateManager).mockImplementation(
-      (_messageBus, _schedulerId, _onTerminalCall) =>
-        mockStateManager as unknown as SchedulerStateManager,
+      function MockConstructor(_messageBus, _schedulerId, _onTerminalCall) {
+        return mockStateManager as unknown as SchedulerStateManager;
+      },
     );
 
     scheduler = new Scheduler({

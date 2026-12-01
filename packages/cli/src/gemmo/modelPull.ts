@@ -30,7 +30,7 @@ import {
 export function isPullableTag(tag: string): boolean {
   return (
     !prefilterTagModel({ name: tag }) &&
-    /^gemma4[:/]?/i.test(tag.split('/').pop() ?? '')
+    /^gemma4(?::[a-z0-9][a-z0-9._-]*)?$/i.test(tag)
   );
 }
 

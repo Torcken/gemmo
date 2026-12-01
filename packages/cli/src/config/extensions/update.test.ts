@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import {
   updateExtension,
   updateAllUpdatableExtensions,
@@ -57,7 +60,7 @@ vi.mock('node:fs', async (importOriginal) => {
 
 describe('Extension Update Logic', () => {
   let mockExtensionManager: ExtensionManager;
-  let mockDispatch: ReturnType<typeof vi.fn>;
+  let mockDispatch: Mock;
   const mockExtension: GeminiCLIExtension = {
     name: 'test-extension',
     version: '1.0.0',

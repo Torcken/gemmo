@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const mockFixLLMEditWithInstruction = vi.hoisted(() => vi.fn());
@@ -15,10 +17,12 @@ vi.mock('../utils/llm-edit-fixer.js', () => ({
 }));
 
 vi.mock('../core/client.js', () => ({
-  GeminiClient: vi.fn().mockImplementation(() => ({
-    generateJson: mockGenerateJson,
-    getHistory: vi.fn().mockResolvedValue([]),
-  })),
+  GeminiClient: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      generateJson: mockGenerateJson,
+      getHistory: vi.fn().mockResolvedValue([]),
+    };
+  }),
 }));
 
 vi.mock('../utils/editor.js', () => ({
@@ -1359,7 +1363,7 @@ function doIt() {
 
       expect(mockFixLLMEditWithInstruction).not.toHaveBeenCalled();
       expect(result.error?.type).toBe(ToolErrorType.INVALID_TOOL_PARAMS);
-      expect(result.error?.message).toContain('ReadFile');
+      expect(result.error?.message).toContain('read_file');
     });
   });
 

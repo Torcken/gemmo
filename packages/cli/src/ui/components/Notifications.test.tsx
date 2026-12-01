@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   persistentStateMock,
   renderWithProviders,
@@ -13,7 +15,7 @@ import type { LoadedSettings } from '../../config/settings.js';
 import { waitFor } from '../../test-utils/async.js';
 import { Notifications } from './Notifications.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useAppContext, type AppState } from '../contexts/AppContext.js';
+import { useAppContext } from '../contexts/AppContext.js';
 import { useUIState, type UIState } from '../contexts/UIStateContext.js';
 import { useIsScreenReaderEnabled } from 'ink';
 import * as fs from 'node:fs/promises';
@@ -62,9 +64,11 @@ vi.mock('node:path', async () => {
 
 vi.mock('@gemmo/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@gemmo/core')>();
-  const MockStorage = vi.fn().mockImplementation(() => ({
-    getExtensionsDir: () => '/mock/home/.gemini/extensions',
-  }));
+  const MockStorage = vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      getExtensionsDir: () => '/mock/home/.gemini/extensions',
+    };
+  });
   Object.assign(MockStorage, {
     getGlobalTempDir: () => '/mock/temp',
     getGlobalSettingsPath: () => '/mock/home/.gemini/settings.json',
@@ -100,7 +104,7 @@ describe('Notifications', () => {
     mockUseAppContext.mockReturnValue({
       startupWarnings: [],
       version: '1.0.0',
-    } as AppState);
+    });
     mockUseUIState.mockReturnValue({
       initError: null,
       streamingState: 'idle',
@@ -133,7 +137,7 @@ describe('Notifications', () => {
     const appState = {
       startupWarnings: warnings,
       version: '1.0.0',
-    } as AppState;
+    };
     mockUseAppContext.mockReturnValue(appState);
     const { lastFrame, unmount } = await renderWithProviders(
       <Notifications />,
@@ -157,7 +161,7 @@ describe('Notifications', () => {
     const appState = {
       startupWarnings: warnings,
       version: '1.0.0',
-    } as AppState;
+    };
     mockUseAppContext.mockReturnValue(appState);
 
     const { unmount } = await renderWithProviders(<Notifications />, {
@@ -185,7 +189,7 @@ describe('Notifications', () => {
     const appState = {
       startupWarnings: warnings,
       version: '1.0.0',
-    } as AppState;
+    };
     mockUseAppContext.mockReturnValue(appState);
 
     persistentStateMock.setData({
@@ -217,7 +221,7 @@ describe('Notifications', () => {
     const appState = {
       startupWarnings: warnings,
       version: '1.0.0',
-    } as AppState;
+    };
     mockUseAppContext.mockReturnValue(appState);
 
     const { lastFrame, stdin, waitUntilReady, unmount } =

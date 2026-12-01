@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { generateSummary, getPreviousSession } from './sessionSummaryUtils.js';
 import type { Config } from '../config/config.js';
 import type { ContentGenerator } from '../core/contentGenerator.js';
@@ -17,9 +28,11 @@ import * as os from 'node:os';
 
 // Mock the SessionSummaryService module
 vi.mock('./sessionSummaryService.js', () => ({
-  SessionSummaryService: vi.fn().mockImplementation(() => ({
-    generateSummary: vi.fn(),
-  })),
+  SessionSummaryService: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      generateSummary: vi.fn(),
+    };
+  }),
 }));
 
 // Mock the BaseLlmClient module
@@ -120,7 +133,7 @@ describe('sessionSummaryUtils', () => {
   let chatsDir: string;
   let mockConfig: Config;
   let mockContentGenerator: ContentGenerator;
-  let mockGenerateSummary: ReturnType<typeof vi.fn>;
+  let mockGenerateSummary: Mock;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -146,11 +159,13 @@ describe('sessionSummaryUtils', () => {
     const { SessionSummaryService } = await import(
       './sessionSummaryService.js'
     );
-    (
-      SessionSummaryService as unknown as ReturnType<typeof vi.fn>
-    ).mockImplementation(() => ({
-      generateSummary: mockGenerateSummary,
-    }));
+    (SessionSummaryService as unknown as Mock).mockImplementation(
+      function MockConstructor() {
+        return {
+          generateSummary: mockGenerateSummary,
+        };
+      },
+    );
   });
 
   afterEach(async () => {

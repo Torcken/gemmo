@@ -54,7 +54,7 @@ describe('sandboxUtils', () => {
     // Clean up these env vars that might affect tests
     delete process.env['NODE_ENV'];
     delete process.env['DEBUG'];
-    delete process.env['GEMINI_CLI_HOME'];
+    delete process.env['GEMMO_HOME'];
   });
 
   afterEach(() => {

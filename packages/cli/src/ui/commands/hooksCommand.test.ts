@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  vi,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { hooksCommand } from './hooksCommand.js';
 import { createMockCommandContext } from '../../test-utils/mockCommandContext.js';
 import {
@@ -19,14 +30,14 @@ import { SettingScope } from '../../config/settings.js';
 describe('hooksCommand', () => {
   let mockContext: CommandContext;
   let mockHookSystem: {
-    getAllHooks: ReturnType<typeof vi.fn>;
-    setHookEnabled: ReturnType<typeof vi.fn>;
-    getRegistry: ReturnType<typeof vi.fn>;
+    getAllHooks: Mock;
+    setHookEnabled: Mock;
+    getRegistry: Mock;
   };
   let mockConfig: {
-    getHookSystem: ReturnType<typeof vi.fn>;
-    getEnableHooks: ReturnType<typeof vi.fn>;
-    updateDisabledHooks: ReturnType<typeof vi.fn>;
+    getHookSystem: Mock;
+    getEnableHooks: Mock;
+    updateDisabledHooks: Mock;
   };
   let mockSettings: {
     merged: {
@@ -34,12 +45,12 @@ describe('hooksCommand', () => {
         disabled?: string[];
       };
     };
-    setValue: ReturnType<typeof vi.fn>;
+    setValue: Mock;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     workspace: { path: string; settings: any };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     user: { path: string; settings: any };
-    forScope: ReturnType<typeof vi.fn>;
+    forScope: Mock;
   };
 
   beforeEach(() => {
@@ -87,8 +98,7 @@ describe('hooksCommand', () => {
         if (scope === SettingScope.Workspace) return mockWorkspace;
         return mockUser;
       }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any;
+    };
 
     // Create mock context with config and settings
     mockContext = createMockCommandContext({

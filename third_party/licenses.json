@@ -1,0 +1,53 @@
+{
+  "@xterm/headless@5.5.0": {
+    "file": "licenses/xtermjs-5.5.0.txt",
+    "source": "https://raw.githubusercontent.com/xtermjs/xterm.js/5.5.0/LICENSE",
+    "reason": "The published headless package omits the upstream license file."
+  },
+  "@bufbuild/protobuf@2.11.0": {
+    "files": [
+      "licenses/protobuf-es-v2.11.0.txt",
+      "licenses/protobuf-varint-bsd-2.11.0.txt",
+      "licenses/protobuf-copyright-2.11.0.txt"
+    ],
+    "source": "https://github.com/bufbuild/protobuf-es/tree/v2.11.0",
+    "reason": "Apache-2.0 root license and BSD notice from the bundled varint implementation; npm omits the root license."
+  },
+  "@pnpm/config.env-replace@1.1.0": {
+    "files": ["licenses/pnpm-components-42ec0f7.txt"],
+    "source": "https://raw.githubusercontent.com/pnpm/components/42ec0f7de39350f386760ea8d45ad2ae04c2d01c/LICENSE",
+    "reason": "Published package omits monorepo license; pinned archived upstream source."
+  },
+  "@pnpm/network.ca-file@1.0.2": {
+    "files": ["licenses/pnpm-components-42ec0f7.txt"],
+    "source": "https://raw.githubusercontent.com/pnpm/components/42ec0f7de39350f386760ea8d45ad2ae04c2d01c/LICENSE",
+    "reason": "Published package omits monorepo license; pinned archived upstream source."
+  },
+  "react-devtools-core@6.1.2": {
+    "files": ["licenses/react-devtools-6.1.2.txt"],
+    "source": "https://raw.githubusercontent.com/facebook/react/4d6cf759214a862c066f370cb9e764c61e75ded7/LICENSE",
+    "reason": "MIT license from the exact published gitHead supplements installed dist/*.LICENSE.txt attributions."
+  },
+  "yoga-layout@3.2.1": {
+    "files": ["licenses/yoga-v3.2.1.txt"],
+    "source": "https://raw.githubusercontent.com/facebook/yoga/v3.2.1/LICENSE",
+    "reason": "Published package omits upstream root license."
+  },
+  "spdx-exceptions@2.5.0": {
+    "files": ["licenses/cc-by-3.0.txt"],
+    "source": "https://creativecommons.org/licenses/by/3.0/legalcode.txt",
+    "reason": "Official CC-BY-3.0 legal text plus the installed README copyright, attribution and provenance.",
+    "installedFiles": ["README.md"]
+  },
+  "spdx-license-ids@3.0.21": {
+    "files": ["licenses/cc0-1.0.txt"],
+    "source": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt",
+    "reason": "Official CC0 legal text plus the installed README license declaration.",
+    "installedFiles": ["README.md"]
+  },
+  "jsonify@0.0.1": {
+    "files": ["licenses/jsonify-0.0.1-public-domain.txt"],
+    "source": "https://github.com/ljharb/jsonify/blob/v0.0.1/README.md",
+    "reason": "Upstream public-domain declaration is in README, not a separate license file."
+  }
+}

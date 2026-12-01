@@ -13,6 +13,40 @@ import {
 } from './gemmoSnippets.js';
 
 describe('Gemmo system prompt', () => {
+  it('requires CLI entry-point and compatibility checks when editing is available', () => {
+    for (const shell of [true, false]) {
+      const prompt = renderGemmoRules(false, undefined, { shell, edit: true });
+      expect(prompt).toContain(
+        'integration tests that invoke the real entry point',
+      );
+      expect(prompt).toContain(
+        'existing/default invocation and the new arguments',
+      );
+      expect(prompt).toContain('exact output structure and exit status');
+      expect(prompt).toContain('execFileSync(process.execPath');
+      expect(prompt).toContain(
+        'compare the complete object with assert.deepEqual',
+      );
+      expect(prompt).toContain('not from the implementation');
+    }
+    expect(
+      renderGemmoRules(false, undefined, { shell: true, edit: false }),
+    ).not.toContain('add integration tests');
+  });
+  it('explains parent creation only when editing is available and preserves denials', () => {
+    const editable = renderGemmoRules(false, undefined, {
+      shell: true,
+      edit: true,
+    });
+    expect(editable).toContain(
+      'creates missing parent directories automatically',
+    );
+    expect(editable).toContain('Do not run a separate mkdir first');
+    expect(editable).toContain('if an action is denied, stop and report it');
+    expect(
+      renderGemmoRules(false, undefined, { shell: true, edit: false }),
+    ).not.toContain('Do not run a separate mkdir first');
+  });
   const base = {
     preamble: { interactive: true, approvalMode: ApprovalMode.DEFAULT },
   };
@@ -120,15 +154,32 @@ describe('Gemmo system prompt', () => {
       });
       expect(noShell).toContain('Shell commands are not available');
       expect(noShell).toContain('do not call `run_shell_command`');
+      expect(noShell).toContain(
+        'File editing is available through `write_file`',
+      );
+      expect(noShell).toContain('use them to apply the requested changes');
     });
 
     it('adds a read-only rule when no edit tool is registered', () => {
+      const readOnly = renderGemmoRules(false, undefined, {
+        shell: false,
+        edit: false,
+      });
+      expect(readOnly).not.toContain('File editing is available');
+      expect(readOnly).not.toContain('For Node.js built-in tests');
       expect(
         renderGemmoRules(false, undefined, { shell: false, edit: false }),
       ).toContain('You cannot modify files in this session');
       expect(
         renderGemmoRules(false, undefined, { shell: true, edit: true }),
       ).not.toContain('You cannot modify files');
+    });
+
+    it('keeps Node built-in assertions separate from the test registration API', () => {
+      const rules = renderGemmoRules(false);
+      expect(rules).toContain("import { test } from 'node:test'");
+      expect(rules).toContain("import assert from 'node:assert/strict'");
+      expect(rules).toContain('assertions belong to `assert`');
     });
 
     // Eval finding (v2): answers given from grep hits without opening the

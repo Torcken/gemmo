@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RemoteSessionInvocation } from './remote-session-invocation.js';
 import { RemoteSubagentSession } from './remote-subagent-protocol.js';
@@ -72,7 +74,9 @@ function setupMockSession(options: MockSessionSetupOptions = {}) {
   };
 
   vi.mocked(RemoteSubagentSession).mockImplementation(
-    () => mockSession as unknown as RemoteSubagentSession,
+    function MockConstructor() {
+      return mockSession as unknown as RemoteSubagentSession;
+    },
   );
 
   return {

@@ -8,12 +8,15 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Gemmo: do not collect compiled tests from dist under Vitest 4.
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
     reporters: ['default', 'junit'],
     testTimeout: 60000,
     hookTimeout: 60000,
     pool: 'forks',
     silent: true,
     setupFiles: ['./test-setup.ts'],
+    globalSetup: ['../../scripts/tests/unit-home-setup.ts'],
     outputFile: {
       junit: 'junit.xml',
     },
@@ -31,11 +34,7 @@ export default defineConfig({
         ['json-summary', { outputFile: 'coverage-summary.json' }],
       ],
     },
-    poolOptions: {
-      threads: {
-        minThreads: 1,
-        maxThreads: 4,
-      },
-    },
+    // Gemmo: Vitest 4 configures workers directly.
+    maxWorkers: 4,
   },
 });

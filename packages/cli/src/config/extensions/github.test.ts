@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import {
   cloneFromGit,
   tryParseGithubUrl,
@@ -66,13 +69,13 @@ describe('github.ts', () => {
 
   describe('cloneFromGit', () => {
     let mockGit: {
-      clone: ReturnType<typeof vi.fn>;
-      getRemotes: ReturnType<typeof vi.fn>;
-      fetch: ReturnType<typeof vi.fn>;
-      checkout: ReturnType<typeof vi.fn>;
-      listRemote: ReturnType<typeof vi.fn>;
-      revparse: ReturnType<typeof vi.fn>;
-      env: ReturnType<typeof vi.fn>;
+      clone: Mock;
+      getRemotes: Mock;
+      fetch: Mock;
+      checkout: Mock;
+      listRemote: Mock;
+      revparse: Mock;
+      env: Mock;
     };
 
     beforeEach(() => {
@@ -202,10 +205,10 @@ describe('github.ts', () => {
   describe('checkForExtensionUpdate', () => {
     let mockExtensionManager: ExtensionManager;
     let mockGit: {
-      getRemotes: ReturnType<typeof vi.fn>;
-      listRemote: ReturnType<typeof vi.fn>;
-      revparse: ReturnType<typeof vi.fn>;
-      env: ReturnType<typeof vi.fn>;
+      getRemotes: Mock;
+      listRemote: Mock;
+      revparse: Mock;
+      env: Mock;
     };
 
     beforeEach(() => {

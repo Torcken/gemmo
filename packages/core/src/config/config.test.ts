@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   describe,
   it,
@@ -134,11 +136,13 @@ vi.mock('../tools/tool-registry', () => {
 });
 
 vi.mock('../tools/mcp-client-manager.js', () => ({
-  McpClientManager: vi.fn().mockImplementation(() => ({
-    startConfiguredMcpServers: vi.fn(),
-    getMcpInstructions: vi.fn().mockReturnValue('MCP Instructions'),
-    setMainRegistries: vi.fn(),
-  })),
+  McpClientManager: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      startConfiguredMcpServers: vi.fn(),
+      getMcpInstructions: vi.fn().mockReturnValue('MCP Instructions'),
+      setMainRegistries: vi.fn(),
+    };
+  }),
 }));
 
 // Mock individual tools if their constructors are complex or have side effects
@@ -168,13 +172,15 @@ vi.mock('../tools/memoryTool', async (importOriginal) => {
 vi.mock('../core/contentGenerator.js');
 
 vi.mock('../core/client.js', () => ({
-  GeminiClient: vi.fn().mockImplementation(() => ({
-    initialize: vi.fn().mockResolvedValue(undefined),
-    stripThoughtsFromHistory: vi.fn(),
-    isInitialized: vi.fn().mockReturnValue(false),
-    setTools: vi.fn().mockResolvedValue(undefined),
-    updateSystemInstruction: vi.fn(),
-  })),
+  GeminiClient: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      initialize: vi.fn().mockResolvedValue(undefined),
+      stripThoughtsFromHistory: vi.fn(),
+      isInitialized: vi.fn().mockReturnValue(false),
+      setTools: vi.fn().mockResolvedValue(undefined),
+      updateSystemInstruction: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock('../telemetry/index.js', async (importOriginal) => {
@@ -254,14 +260,16 @@ vi.mock('../utils/fetch.js', () => ({
 }));
 
 vi.mock('../context/memoryContextManager.js', () => ({
-  MemoryContextManager: vi.fn().mockImplementation(() => ({
-    refresh: vi.fn(),
-    getGlobalMemory: vi.fn().mockReturnValue(''),
-    getExtensionMemory: vi.fn().mockReturnValue(''),
-    getEnvironmentMemory: vi.fn().mockReturnValue(''),
-    getUserProjectMemory: vi.fn().mockReturnValue(''),
-    getLoadedPaths: vi.fn().mockReturnValue(new Set()),
-  })),
+  MemoryContextManager: vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      refresh: vi.fn(),
+      getGlobalMemory: vi.fn().mockReturnValue(''),
+      getExtensionMemory: vi.fn().mockReturnValue(''),
+      getEnvironmentMemory: vi.fn().mockReturnValue(''),
+      getUserProjectMemory: vi.fn().mockReturnValue(''),
+      getLoadedPaths: vi.fn().mockReturnValue(new Set()),
+    };
+  }),
 }));
 
 import { BaseLlmClient } from '../core/baseLlmClient.js';
@@ -472,15 +480,16 @@ describe('Server Config (config.ts)', () => {
       let mcpStarted = false;
 
       vi.mocked(McpClientManager).mockImplementation(
-        () =>
-          ({
+        function MockConstructor() {
+          return {
             startConfiguredMcpServers: vi.fn().mockImplementation(async () => {
               await new Promise((resolve) => setTimeout(resolve, 50));
               mcpStarted = true;
             }),
             getMcpInstructions: vi.fn(),
             setMainRegistries: vi.fn(),
-          }) as Partial<McpClientManager> as McpClientManager,
+          } as Partial<McpClientManager> as McpClientManager;
+        },
       );
 
       await config.initialize();
@@ -506,15 +515,16 @@ describe('Server Config (config.ts)', () => {
       });
 
       (McpClientManager as unknown as Mock).mockImplementation(
-        () =>
-          ({
+        function MockConstructor() {
+          return {
             startConfiguredMcpServers: vi.fn().mockImplementation(async () => {
               await mcpPromise;
               mcpStarted = true;
             }),
             getMcpInstructions: vi.fn(),
             setMainRegistries: vi.fn(),
-          }) as Partial<McpClientManager> as McpClientManager,
+          } as Partial<McpClientManager> as McpClientManager;
+        },
       );
 
       await config.initialize();
@@ -625,7 +635,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(await config.getNumericalRoutingEnabled()).toBe(true);
       });
 
@@ -640,7 +650,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(await config.getNumericalRoutingEnabled()).toBe(false);
       });
     });
@@ -662,7 +672,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(await config.getResolvedClassifierThreshold()).toBe(75);
       });
 
@@ -677,7 +687,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(await config.getResolvedClassifierThreshold()).toBe(90);
       });
 
@@ -692,7 +702,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(await config.getResolvedClassifierThreshold()).toBe(90);
       });
     });
@@ -802,7 +812,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(config.getRequestTimeoutMs()).toBe(30000);
       });
 
@@ -817,7 +827,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(config.getRequestTimeoutMs()).toBeUndefined();
       });
 
@@ -832,7 +842,7 @@ describe('Server Config (config.ts)', () => {
             },
             experimentIds: [],
           },
-        } as unknown as ConfigParameters);
+        });
         expect(config.getRequestTimeoutMs()).toBeUndefined();
       });
     });
@@ -929,10 +939,9 @@ describe('Server Config (config.ts)', () => {
       const spy = vi.spyOn(service, 'reset');
 
       vi.mocked(createContentGeneratorConfig).mockImplementation(
-        async (_: Config, authType: AuthType | undefined) =>
-          ({
-            authType,
-          }) as Partial<ContentGeneratorConfig> as ContentGeneratorConfig,
+        async (_: Config, authType: AuthType | undefined) => ({
+          authType,
+        }),
       );
 
       await config.refreshAuth(AuthType.USE_GEMINI);
@@ -944,10 +953,9 @@ describe('Server Config (config.ts)', () => {
       const config = new Config(baseParams);
 
       vi.mocked(createContentGeneratorConfig).mockImplementation(
-        async (_: Config, authType: AuthType | undefined) =>
-          ({
-            authType,
-          }) as Partial<ContentGeneratorConfig> as ContentGeneratorConfig,
+        async (_: Config, authType: AuthType | undefined) => ({
+          authType,
+        }),
       );
 
       await config.refreshAuth(AuthType.USE_GEMINI);
@@ -964,10 +972,9 @@ describe('Server Config (config.ts)', () => {
       const config = new Config(baseParams);
 
       vi.mocked(createContentGeneratorConfig).mockImplementation(
-        async (_: Config, authType: AuthType | undefined) =>
-          ({
-            authType,
-          }) as Partial<ContentGeneratorConfig> as ContentGeneratorConfig,
+        async (_: Config, authType: AuthType | undefined) => ({
+          authType,
+        }),
       );
 
       await config.refreshAuth(AuthType.USE_GEMINI);
@@ -984,10 +991,9 @@ describe('Server Config (config.ts)', () => {
       const config = new Config(baseParams);
 
       vi.mocked(createContentGeneratorConfig).mockImplementation(
-        async (_: Config, authType: AuthType | undefined) =>
-          ({
-            authType,
-          }) as Partial<ContentGeneratorConfig> as ContentGeneratorConfig,
+        async (_: Config, authType: AuthType | undefined) => ({
+          authType,
+        }),
       );
 
       await config.refreshAuth(AuthType.USE_VERTEX_AI);
@@ -1878,7 +1884,7 @@ describe('Server Config (config.ts)', () => {
           enabled: true,
           allowedPaths: ['/only/this'],
           networkAccess: false,
-        } as SandboxConfig,
+        },
       });
 
       expect(config.getSandboxEnabled()).toBe(true);
@@ -3143,7 +3149,7 @@ describe('Config Quota & Preview Model Access', () => {
 
       vi.mocked(createContentGeneratorConfig).mockResolvedValue({
         authType: AuthType.USE_GEMINI,
-      } as ContentGeneratorConfig);
+      });
 
       vi.mocked(createContentGenerator).mockResolvedValue({
         userTier: mockTier,
@@ -3268,7 +3274,9 @@ describe('Config JIT Initialization', () => {
       getLoadedPaths: vi.fn().mockReturnValue(new Set(['/path/to/GEMINI.md'])),
     } as unknown as MemoryContextManager;
     (MemoryContextManager as unknown as Mock).mockImplementation(
-      () => mockMemoryContextManager,
+      function MockConstructor() {
+        return mockMemoryContextManager;
+      },
     );
   });
 

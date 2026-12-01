@@ -8,10 +8,9 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   doneFrame,
-  closedLoopbackUrl,
   startMockOllama,
   textFrame,
   type MockOllama,
@@ -51,7 +50,7 @@ function request(
       },
     );
     req.on('error', reject);
-    if (body) req.write(JSON.stringify(body));
+    if (body) req.write(typeof body === 'string' ? body : JSON.stringify(body));
     req.end();
   });
 }
@@ -102,6 +101,8 @@ describe('startOllamaBridge', () => {
     bridge = await startOllamaBridge({
       socketPath: path.join(dir, 'ollama.sock'),
       upstreamBaseUrl: mock.url,
+      model: 'gemma4:12b',
+      numCtx: 8192,
     });
   });
 
@@ -122,6 +123,90 @@ describe('startOllamaBridge', () => {
     });
     expect(show.status).toBe(200);
     expect(mock.requests.at(-1)?.body).toEqual({ model: 'gemma4:12b' });
+  });
+
+  it.each(['llama3:latest', 'gemma4:e4b', 'gemma4:12b:cloud'])(
+    'rejects a different model %s before forwarding',
+    async (model) => {
+      const before = mock.requests.length;
+      for (const route of ['/api/show', '/api/chat'])
+        expect(
+          (
+            await request(
+              bridge.socketPath,
+              'POST',
+              route,
+              route === '/api/show' ? { model } : { model, messages: [] },
+            )
+          ).status,
+        ).toBe(403);
+      expect(mock.requests).toHaveLength(before);
+    },
+  );
+
+  it('pins resource allocation and discards caller keep-alive', async () => {
+    const response = await request(bridge.socketPath, 'POST', '/api/chat', {
+      model: 'gemma4:12b',
+      messages: [],
+      keep_alive: -1,
+      options: { num_ctx: 999999, num_predict: 999999 },
+    });
+    expect(response.status).toBe(200);
+    expect(mock.chatRequests().at(-1)?.body).toMatchObject({
+      options: { num_ctx: 8192, num_predict: 8192 },
+    });
+    expect(mock.chatRequests().at(-1)?.body).not.toHaveProperty('keep_alive');
+  });
+
+  it.each([
+    '{',
+    { model: 'gemma4:12b', messages: [], options: { num_gpu: 1000 } },
+    { model: 'gemma4:12b', messages: [], arbitrary: true },
+    { model: 'gemma4:12b', messages: [], options: { num_predict: -1 } },
+  ])('rejects malformed or unsupported bodies', async (body) => {
+    const before = mock.requests.length;
+    expect(
+      (await request(bridge.socketPath, 'POST', '/api/chat', body)).status,
+    ).toBe(403);
+    expect(mock.requests).toHaveLength(before);
+  });
+
+  it('bounds body size and makes its socket private', async () => {
+    expect(fs.statSync(bridge.socketPath).mode & 0o777).toBe(0o600);
+    const before = mock.requests.length;
+    expect(
+      (
+        await request(
+          bridge.socketPath,
+          'POST',
+          '/api/chat',
+          'x'.repeat(8 * 1024 * 1024 + 1),
+        )
+      ).status,
+    ).toBe(403);
+    expect(mock.requests).toHaveLength(before);
+  });
+
+  it('limits concurrent requests', async () => {
+    mock.enqueueChat(
+      ...Array.from({ length: 4 }, () => ({
+        frames: [textFrame('ok'), doneFrame()],
+        headerDelayMs: 200,
+      })),
+    );
+    const pending = Array.from({ length: 4 }, () =>
+      request(bridge.socketPath, 'POST', '/api/chat', {
+        model: 'gemma4:12b',
+        messages: [],
+      }),
+    );
+    await vi.waitFor(() => expect(mock.chatRequests()).toHaveLength(4));
+    expect(
+      (await request(bridge.socketPath, 'GET', '/api/version')).status,
+    ).toBe(429);
+    expect((await Promise.all(pending)).every((r) => r.status === 200)).toBe(
+      true,
+    );
   });
 
   it('streams /api/chat NDJSON through without buffering it into one chunk', async () => {
@@ -152,11 +237,7 @@ describe('startOllamaBridge', () => {
 
   it('answers 502 when the daemon is down', async () => {
     // A port nothing listens on, not the closed mock's: see closedLoopbackUrl.
-    await bridge.close();
-    bridge = await startOllamaBridge({
-      socketPath: path.join(dir, 'down.sock'),
-      upstreamBaseUrl: await closedLoopbackUrl(),
-    });
+    await mock.close();
     const res = await request(bridge.socketPath, 'GET', '/api/version');
     expect(res.status).toBe(502);
     expect(res.text).toMatch(/Ollama unreachable/);
@@ -172,6 +253,8 @@ describe('startOllamaBridge', () => {
     bridge = await startOllamaBridge({
       socketPath: bridge.socketPath,
       upstreamBaseUrl: mock.url,
+      model: 'gemma4:12b',
+      numCtx: 8192,
     });
   });
 
@@ -180,6 +263,8 @@ describe('startOllamaBridge', () => {
       startOllamaBridge({
         socketPath: path.join(dir, 'other.sock'),
         upstreamBaseUrl: 'https://example.com',
+        model: 'gemma4:12b',
+        numCtx: 8192,
       }),
     ).rejects.toThrow(/only http/);
   });

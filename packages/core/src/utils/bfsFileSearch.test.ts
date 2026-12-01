@@ -4,13 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: resolve local imports explicitly for the Vitest 4 test runner.
+
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { bfsFileSearch, bfsFileSearchSync } from './bfsFileSearch.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
-import { GEMINI_IGNORE_FILE_NAME } from 'src/config/constants.js';
+import { GEMINI_IGNORE_FILE_NAME } from '../config/constants.js';
 
 describe('bfsFileSearch', () => {
   let testRootDir: string;

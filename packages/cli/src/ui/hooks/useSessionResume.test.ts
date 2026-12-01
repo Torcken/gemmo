@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock } from 'vitest';
 import { act } from 'react';
 import { renderHook } from '../../test-utils/render.js';
 import { waitFor } from '../../test-utils/async.js';
@@ -468,9 +471,8 @@ describe('useSessionResume', () => {
         expect(mockHistoryManager.clearItems).toHaveBeenCalled();
       });
 
-      const clearItemsCallCount = (
-        mockHistoryManager.clearItems as ReturnType<typeof vi.fn>
-      ).mock.calls.length;
+      const clearItemsCallCount = (mockHistoryManager.clearItems as Mock).mock
+        .calls.length;
 
       // Rerender with different refreshStatic
       const newRefreshStatic = vi.fn();

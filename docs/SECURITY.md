@@ -68,13 +68,18 @@ folders you have trusted (interactive prompt, `/permissions`, or `--skip-trust`
 / `GEMINI_CLI_TRUST_WORKSPACE=true` for automation in a repository you control).
 Headless runs in an untrusted folder stop with an explanation.
 
+Project `.env` and `.gemmo/.env` files cannot set Gemmo/Ollama/sandbox controls,
+Node loader options, executable search paths or loader-injection variables, even
+in a trusted folder. Set agent controls in your shell or user settings.
+`tools.webFetch.*` is user-scope only; workspace writes are refused.
+
 ## Sandbox
 
 Optional OS-level isolation (`--sandbox`, setting `tools.sandbox`):
 
 - **macOS:** Seatbelt profiles (`sandbox-macos-*.sb`); `~/.gemmo` and credential
   files are write-/read-protected inside the sandbox.
-- **Linux/Windows/macOS:** Docker or Podman with the locally built image
+- **Linux/macOS:** Docker or Podman with the locally built image
   `gemmo-sandbox:local` (`npm run build:sandbox`). Gemmo never pulls the default
   image (or any `:local` tag) from a registry. Network access inside the sandbox
   is **off** (an internal container network) unless
@@ -85,16 +90,24 @@ Optional OS-level isolation (`--sandbox`, setting `tools.sandbox`):
 How inference works in the container sandbox: the whole CLI re-runs inside the
 container, where `127.0.0.1` is the container itself and the host is
 unreachable. The host process (outside the container, under the egress guard)
-serves a Unix socket in the per-session, `0700` settings directory that is
-mounted into the container; `socat` re-exposes it as `127.0.0.1:11434` inside.
-The bridge is an HTTP filter: only `GET /api/version`, `/api/tags`, `/api/ps`
-and `POST /api/show`, `/api/chat` are forwarded. `pull`, `push`, `delete`,
-`create`, `copy` and blob uploads get HTTP 403, because pull/push would make the
-host daemon use the network on the container's behalf. Manage models on the
-host. The container sandbox refuses a remote (opt-in) Ollama endpoint.
+serves a Unix socket in the per-session, `0700` bridge directory that is mounted
+into the container; `socat` re-exposes it as `127.0.0.1:11434` inside. The
+bridge is an HTTP filter: only `GET /api/version`, `/api/tags`, `/api/ps` and
+`POST /api/show`, `/api/chat` are forwarded. `pull`, `push`, `delete`, `create`,
+`copy` and blob uploads get HTTP 403, because pull/push would make the host
+daemon use the network on the container's behalf. Manage models on the host. The
+container sandbox refuses a remote (opt-in) Ollama endpoint.
 
-What the container gets: the project directory and the sanitized settings
-directory, nothing else from your home (no credentials, no `~/.config/gcloud`).
+The bridge verifies and pins the session's Gemma model, validates JSON bodies,
+pins `num_ctx`, caps `num_predict` and drops `keep_alive`. Unknown fields,
+different model tags and malformed bodies are refused before proxying. Limits: 8
+MiB request body, four concurrent upstream requests, 120-second idle and
+300-second absolute upstream deadline. The socket is mode `0600`; settings are
+mounted separately read-only. Google API credentials are not forwarded.
+
+What the container gets: the project directory, separate writable state, a
+read-only sanitized `settings.json` file and a read-only bridge socket
+directory; nothing else from your home (no credentials, no `~/.config/gcloud`).
 On **rootless Podman** the container runs with `--userns=keep-id` (your UID). On
 **SELinux** hosts (Fedora, RHEL) Gemmo adds `--security-opt label=disable` for
 that container instead of relabelling your project with `:z`; this removes
@@ -107,8 +120,8 @@ Verified (2026-11-11, Fedora 43, SELinux enforcing) with rootless Podman 5.8 and
 rootful Docker 29: a prompt answered by `gemma4:12b` from inside the sandbox;
 from inside the container, the internet, raw IPs and the host's Ollama port were
 unreachable and `/api/pull`/`/api/delete` were refused. Not yet verified: Docker
-Desktop on macOS/Windows (Unix-socket bind mounts across the VM boundary may not
-work there), gVisor (`runsc`) and LXC.
+Desktop on macOS (Unix-socket bind mounts across the VM boundary may not work
+there), gVisor (`runsc`) and LXC.
 
 macOS Seatbelt profiles: the `*-proxied` profiles only allow outbound
 connections to the proxy on `localhost:8877`, which also blocks Ollama; use an
@@ -120,10 +133,11 @@ isolation boundary.
 
 ## Known limits (read these)
 
-- **Child processes are outside the egress guard.** An _approved_ shell command
-  (e.g. `curl`, `npm install`) or a local MCP server process can use the
-  network. Approval prompts and the sandbox's network-off default are the
-  controls there.
+- **The egress guard covers main-process TCP only.** UDP and direct
+  `dns.resolve*` calls are outside it. Child processes are outside the guard. An
+  _approved_ shell command (e.g. `curl`, `npm install`) or a local MCP server
+  process can use the network. Approval prompts and the sandbox's network-off
+  default are the controls there.
 - **Approval fatigue is real.** If you approve a command, it runs. Read what you
   approve; prefer narrow allowlists to YOLO.
 - **The model can be wrong or manipulated.** Gemmo prevents unapproved
@@ -131,22 +145,15 @@ isolation boundary.
 - **Remote Ollama is not private.** With the opt-in, prompts and file contents
   travel to that host, unencrypted unless you use HTTPS.
 - **Local attackers.** Anyone who can write to your home directory can change
-  Gemmo's settings. `gemmo doctor` warns if `~/.gemmo` is group/world-writable.
+  Gemmo's settings. `gemmo doctor` warns if `~/.gemmo` is accessible by
+  group/other users (read, write or execute bits).
 - **Sandbox coverage varies by platform**; see above. No universal OS isolation
   is claimed.
-- **Known dependency advisories (audit of 2026-11-18).** zod 4.6.7 and
-  OpenTelemetry 0.223.0 / 2.12.0 fix the earlier zod and Jaeger-propagator
-  advisories. The only high-severity advisory left in bundled code is
-  `extract-zip` (no fixed release); Gemmo's pre-check above covers both of its
-  symlink advisories. `npm audit --omit=dev` also lists a `ws` 7 copy, but only
-  `react-devtools-core` uses it and it is not bundled (the bundle ships `ws`
-  8.23.0). `ip-address` 10.2.0 (high, SSRF parsing issues) is not in the bundle
-  either: only the MCP SDK's server-side rate limiter (`express-rate-limit`)
-  uses it, and Gemmo never runs it. `systeminformation` (high, Windows command
-  injection) was declared by `@gemmo/core` but imported nowhere; it has been
-  removed. The remaining reports, including the two critical ones (vitest,
-  tinypool), concern test and build tools (vitest, vite, postcss, nanoid, …)
-  that are not in the package.
+- **Dependency audit (2026-11-28).** The alpha.2 dependency update removes
+  `extract-zip` and upgrades affected runtime, test and build dependencies. Both
+  the full audit and `--omit=dev` audit report zero known vulnerabilities at
+  review time. This is a point-in-time registry result, not a guarantee that
+  dependencies have no undiscovered defects. See the audit summary below.
 - **`@github/keytar` is deprecated but kept on purpose.** `npm install` warns
   that this optional native module is no longer maintained. It stores MCP server
   OAuth tokens and extension integrity records in the OS keychain (macOS
@@ -160,6 +167,31 @@ isolation boundary.
   `google-auth-library` are not in the package, which the package smoke test
   checks. Gemmo's own Google sign-in, Code Assist and usage-statistics stand-ins
   have no network code; see docs/UPSTREAM.md.
+
+### Pre-publication audit: 0.1.0-alpha.2 (2026-11-28)
+
+The initial `npm audit --omit=dev` review reported 15 affected packages,
+including 2 critical and 7 high findings. Remediation covers the full workspace
+installation, including development dependencies:
+
+- Removed `extract-zip`, which has no patched release. `extractZipSafely` now
+  streams files using `yauzl` 3.4.0 after checking every archive entry. It
+  refuses symlinks and escaping paths, rejects existing destination
+  links/directories that are not real directories, creates files exclusively,
+  and preserves only ordinary executable permissions. Failed extraction may
+  leave partial files in the caller's disposable staging directory; existing
+  files are never overwritten.
+- Upgraded bundled `glob`/`minimatch`, Ajv and UUID to patched releases.
+- Upgraded Vitest and its coverage provider to 4.1.12; pinned patched Vite 6.4.6
+  to preserve Node.js 20 support. Vitest 4 no longer needs Tinypool.
+- Patched transitive WebSocket, IP-address parsing, PostCSS, Nano ID,
+  source-map, YAML and lint-tool dependencies with scoped overrides where
+  needed. Removed unused `depcheck` and Google Artifact Registry auth tooling.
+
+Verification commands: `npm audit --json` and `npm audit --omit=dev --json`.
+Both report **0 vulnerabilities**. Re-run these checks after any lockfile change
+and before publishing; do not use `npm audit fix --force` without reviewing
+compatibility changes.
 
 ## Privacy
 
@@ -184,3 +216,27 @@ Local data: settings and trust decisions in `~/.gemmo/`, session transcripts
 under `~/.gemmo/tmp/<project>/chats/` (they contain your prompts, model replies
 and tool results). Delete a session with `gemmo sessions delete <id>`, or remove
 `~/.gemmo/tmp/` entirely.
+
+Transcripts are **plaintext**, including secrets returned by `read_file` or
+shell tools. The default retention is 30 days, swept when a project is opened;
+inactive projects are not currently swept globally. Chat directories are created
+with mode `0700` and transcript files with `0600`; existing transcript
+permissions are tightened before appending. These POSIX modes are not
+encryption.
+
+Set `GEMMO_REDACT_TRANSCRIPTS=1` in your shell to replace message/tool payloads,
+arguments and summaries before writing them to disk. This reduces resumable
+context: session IDs, model/tool names, timestamps and other structural metadata
+remain. It does not redact old transcripts, exported logs or already-made
+backups. `config get` recursively redacts secret-looking leaves and MCP
+env/header values.
+
+### Review dependency update (2026-12-01)
+
+The lockfile pins `cross-spawn` 7.1.0, addressing the Windows batch-argument
+injection advisory
+[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+Windows remains unsupported. The runtime baseline moves to Node.js 22, and the
+native `node-pty` build fallback is removed in favor of the prebuilt
+implementation. Re-run both audit commands above before publication; an install
+summary alone is not release evidence.

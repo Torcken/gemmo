@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi } from 'vitest';
 import { act, useState } from 'react';
 import type { FzfResultItem } from 'fzf';
@@ -131,17 +133,19 @@ vi.mock('fzf', async () => {
   const actual = await vi.importActual<typeof import('fzf')>('fzf');
   return {
     ...actual,
-    AsyncFzf: vi.fn().mockImplementation((items, _options) => {
-      asyncFzfConstructorCalls++;
-      return {
-        find: vi
-          .fn()
-          .mockImplementation((query: string) =>
-            simulateFuzzyMatching(items, query),
-          ),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any;
-    }),
+    AsyncFzf: vi
+      .fn()
+      .mockImplementation(function MockConstructor(items, _options) {
+        asyncFzfConstructorCalls++;
+        return {
+          find: vi
+            .fn()
+            .mockImplementation((query: string) =>
+              simulateFuzzyMatching(items, query),
+            ),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any;
+      }),
   };
 });
 

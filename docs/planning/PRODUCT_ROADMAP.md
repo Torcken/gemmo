@@ -2,12 +2,26 @@
 
 ## Product Requirements & Engineering Roadmap
 
-**Version:** 1.0 — Initial planning document  
-**Status:** Proposed  
-**Development horizon:** 16 weeks  
-**License:** Apache 2.0  
-**Technology:** TypeScript, Node.js, Ollama, Gemma 4  
-**Target:** Open-source public release
+- **Document revision:** 1.5 — review hardening and independent evidence
+  (2026-12-01)
+- **Status:** Engineering plan; implementation evidence tracked separately
+- **Original scheduling estimate:** 16 weeks; milestones are acceptance-based
+- **License:** Apache 2.0
+- **Technology:** TypeScript, Node.js, Ollama, Gemma 4
+- **Target:** Open-source public release
+
+Gemmo is already published in the `0.1.0-alpha.N` release line. The phases below
+describe capability and release-readiness milestones; their numbers do not
+prescribe package versions. Current completion evidence lives in
+[IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md), and remaining work is
+tracked in [ROADMAP.md](../ROADMAP.md). Technical proposals retained in this
+plan should be read alongside the implemented
+[architecture](../ARCHITECTURE.md).
+
+The 2026-12-01 review hardening prepares alpha.4; it does not complete M3.
+Dirty-tree development scores are historical, and the checker now requires clean
+source provenance. Independent held-out tasks and measured overhead / latency
+remain open in [review remediation](REVIEW_REMEDIATION.md).
 
 ---
 
@@ -69,7 +83,7 @@ Gemmo v1.0 should:
 
 # 2. Product Scope
 
-## 2.1 Minimum Viable Product — v0.1
+## 2.1 Minimum Viable Product — Functional Alpha
 
 The MVP must establish the complete coding-agent loop.
 
@@ -346,7 +360,49 @@ Prompt tuning must be evidence-based and evaluated against a fixed task suite.
 
 ---
 
-# 6. Development Schedule — 16 Weeks
+# 6. Development Milestones
+
+## Versioning and milestone policy
+
+- Alpha iterations use the current `0.1.0-alpha.N` release line. Work from
+  several phases may ship in one alpha; completing a phase does not require a
+  minor-version bump.
+- Public beta and release-candidate versions use `-beta.N` and `-rc.N`
+  respectively. Their base versions are selected when the corresponding
+  acceptance criteria are met, following [RELEASING.md](../RELEASING.md).
+- The stable launch target remains `1.0.0`, after M5 acceptance and release
+  sign-off.
+- M0–M5 identify readiness gates. Approve them from implementation and test
+  evidence, rather than inferring completion from a version number.
+- Week labels below preserve the original 16-week sequencing estimate. They are
+  not current deadlines; implementation across phases can overlap.
+
+### Milestone assessment (2026-11-30)
+
+The [Linux reliability work plan](LINUX_RELIABILITY.md) translates the senior
+review into separate failure investigations, multi-file application outcome
+checks, time/friction reporting and a dependency-based cleanup inventory.
+Synthetic workflow results supplement the existing gates; actual adopter
+evidence and measured architecture improvements remain separate requirements.
+
+The active workstream is Linux reliability and release preparation. Automated
+macOS evidence is deferred; the supported-platform acceptance criteria remain
+unchanged. Bounded nearest-manifest hints for explicit task paths are
+implemented; broader repository context selection and long-task retention remain
+ongoing.
+
+| Milestone | Readiness gate             | Current assessment                                                                                                                                                                                                                    |
+| --------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0        | Foundation validated       | Complete: local inference and tool calling demonstrated.                                                                                                                                                                              |
+| M1        | Functional alpha delivered | Complete: coding loop implemented and alpha published to npm.                                                                                                                                                                         |
+| M2        | Core agent reliability     | Substantially implemented; context selection and broader repeated model evaluations remain ongoing.                                                                                                                                   |
+| M3        | Public beta accepted       | Not yet accepted: Linux development gates pass E4B (47/51) and 12B (50/51), with 9/9 safety each. Automated Mac/adopter evidence, release-commit reruns and maintainer sign-off remain. See [beta acceptance](../BETA_ACCEPTANCE.md). |
+| M4        | Release candidate approved | Hardening substantially implemented and beta evaluation gates defined; RC qualification and final release evidence remain open.                                                                                                       |
+| M5        | Stable 1.0 released        | Documentation and npm distribution exist; stable launch and final release sign-off remain pending.                                                                                                                                    |
+
+These assessments summarize
+[implementation evidence](../IMPLEMENTATION_STATUS.md). Detailed phase tasks and
+exit criteria below remain the basis for sign-off.
 
 ## Phase 0 — Technical Feasibility
 
@@ -383,7 +439,7 @@ existing coding tool through the selected agent framework.
 
 ---
 
-## Phase 1 — Core Fork and Private Alpha
+## Phase 1 — Core Fork and Functional Alpha
 
 **Weeks 2–4**
 
@@ -423,7 +479,7 @@ existing coding tool through the selected agent framework.
 
 ### Deliverable
 
-**Gemmo v0.1.0-alpha**
+**Functional alpha — `0.1.0-alpha.N` release line**
 
 A command-line coding agent capable of inspecting, modifying and testing code
 using a local Gemma 4 model.
@@ -437,7 +493,7 @@ using a local Gemma 4 model.
 - Failed or unavailable Ollama connections are handled gracefully.
 - Existing tool approval protections remain active.
 
-**Milestone M1:** Private alpha released.
+**Milestone M1:** Functional alpha delivered.
 
 ---
 
@@ -479,7 +535,7 @@ using a local Gemma 4 model.
 
 ### Deliverable
 
-**Gemmo v0.2.0-alpha**
+**Core agent reliability milestone (M2)**
 
 A reliable local coding agent supporting multi-step repository changes and
 context management.
@@ -535,7 +591,7 @@ architecture.
 
 ### Deliverable
 
-**Gemmo v0.5.0-beta**
+**Public beta — `-beta.N` release after beta acceptance**
 
 A publicly installable coding agent with documented setup, local model
 management and useful developer workflows.
@@ -547,6 +603,10 @@ management and useful developer workflows.
 - No critical security or data-loss defects are open.
 - Installation and configuration are documented.
 - Automated builds and integration tests pass.
+
+The measurable behavioural thresholds, required platform evidence and sign-off
+record are defined in [BETA_ACCEPTANCE.md](../BETA_ACCEPTANCE.md). Passing a
+single eval run or changing the npm version does not satisfy these criteria.
 
 **Milestone M3:** Public beta released.
 
@@ -596,7 +656,7 @@ management and useful developer workflows.
 
 ### Deliverable
 
-**Gemmo v0.9.0 — Release Candidate**
+**Release candidate — `-rc.N` release after RC acceptance**
 
 ### Exit criteria
 

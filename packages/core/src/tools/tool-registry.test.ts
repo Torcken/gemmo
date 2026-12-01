@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   describe,
@@ -57,29 +59,39 @@ const mockStdioTransportClose = vi.fn();
 const mockSseTransportClose = vi.fn();
 
 vi.mock('@modelcontextprotocol/sdk/client/index.js', () => {
-  const MockClient = vi.fn().mockImplementation(() => ({
-    connect: mockMcpClientConnect,
-    set onerror(handler: any) {
-      mockMcpClientOnError(handler);
-    },
-  }));
+  const MockClient = vi.fn().mockImplementation(function MockConstructor() {
+    return {
+      connect: mockMcpClientConnect,
+      set onerror(handler: any) {
+        mockMcpClientOnError(handler);
+      },
+    };
+  });
   return { Client: MockClient };
 });
 
 vi.mock('@modelcontextprotocol/sdk/client/stdio.js', () => {
-  const MockStdioClientTransport = vi.fn().mockImplementation(() => ({
-    stderr: {
-      on: vi.fn(),
-    },
-    close: mockStdioTransportClose,
-  }));
+  const MockStdioClientTransport = vi
+    .fn()
+    .mockImplementation(function MockConstructor() {
+      return {
+        stderr: {
+          on: vi.fn(),
+        },
+        close: mockStdioTransportClose,
+      };
+    });
   return { StdioClientTransport: MockStdioClientTransport };
 });
 
 vi.mock('@modelcontextprotocol/sdk/client/sse.js', () => {
-  const MockSSEClientTransport = vi.fn().mockImplementation(() => ({
-    close: mockSseTransportClose,
-  }));
+  const MockSSEClientTransport = vi
+    .fn()
+    .mockImplementation(function MockConstructor() {
+      return {
+        close: mockSseTransportClose,
+      };
+    });
   return { SSEClientTransport: MockSSEClientTransport };
 });
 

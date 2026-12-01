@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { renderWithProviders } from '../../../test-utils/render.js';
 import type React from 'react';
 import { Box, type Text } from 'ink';
@@ -20,7 +23,9 @@ import {
 } from './BaseSelectionList.js';
 
 vi.mock('./BaseSelectionList.js', () => ({
-  BaseSelectionList: vi.fn(() => null),
+  BaseSelectionList: vi.fn(function MockConstructor() {
+    return null;
+  }),
 }));
 
 vi.mock('../../semantic-colors.js', () => ({
@@ -31,9 +36,7 @@ vi.mock('../../semantic-colors.js', () => ({
   },
 }));
 
-const MockedBaseSelectionList = vi.mocked(
-  BaseSelectionList,
-) as unknown as ReturnType<typeof vi.fn>;
+const MockedBaseSelectionList = vi.mocked(BaseSelectionList) as unknown as Mock;
 
 type RadioRenderItemFn = (
   item: RadioSelectItem<string>,

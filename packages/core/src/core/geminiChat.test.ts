@@ -61,6 +61,7 @@ const mockFileSystem = new Map<string, string>();
 vi.mock('node:fs', () => {
   const fsModule = {
     mkdirSync: vi.fn(),
+    chmodSync: vi.fn(),
     writeFileSync: vi.fn((path: string, data: string) => {
       mockFileSystem.set(path, data);
     }),

@@ -22,7 +22,8 @@ export class StreamJsonFormatter {
    * @returns JSON string with trailing newline
    */
   formatEvent(event: JsonStreamEvent): string {
-    return JSON.stringify(event) + '\n';
+    // Gemmo: preserve typed inputs while versioning every emitted event.
+    return JSON.stringify({ schema_version: 1, ...event }) + '\n';
   }
 
   /**
@@ -75,6 +76,7 @@ export class StreamJsonFormatter {
       );
 
     return {
+      ...(metrics.ollama ? { ollama: metrics.ollama } : {}),
       total_tokens: totalTokens,
       input_tokens: inputTokens,
       output_tokens: outputTokens,

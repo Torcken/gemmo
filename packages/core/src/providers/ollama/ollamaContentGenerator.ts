@@ -43,6 +43,7 @@ import type {
 } from '@google/genai';
 import type { ContentGenerator } from '../../core/contentGenerator.js';
 import { LlmRole } from '../../telemetry/llmRole.js';
+import { uiTelemetryService } from '../../telemetry/uiTelemetry.js';
 import { estimateTokenCountSync } from '../../utils/tokenCalculation.js';
 import { debugLogger } from '../../utils/debugLogger.js';
 import { coreEvents } from '../../utils/events.js';
@@ -65,7 +66,7 @@ import {
   verifyGemma4Model,
   type ModelVerdict,
 } from './modelPolicy.js';
-import type { OllamaChatRequest } from './wireTypes.js';
+import type { OllamaChatRequest, OllamaChatResponse } from './wireTypes.js';
 
 /** How the model's thinking channel is controlled. */
 export type OllamaThinkMode = 'auto' | 'on' | 'off';
@@ -95,7 +96,7 @@ export interface OllamaGeneratorSettings {
 
 /** Prefixes upstream uses for internal model ids and aliases. */
 const UPSTREAM_MODEL_ALIAS =
-  /^(gemini-|auto|pro$|flash|flash-lite$|gemma-|models\/)/i;
+  /^(?:gemini-|auto-gemini-|gemma-|models\/)|^(?:auto|pro|flash|flash-lite)$/i;
 
 /** Clamp for the learned estimate->actual token ratio. */
 const CALIBRATION_MIN = 0.5;
@@ -136,10 +137,12 @@ export class OllamaContentGenerator implements ContentGenerator {
   ): Promise<GenerateContentResponse> {
     const { body, verdict, estimate } = await this.buildRequest(request, role);
     const signal = request.config?.abortSignal;
+    const started = performance.now();
     const frame = await this.withRetry(signal, () =>
       this.client.chat(body, signal),
     );
     this.calibrate(estimate, frame.prompt_eval_count);
+    this.recordMetrics(body, frame, role, performance.now() - started);
     // Gemmo: recover thinking that arrived as content (see converter).
     const whole = { ...frame, done: true };
     const response = frameToResponse(
@@ -162,7 +165,7 @@ export class OllamaContentGenerator implements ContentGenerator {
     // a rejected promise, matching upstream generators' behavior.
     const { body, verdict, estimate } = await this.buildRequest(request, role);
     const signal = request.config?.abortSignal;
-    return this.streamResponses(body, verdict.model, estimate, signal);
+    return this.streamResponses(body, verdict.model, estimate, signal, role);
   }
 
   /**
@@ -174,7 +177,10 @@ export class OllamaContentGenerator implements ContentGenerator {
     model: string,
     estimate: number,
     signal: AbortSignal | undefined,
+    role: LlmRole,
   ): AsyncGenerator<GenerateContentResponse> {
+    const started = performance.now();
+    let firstTokenMs: number | undefined;
     const maxAttempts = Math.max(1, this.settings.maxAttempts ?? 3);
     for (let attempt = 1; ; attempt++) {
       // A fresh allocator/dedupe set per attempt: a retried attempt is a
@@ -190,8 +196,23 @@ export class OllamaContentGenerator implements ContentGenerator {
       let yielded = false;
       try {
         for await (const frame of this.client.chatStream(body, signal)) {
+          if (
+            firstTokenMs === undefined &&
+            (frame.message?.content ||
+              frame.message?.thinking ||
+              frame.message?.tool_calls?.length)
+          ) {
+            firstTokenMs = performance.now() - started;
+          }
           if (frame.done) {
             this.calibrate(estimate, frame.prompt_eval_count);
+            this.recordMetrics(
+              body,
+              frame,
+              role,
+              performance.now() - started,
+              firstTokenMs,
+            );
           }
           const chunk = frameToResponse(
             splitChannels ? splitChannels(frame) : frame,
@@ -427,12 +448,58 @@ export class OllamaContentGenerator implements ContentGenerator {
   private calibrate(estimate: number, actual: number | undefined): void {
     if (!actual || estimate <= 0) return;
     const ratio = actual / estimate;
+    // Gemmo: a cache-hit counter may describe only the suffix. Never learn a
+    // smaller budget from an unverified prompt_eval_count interpretation.
+    if (ratio < 1) return;
     // Exponential smoothing so one odd request does not swing budgets.
     const next = 0.7 * this.calibration + 0.3 * ratio;
     this.calibration = Math.min(
       CALIBRATION_MAX,
       Math.max(CALIBRATION_MIN, next),
     );
+  }
+
+  private recordMetrics(
+    body: OllamaChatRequest,
+    frame: OllamaChatResponse,
+    role: LlmRole,
+    durationMs: number,
+    firstTokenMs?: number,
+  ): void {
+    const generationSeconds =
+      frame.eval_duration === undefined ? undefined : frame.eval_duration / 1e9;
+    const metrics = {
+      model: body.model,
+      role,
+      durationMs,
+      firstTokenMs,
+      loadSeconds:
+        frame.load_duration === undefined
+          ? undefined
+          : frame.load_duration / 1e9,
+      promptEvaluationSeconds:
+        frame.prompt_eval_duration === undefined
+          ? undefined
+          : frame.prompt_eval_duration / 1e9,
+      generationSeconds,
+      promptTokens: frame.prompt_eval_count,
+      outputTokens: frame.eval_count,
+      tokensPerSecond:
+        generationSeconds && frame.eval_count !== undefined
+          ? frame.eval_count / generationSeconds
+          : undefined,
+      fixedOverheadEstimate: this.estimateParts([
+        {
+          text: body.messages
+            .filter((message) => message.role === 'system')
+            .map((message) => message.content)
+            .join('\n'),
+        },
+        { text: JSON.stringify(body.tools ?? []) },
+      ]),
+    };
+    uiTelemetryService.recordOllamaRequest(metrics);
+    debugLogger.debug(`[Ollama timings] ${JSON.stringify(metrics)}`);
   }
 
   private async withRetry<T>(
@@ -463,17 +530,19 @@ export class OllamaContentGenerator implements ContentGenerator {
   ): Promise<void> {
     const delay = (this.settings.retryBaseDelayMs ?? 500) * 2 ** (attempt - 1);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(resolve, delay);
-      signal?.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(timer);
-          reject(
-            new OllamaError(OllamaErrorKind.CANCELLED, 'Request cancelled.'),
-          );
-        },
-        { once: true },
-      );
+      const onAbort = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        reject(
+          new OllamaError(OllamaErrorKind.CANCELLED, 'Request cancelled.'),
+        );
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, delay);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) onAbort();
     });
   }
 }

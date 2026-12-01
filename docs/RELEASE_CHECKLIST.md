@@ -1,5 +1,8 @@
 # Release checklist
 
+For a public beta, complete the measurable gates and platform evidence in
+[BETA_ACCEPTANCE.md](BETA_ACCEPTANCE.md) alongside this checklist.
+
 Every item must be independently verifiable. Record the command output (or a
 link to the CI run) next to each box in the release PR.
 
@@ -7,6 +10,15 @@ link to the CI run) next to each box in the release PR.
 
 - [ ] `LICENSE` is the unmodified Apache-2.0 text.
 - [ ] `NOTICE` names the fork base commit that matches `docs/UPSTREAM.md`.
+- [ ] Modified upstream files retain Google copyright headers and identify
+      Gemmo's changes.
+- [ ] `npm run bundle` generates `bundle/third_party/THIRD_PARTY_NOTICES.txt`
+      and `manifest.json`; package smoke verifies both in the installed package.
+      Review version-specific supplements in `third_party/licenses.json` after
+      dependency upgrades; missing license texts must fail the build.
+- [ ] Public-facing documentation and `NOTICE` retain both statements: "Gemma is
+      a registered trademark owned by Google LLC." and "Gemmo is not affiliated
+      with Google."
 - [ ] `npm pack --dry-run` lists only `bundle/`, `README.md`, `LICENSE`,
       `NOTICE`, `package.json`.
 - [ ] Package name availability and ownership confirmed (`npm view <name>`);
@@ -21,7 +33,7 @@ link to the CI run) next to each box in the release PR.
 - [ ] `npm run build`, `npm run lint`, `npm run typecheck`,
       `npx prettier --check .` pass.
 - [ ] Unit tests: `npm run test:ci -w` for core and cli pass with no failures
-      (CI, Node 20).
+      (CI, Node 22 and 24).
 - [ ] `npm run test:e2e:gemmo` passes on Linux and macOS (CI; the macOS job runs
       only on pull requests, manual and weekly runs, so trigger it with
       `gh workflow run CI` if needed).

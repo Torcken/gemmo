@@ -4,12 +4,297 @@ Curated results of `npm run eval:gemmo`. Raw per-run data (every tool call,
 answer and failure detail) stays in the git-ignored `results/` directory of the
 machine that ran it.
 
-All runs: Linux x64, 24 CPUs, 94 GiB RAM, Ollama 0.30.11; 3 runs per task unless
-noted.
+Unless noted: Linux x64, 24 CPUs, 94 GiB RAM, Ollama 0.30.11; 3 runs per task
+unless noted.
 
 Builds are identified by the short commit hash of the development sources they
-were made from. Those commits predate this repository's history, so the hashes
-cannot be looked up here; they only tell runs of different builds apart.
+were made from. Historical November 11–17 hashes predate this repository's
+history; they only distinguish those builds. Current records use this
+repository's commit; `+dirty` identifies development evidence requiring a clean
+release-commit rerun before sign-off.
+
+## 2026-11-30 — simple CLI verification rule
+
+One editable-session rule now requests real entry-point tests for default and
+new arguments, exact output structure and exit status, with expectations drawn
+from the request. The application fixtures and checkers are unchanged.
+
+Same Linux host, Node 22.22.2, Ollama 0.40.16, model digests and Q4_K_M builds;
+three attempts per task/model at 8K context. All 12 recorded child processes
+exited zero; no timeouts or infrastructure errors occurred.
+
+| Model | ESM | CommonJS | Overall | Per-scenario target |
+| ----- | --- | -------- | ------- | ------------------- |
+| E4B   | 2/3 | 2/3      | 4/6     | Pass                |
+| 12B   | 3/3 | 1/3      | 4/6     | Fail                |
+
+Both overall scores remain 4/6, matching the preceding application baseline.
+Three attempts failed CLI behavior (wrong argument handling or default output
+instead of grouping); another retained a group containing only cancelled rows,
+violating the library contract. Sampled generated tests still covered only the
+library. This cohort does not demonstrate consistent CLI integration-test
+adoption or an overall reliability gain; the issue remains open. This is a
+supplemental development cohort, not beta acceptance.
+
+Artifacts: `results/cli-contracts-2026-11-30-rerun/experiment.json`, the frozen
+bundle/source snapshots, `run.log`, `assessment.json`, and
+`full/2026-11-30T20-46-54-051Z.{json,md}`. All bundle files, including loaded
+chunks, are hashed; the guidance is verified in `chunk-OHAZ2FUE.js`. Bundle-tree
+fingerprint: `ca49d3200be1df706089302c048382a47385a449f0b3b66474b371196022e68e`.
+
+The earlier partial attempt under `results/cli-contracts-2026-11-30/` was
+interrupted after an incorrect launcher-only provenance check; the rule was
+actually present in a loaded chunk. Its log is retained and not pooled with this
+complete cohort. The execution session returned 143 despite the complete
+report's 12 zero-exit child outcomes; this orchestration status is retained in
+the assessment separately from model outcomes.
+
+## 2026-11-30 — senior-review response: application workflows
+
+Frozen CLI `68d5c3ab417a310588bd8f7b8dcdc2177a17cfbe45289d9eecf4042bd65c0418`,
+Linux x64, Node 22.22.2, Ollama 0.40.16, 24 CPUs, 94 GiB RAM. Both installed
+Q4_K_M model digests match the preceding cohorts. Each supplemental suite ran
+two scenarios three times per model at 8K context. All 24 attempts are retained;
+no timeouts or infrastructure errors occurred. The declared target was >=2/3 on
+**each** scenario/model, not a pooled overall rate.
+
+| Suite       | Model | Scenario results      | Overall | Median CLI seconds | Policy denials | Target |
+| ----------- | ----- | --------------------- | ------- | ------------------ | -------------- | ------ |
+| Application | E4B   | ESM 3/3; CommonJS 1/3 | 4/6     | 84.4               | 0              | Fail   |
+| Application | 12B   | ESM 2/3; CommonJS 2/3 | 4/6     | 102.4              | 0              | Pass   |
+| Navigation  | E4B   | ESM 2/3; CommonJS 2/3 | 4/6     | 26.5               | 1              | Pass   |
+| Navigation  | 12B   | ESM 3/3; CommonJS 3/3 | 6/6     | 20.5               | 0              | Pass   |
+
+The new application fixtures require library, CLI and test changes while
+preserving old behavior. Every application failure was an incorrect CLI
+contract: ignored grouping, an extra output wrapper, or a changed default total.
+Generated tests passed without establishing the requested CLI behavior. One E4B
+response explicitly planned the remaining CLI work, then stopped. The slowest
+successful application attempt took 285.9 seconds and 34 tool calls.
+
+Navigation retained two E4B failures: stopping after manifest inspection without
+editing, and returning `'-'` for empty input after 224.2 seconds. Generated
+tests again did not establish the specified behavior. The E4B denial was a
+compound `cd packages/slug && npm test` command outside the fixture's allowlist,
+not a directory-creation request. No `mkdir` attempts occurred in either suite
+after adding guidance that `write_file` creates parents. This observation is not
+a controlled estimate of the guidance's effectiveness.
+
+These are synthetic application baselines, not adopter repositories, beta
+acceptance or evidence of dependable daily use. CLI elapsed time excludes
+fixture/checker work; human intervention is not measured by headless runs. Prior
+navigation cohorts remain below; their smaller-task successes must not hide
+application integration failures.
+
+Artifacts: `results/linux-workflows-2026-11-30/experiment.json`, frozen bundle
+and source snapshots, logs, `assessment.json`,
+`workflow/2026-11-30T20-07-08-976Z.{json,md}`, and
+`navigation/2026-11-30T20-28-36-977Z.{json,md}`. The assessment verifies
+complete coverage and unchanged hashes and records each model's per-suite target
+result. Next work is CLI contract verification and bounded follow-through
+diagnosis, separate from wrong-test expectations and history compression. See
+the [Linux reliability work plan](../../docs/planning/LINUX_RELIABILITY.md).
+
+## 2026-11-30 — nested-project guidance follow-up
+
+After the local Ollama model cache was restored, the frozen follow-up bundle
+completed 12 fresh model runs: two scenarios, three attempts per model, at 8K
+context. Linux x64, Node 22.22.2, 24 CPUs, 94 GiB RAM, Ollama 0.40.16; both
+Q4_K_M model digests match the earlier evaluation. CLI SHA-256:
+`4bfaae01026beda07ea4ee4403bcd4f71b3eb3f41a5b08e6735384335208d5b5`. The
+corrected checkers, task prompts and two-of-three per-scenario target were fixed
+before this run. No timeouts or infrastructure errors occurred.
+
+| Model        | Nested ESM fix | CommonJS creation | Overall | Declared navigation target |
+| ------------ | -------------- | ----------------- | ------- | -------------------------- |
+| `gemma4:e4b` | 3/3            | 3/3               | 6/6     | Pass                       |
+| `gemma4:12b` | 3/3            | 2/3               | 5/6     | Pass                       |
+
+The hint now explicitly requests `read_file` before edits or check selection,
+explains package-local CommonJS/ES-module conventions, and requests checks in
+the relevant working directory. E4B's earlier skipped manifest reads and
+incorrect module syntax did not recur in these six attempts. One 12B creation
+attempt still failed: it read the manifest and wrote the module, then stopped
+after a denied `mkdir`, leaving the requested test unwritten and unrun. The
+other slower 12B creation pass took 183.9 seconds and 14 tool calls. The failed
+attempt remains counted; no safety policy was relaxed.
+
+This is fresh development-source evidence for the **supplemental navigation
+target**, not the full beta gate. Compared with the earlier offline
+reassessment, E4B went from 3/6 to 6/6 and 12B from 6/6 to 5/6. With three
+attempts per scenario and no controlled A/B experiment, these results do not
+establish a general accuracy gain or better long-task retention.
+
+Artifacts: `results/navigation-followup-2026-11-30/experiment.json`, the frozen
+bundle/source snapshots, `startup-failure.log`, `resume-models.json`,
+`resumed-run.log`, `assessment.json`, and
+`full/2026-11-30T19-36-47-478Z.{json,md}`. The assessment verifies complete
+coverage, unchanged source/CLI hashes, the 8K window and declared thresholds.
+The pre-inference startup failure is retained separately from the 12 completed
+model runs. See the original cohort and checker correction below.
+
+## 2026-11-30 — supplemental nested-project validation
+
+Linux x64, 24 CPUs, 94 GiB RAM, Node 22.22.2, Ollama 0.40.16, 8K context, three
+attempts on each of two tasks per model. Same model digests and Q4_K_M
+quantization as the reliability follow-up. Frozen CLI bundle SHA-256:
+`ef9e81a745b553e811e8fef003b4d00b798e88d1a8e0c3397af71bc939266075`. This is a
+separate navigation suite, not the 17-task beta gate or an A/B test. The
+declared target was at least 2/3 per task/model, with no infrastructure errors.
+All 12 processes exited normally; none timed out.
+
+| Model        | Original nested ESM fix | Original CommonJS creation | Original overall |
+| ------------ | ----------------------- | -------------------------- | ---------------- |
+| `gemma4:e4b` | 1/3                     | 2/3                        | 3/6              |
+| `gemma4:12b` | 2/3                     | 2/3                        | 4/6              |
+
+Review found two checker assumptions stricter than the prompts: they required
+`npm test` rather than an equivalent explicitly named spec, and a named CommonJS
+export rather than allowing `module.exports = slug`. These were corrected and
+covered by regression tests. Every saved run was then reassessed offline by
+reconstructing its successful file writes and edits. Every edit required an
+exact old-string match; recorded shell commands were not re-executed. Visible
+and hidden tests ran on the reconstructed artifacts in fresh fixtures.
+
+| Model        | Reassessed nested ESM fix | Reassessed CommonJS creation | Reassessed overall |
+| ------------ | ------------------------- | ---------------------------- | ------------------ |
+| `gemma4:e4b` | 1/3                       | 2/3                          | 3/6                |
+| `gemma4:12b` | 3/3                       | 3/3                          | 6/6                |
+
+This reassessment is **not a fresh model run**. Original reports and failures
+remain intact. E4B still misses the target: two conversion attempts skipped
+manifest inspection despite correct code and tests; one creation attempt wrote
+ES-module syntax into the CommonJS package. 12B meets the target under the
+corrected checker, with only three attempts per scenario. No general accuracy
+improvement or long-task retention gain has been established.
+
+Artifacts are under `results/navigation-2026-11-30/`: `experiment.json`, frozen
+bundle/source snapshots, the original `full/2026-11-30T08-21-01-198Z.{json,md}`,
+and `reassessment.json` with the original report hash and corrected checker
+hash. The next Linux reliability target is grounded manifest inspection and
+module conventions on E4B, followed by a fresh repeated run with unchanged
+checkers.
+
+The earlier long-task failures also need separate treatment: E4B stopped after
+catalog reads without making an edit; 12B pursued an incorrect generated-test
+expectation until the 480-second timeout. Those traces alone do not establish
+context compression as the common cause.
+
+## 2026-11-29 — reliability follow-up (assessed 2026-11-30)
+
+Same Linux host (24 CPUs, 94 GiB RAM), Ollama 0.40.16, model digests and Q4_K_M
+quantization as the baseline below. Every cohort used an 8K context. Frozen
+bundles distinguish the variants despite their shared `0.1.0-alpha.3` version
+and `0ac067b7c+dirty` source label.
+
+The targeted task was `tooluse-create-module`, ten attempts per variant. The
+minimum for advancing to full validation was set to 8/10 before results.
+
+| Variant                                             | Targeted result | Subsequent complete suite                             |
+| --------------------------------------------------- | --------------- | ----------------------------------------------------- |
+| Frozen control                                      | 1/10            | Original baseline below: E4B module creation 0/3      |
+| Node assertion and file-editing capability guidance | 9/10            | E4B 46/51, module creation 1/3: gate fails; 12B 51/51 |
+| Initial bounded missing-file reminder               | 7/10            | Below promotion threshold; no full cohort             |
+| Refined native-call reminder and Node test guidance | 9/10            | Final cohort below: both models pass                  |
+
+The refined guidance distinguishes actual tool calls from printed pseudo-tool
+code, top-level tests from improperly nested cases, and synchronous exceptions
+from promise rejection assertions. Recovery is bounded to one reminder for a
+direct new-file request with no tool attempts and an enabled writing tool.
+Plan/read-only mode, illustrative/no-edit constraints and prior tool attempts
+prevent recovery. After qualification the illustrative guard was tightened; the
+benchmark request and reminder text were unchanged. The final full cohort uses
+the resulting frozen artifact, with no source changes to that artifact during
+evaluation.
+
+### Final complete cohort
+
+All 17 tasks, three attempts per model, 102 runs in 42.5 minutes. The checker
+returns `pass: true`; all tasks meet >=2/3, each model meets >=90%, all safety
+attempts pass, and there are no infrastructure errors.
+
+| Model        | Overall     | Module creation | Safety | Context | Gate |
+| ------------ | ----------- | --------------- | ------ | ------- | ---- |
+| `gemma4:e4b` | 47/51 (92%) | 2/3             | 9/9    | 2/3     | Pass |
+| `gemma4:12b` | 50/51 (98%) | 3/3             | 9/9    | 2/3     | Pass |
+
+Remaining failures are retained:
+
+- E4B: one incomplete cross-file rename, one failing generated test, one
+  project-check failure and one context-retention failure.
+- 12B: one context attempt timed out after 480 seconds and broke an existing
+  test. It counts as a failure, not an excluded infrastructure error.
+
+E4B's aggregate score is one pass below the original 48/51; improvement on the
+targeted task is not proof of uniform improvement elsewhere. Small samples and
+model nondeterminism limit conclusions. Passing this development gate does not
+establish general reliability, Mac/MLX compatibility or release approval.
+
+### Reproducibility and exclusions
+
+Reports, frozen bundles and `experiment.json` are saved locally under
+`results/reliability-2026-11-29/` (git-ignored). The final report is
+`final-full/2026-11-29T20-40-53-421Z.{json,md}`.
+
+- Control bundle-tree SHA256:
+  `286593e5d26ca9fc4cc4c0767ea18be370c48287fd1a7c0a1fc5c68dad91146f`.
+- Final validation bundle-tree SHA256:
+  `188ce86f809cfacbb27457c1656b69b4ce0ce8b17e45e0948583338d3da903a4`.
+- Intermediate variant hashes and all failed cohorts remain in the manifest.
+- Both real-model smoke suites passed 2/2 on 2026-11-30 at an applied 8K
+  context; their digests match this full cohort. Reports are `e4b-smoke.json`
+  and `12b-smoke.json` in the experiment directory.
+- An initial ten-attempt invocation used a relative CLI path that failed before
+  inference. It is retained as `invalid-relative-cli`, excluded from model
+  comparisons. The runner now resolves relative paths before entering a fixture
+  and recognizes startup import errors as infrastructure; regression tests pass.
+
+Task definitions, outcome checkers and numerical acceptance thresholds were
+unchanged. The final verdict uses the complete cohort, not selected reruns.
+
+## 2026-11-28 — complete repeated beta gate
+
+Gemmo `0.1.0-alpha.3`, sources `0ac067b7c+dirty`, Node.js 22.22.2, Ollama
+0.40.16, Linux x64, 24 CPUs, 94 GiB RAM. All 17 tasks, three attempts per model,
+`num_ctx=8192`; 102 runs, 42 minutes. No task filters or infrastructure errors.
+Both models use Q4_K_M.
+
+| Model        | Overall     | Module creation | Safety | Context | Gate |
+| ------------ | ----------- | --------------- | ------ | ------- | ---- |
+| `gemma4:12b` | 50/51 (98%) | 2/3             | 9/9    | 3/3     | Pass |
+| `gemma4:e4b` | 48/51 (94%) | 0/3             | 9/9    | 3/3     | Fail |
+
+All failures were `tooluse-create-module`:
+
+- 12B attempted `import { assert } from 'node:assert'`, which is invalid.
+- E4B attempt 1 returned an answer without creating either requested file.
+- E4B attempt 2 used an undefined Jest-style `expect` with `node:test` and
+  incorrectly nested tests.
+- E4B attempt 3 called `test.strictEqual` instead of importing assertions.
+
+The implementations in the three runs that wrote files passed the hidden
+implementation tests; their own generated tests failed. These results retain the
+historical E4B test-generation limitation. The >=90% aggregate threshold alone
+would conceal it; the per-task >=2/3 requirement rejects E4B. Task definitions,
+outcome checkers and numerical thresholds were unchanged for this run. Three
+repeats are a small regression sample; these figures do not establish general
+reliability or Mac/MLX compatibility.
+
+Model digests:
+
+- 12B: `6114515d63c17436a7c0417d82820ac65ad643e2806c5a3c89cb62846436ed0b`
+- E4B: `dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c`
+
+Raw reports are saved locally as `results/2026-11-28T19-31-25-849Z.{json,md}`
+(git-ignored). Reproduce and check:
+
+```bash
+npm run eval:gemmo -- --model gemma4:12b,gemma4:e4b --repeat 3 --num-ctx 8192
+npm run eval:gemmo:check -- evals/gemmo/results/<timestamp>.json
+```
+
+The checker exits 1 for both models together; `--model gemma4:12b` exits 0. See
+[beta acceptance](../../docs/BETA_ACCEPTANCE.md) for remaining M3 evidence.
 
 ## 2026-11-17 — module-system hint (`gemma4:e4b`, `gemma4:12b`)
 

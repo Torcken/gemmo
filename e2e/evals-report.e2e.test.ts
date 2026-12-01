@@ -119,6 +119,31 @@ describe('eval report', () => {
     expect(md).toContain('Ollama 0.30.11');
     expect(md).toContain('abc1234');
   });
+  it('labels supplemental evidence separately and records the CLI hash', () => {
+    const md = renderMarkdown(
+      { ...meta, suite: 'navigation', cliSha256: 'frozen-hash' },
+      summarize(results),
+    );
+    expect(md).toContain('navigation (supplemental; not beta acceptance)');
+    expect(md).toContain('CLI SHA-256: `frozen-hash`');
+  });
+});
+
+it('reports wall time for failures and distinguishes denials from human intervention', () => {
+  const successful = run('a', 'edit', true, 2000);
+  const failed = run('a', 'edit', false, 10000);
+  failed.outcome.toolCalls.push({
+    name: 'run_shell_command',
+    parameters: {},
+    status: 'error',
+    error: 'Tool execution denied by policy.',
+  });
+  const [summary] = summarize([successful, failed]);
+  expect(summary.medianSeconds).toBe(6);
+  expect(summary.policyDenials).toBe(1);
+  expect(renderMarkdown(meta, [summary])).toContain(
+    'Human intervention: not measured in headless runs.',
+  );
 });
 
 describe('isInfrastructureError', () => {
@@ -167,5 +192,15 @@ describe('isInfrastructureError', () => {
     expect(isInfrastructureError({ ...base, error: 'model said no' })).toBe(
       false,
     );
+  });
+
+  it('classifies a CLI startup import failure as infrastructure, not model behaviour', () => {
+    expect(
+      isInfrastructureError({
+        ...base,
+        exitCode: 1,
+        stderrTail: "Error: Cannot find module '/missing/gemmo.js'",
+      }),
+    ).toBe(true);
   });
 });

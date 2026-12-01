@@ -5,10 +5,36 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { rewriteGemmoAliases } from './argAliases.js';
+import { rewriteGemmoAliases, requestedHeadlessFormat } from './argAliases.js';
+
+it('recovers the output format without treating option values as switches', () => {
+  expect(
+    requestedHeadlessFormat(['-p', '--output-format=json']),
+  ).toBeUndefined();
+  expect(
+    requestedHeadlessFormat([
+      'run',
+      '--model',
+      'gemma4:e4b',
+      '-o',
+      'json',
+      'task',
+    ]),
+  ).toBe('json');
+  expect(
+    requestedHeadlessFormat(['--output-format=stream-json', '-p', 'task']),
+  ).toBe('stream-json');
+  expect(
+    requestedHeadlessFormat(['--', '--output-format=json']),
+  ).toBeUndefined();
+});
 
 describe('rewriteGemmoAliases', () => {
   it.each([
+    [
+      ['run', '--model', 'gemma4:e4b', 'fix it'],
+      ['--prompt', 'fix it', '--model', 'gemma4:e4b'],
+    ],
     [
       ['run', '--prompt', 'fix it'],
       ['--prompt', 'fix it'],

@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { HookSystem } from './hookSystem.js';
 import { Config } from '../config/config.js';
 import { HookType } from './types.js';
@@ -16,9 +27,9 @@ import type { Readable, Writable } from 'node:stream';
 
 // Mock type for the child_process spawn
 type MockChildProcessWithoutNullStreams = ChildProcessWithoutNullStreams & {
-  mockStdoutOn: ReturnType<typeof vi.fn>;
-  mockStderrOn: ReturnType<typeof vi.fn>;
-  mockProcessOn: ReturnType<typeof vi.fn>;
+  mockStdoutOn: Mock;
+  mockStderrOn: Mock;
+  mockProcessOn: Mock;
 };
 
 // Mock child_process with importOriginal for partial mocking

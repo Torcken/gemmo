@@ -4,7 +4,156 @@ All notable changes to Gemmo are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0-alpha.1] - Unreleased
+## [Unreleased]
+
+## [0.1.0-alpha.4] - 2026-12-01
+
+### Added
+
+- Versioned headless JSON/JSONL envelopes (`schema_version: 1`) and a published
+  JSON Schema; startup/trust/usage failures use the selected envelope.
+- Bounded local Ollama request timing records in `/stats`, debug output and
+  machine-readable eval records: first-token latency, generation throughput,
+  prompt evaluation, load duration and an explicitly estimated fixed overhead.
+- A clean-tree/tag/version/changelog release check and CI artifact workflow that
+  retains the exact installed tarball, checksum and workspace SBOM.
+
+- Supplemental `--suite workflow` evaluates multi-file ESM/CommonJS application
+  changes against CLI, backward-compatibility and hidden API checks. Reports
+  include elapsed time and policy denials, with human intervention explicitly
+  unmeasured. Added a Linux reliability plan and architecture dependency
+  inventory.
+- Supplemental nested-project real-model evaluation
+  (`eval:gemmo -- --suite navigation`), with outcome checks for ESM/CommonJS
+  conventions, manifest inspection, package-specific tests and unrelated edits.
+  The beta suite is unchanged; reports identify the suite and CLI entry hash.
+- Task-specific navigation hints for explicit paths inside nested projects:
+  nearest manifests only, bounded metadata probes, read-policy and ignore
+  checks, with the existing directory-context opt-out. Manifest contents are not
+  loaded.
+- Bounded recovery when a direct file-creation request produces no tool calls:
+  one reminder through the existing scheduler, respecting plan/read-only mode,
+  explicit illustrative constraints, denied tools and normal run limits.
+- Platform evidence collector (`npm run collect:evidence`) with fresh reports,
+  context/digest checks, complete evals and an opt-in real macOS Seatbelt test.
+- Clarified Node built-in testing guidance, including assertion imports,
+  top-level test cases and synchronous exception checks.
+- Apple Silicon onboarding and doctor recommend the manually validated E4B MLX
+  starting point on machines with at least 16 GB RAM, preserving existing
+  selections and avoiding uncalibrated CUDA-based MLX memory estimates.
+- Repeatable beta behavioural gate (`npm run eval:gemmo:check`), regression
+  tests, platform evidence checklist and bug/compatibility issue templates.
+
+### Fixed
+
+- Sandbox bridge body/model validation, context/output limits, bounded request
+  size/concurrency/deadlines, separate read-only settings/socket mounts and
+  removal of automatic Google credential forwarding.
+- Trusted project dotenv files cannot override agent, loader, endpoint or
+  sandbox controls. Nested config reads redact secret leaves; web-fetch settings
+  require user scope. Transcript files use private modes with optional payload
+  redaction.
+- Saved shell approvals retain reviewed command prefixes. Shared temporary
+  startup warnings and the disabled telemetry closure queue are removed;
+  blocked-egress history is bounded. Model download names are anchored.
+- HTTP/API statuses cannot become process exit codes. Failed streams exit with
+  failure, and `run --model <tag> "task"` keeps the correct prompt.
+- Ollama error bodies are bounded while reading, stalled model pulls time out,
+  retry listeners are removed, and custom `auto*`/`flash*` tags remain
+  selectable.
+- Package prepack rebuilds core before bundling. Node.js 22 is the baseline; CI
+  checks Node 22/24 with pinned actions and bundled-CLI integration. The native
+  `node-pty` compilation fallback is removed. `cross-spawn` is pinned to patched
+  7.1.0.
+
+- One bounded recovery when an explicit edit request stops after successful file
+  reads and an announcement that the model will edit. It shares the existing
+  reminder budget and preserves tool permissions, denials, plan/read-only mode
+  and turn/time limits; it does not execute or approve edits itself.
+- CLI-change guidance asks for tests of the real entry point, both default and
+  new arguments, exact output structure and exit status, with expectations
+  derived from the requested behavior rather than the implementation.
+- Editable-session guidance explains that `write_file` creates missing parents,
+  avoiding a separate shell `mkdir` request while preserving denial handling.
+- Nested-project hints explicitly request manifest inspection before edits or
+  check selection, explain package-local CommonJS/ES-module conventions, and
+  identify the project's working directory. Fresh Linux navigation validation
+  meets the declared per-scenario target: E4B 6/6 and 12B 5/6. The 12B failure
+  remains recorded; this small supplemental suite does not establish general
+  reliability or beta acceptance.
+- Preserve full bundled dependency license and attribution texts, including the
+  worker and embedded debug UI, in the npm package. Version-pinned upstream
+  supplements cover omitted legal files; missing texts fail the bundle build.
+  Corrected NOTICE's third-party path and added missing Google-source change
+  notices in four modified test files.
+- Supplemental navigation checkers accept equivalent explicit test commands and
+  either named or direct CommonJS function exports, matching task prompts.
+  Original scores and the separately labelled offline reassessment are retained.
+- Eval runner resolves relative `--cli` paths before entering isolated
+  workspaces and classifies CLI startup import failures as infrastructure.
+- Real-model smoke tests apply the reported context window to inference and
+  record actual case outcomes. Skipped, stale or failed reports cannot pass
+  platform evidence collection.
+- Removed the accidental `gemmo` self-dependency introduced by a local install
+  test; package smoke checks now reject self-dependencies before packaging.
+- Doctor and first-run guidance no longer suggest generic model downloads when
+  hardware checks offer no recommendation, including smaller ARM Macs.
+
+### Documentation
+
+- Recorded the complete 2026-11-28 Linux baseline: 12B passes its gate; E4B
+  fails module creation despite a 94% aggregate score. The 2026-11-29 follow-up
+  passes both Linux gates (E4B 47/51, 12B 50/51; safety 9/9 each). Earlier
+  failed cohorts and the remaining failures are retained; Mac and release
+  evidence still block formal beta acceptance.
+
+- Aligned the product roadmap with the `0.1.0-alpha.N` release sequence:
+  replaced fixed 0.2/0.5/0.9 phase versions with acceptance-based milestones,
+  added a milestone assessment, and clarified versioning and scheduling policy.
+- Documented the Apple Silicon MLX test path with explicit Ollama model tags,
+  metadata verification and load checks. Recorded a maintainer-reported
+  successful E4B MLX coding workflow on an Apple M1 with 16 GB RAM running macOS
+  Ventura. Detailed software versions and calibrated memory profiles remain
+  pending.
+- Recorded maintainer-reported E4B inference and coding-workflow validation on
+  an Intel Mac Pro 6,1 (64 GiB RAM), running Gemmo 0.1.0-alpha.3. Updated the
+  roadmap and implementation status; macOS sandbox and automated real-model
+  smoke validation remain open.
+
+## [0.1.0-alpha.3]
+
+Historical npm publication, confirmed by installation reports on 2026-11-28. A
+matching clean source commit/tag was not retained. Its exact source state is not
+reproducible from this repository; do not retrospectively tag current code as
+that artifact. The next publication must use a new version and a clean tag.
+
+## [0.1.0-alpha.2] - 2026-11-28
+
+Provenance limitation: this publication also lacks a matching clean source tag.
+The following describes development changes, not a reproducible release tree.
+
+### Changed
+
+- Clarified Gemma trademark ownership and Gemmo's non-affiliation with Google in
+  public-facing documentation and `NOTICE`, with contributor and release
+  guidance to preserve both notices.
+- README presentation: centered status badges and a row of five Gemma 4 model
+  icons, justified paragraphs, and a screenshot.
+- All workspace versions aligned to `0.1.0-alpha.2` for the next npm release and
+  macOS testing.
+- Refreshed the dependency audit assessment in `docs/SECURITY.md` after
+  dependency remediation.
+
+### Fixed
+
+- Updated vulnerable runtime, test and build dependencies, including
+  `glob`/`minimatch`, Ajv, UUID, Vitest, Vite and transitive tooling packages.
+- Replaced the unpatched `extract-zip` dependency with streamed ZIP extraction
+  that refuses archive links, traversal, destination links and overwrites.
+- Migrated test configuration and constructor mocks for Vitest 4, with explicit
+  mock cleanup between tests and source-only test discovery.
+
+## [0.1.0-alpha.1]
 
 First release. Gemmo is built on Gemini CLI v0.67.0 (`dc6602ce`); the entries
 below describe how it differs from that base. docs/UPSTREAM.md has the detailed

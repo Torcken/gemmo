@@ -4,10 +4,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { renderWithProviders } from '../../../test-utils/render.js';
 import { waitFor } from '../../../test-utils/async.js';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+
 import {
   SearchableList,
   type SearchableListProps,
@@ -70,8 +73,8 @@ const mockItems: GenericListItem[] = [
 ];
 
 describe('SearchableList', () => {
-  let mockOnSelect: ReturnType<typeof vi.fn>;
-  let mockOnClose: ReturnType<typeof vi.fn>;
+  let mockOnSelect: Mock;
+  let mockOnClose: Mock;
 
   beforeEach(() => {
     vi.clearAllMocks();

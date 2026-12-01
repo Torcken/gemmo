@@ -9,7 +9,6 @@
 
 import {
   type StartupWarning,
-  WarningPriority,
   type Config,
   type ResumedSessionData,
   type WorktreeInfo,
@@ -40,12 +39,14 @@ import {
   loadConversationRecord,
   type MessageRecord,
   resolveOllamaEndpoint,
+  JsonFormatter,
+  StreamJsonFormatter,
+  JsonStreamEventType,
 } from '@gemmo/core';
 
 import { loadCliConfig, parseArguments } from './config/config.js';
 import * as cliConfig from './config/config.js';
 import { readStdin } from './utils/readStdin.js';
-import { createHash } from 'node:crypto';
 import v8 from 'node:v8';
 import os from 'node:os';
 import dns from 'node:dns';
@@ -62,7 +63,6 @@ import {
   loadTrustedFolders,
   type TrustedFoldersError,
 } from './config/trustedFolders.js';
-import { getStartupWarnings } from './utils/startupWarnings.js';
 import { getUserStartupWarnings } from './utils/userStartupWarnings.js';
 import { ConsolePatcher } from './ui/utils/ConsolePatcher.js';
 import { runNonInteractive } from './nonInteractiveCli.js';
@@ -531,7 +531,7 @@ export async function main() {
     parseArgsHandle?.end();
   });
 
-  const rawStartupWarningsPromise = getStartupWarnings();
+  // Gemmo: never ingest terminal warnings from a shared /tmp file.
 
   // Report settings errors once during startup
   settings.errors.forEach((error) => {
@@ -736,6 +736,8 @@ export async function main() {
 
       await relaunchOnExitCode(() =>
         start_sandbox(sandboxConfig, memoryArgs, partialConfig, sandboxArgs, {
+          model: resolveRuntime(settings, argv.model).settings.model,
+          numCtx: resolveRuntime(settings, argv.model).settings.numCtx,
           // Gemmo: the container reaches this (validated) endpoint only
           // through the filtered host bridge; see sandboxOllamaBridge.ts.
           // resolveOllamaEndpoint throws for a remote host without the
@@ -883,7 +885,23 @@ export async function main() {
         ].some((f) => f?.settings?.ollama?.numCtx !== undefined),
       });
       if (!preflight.ok) {
-        writeToStderr(`Gemmo: ${preflight.message}\n`);
+        // Gemmo: preflight failures obey the requested headless envelope too.
+        if (config.getOutputFormat() === 'json') {
+          writeToStdout(
+            new JsonFormatter().formatError(
+              new Error(preflight.message),
+              preflight.exitCode,
+              config.getSessionId(),
+            ) + '\n',
+          );
+        } else if (config.getOutputFormat() === 'stream-json') {
+          new StreamJsonFormatter().emitEvent({
+            type: JsonStreamEventType.RESULT,
+            timestamp: new Date().toISOString(),
+            status: 'error',
+            error: { type: 'PreflightError', message: preflight.message },
+          });
+        } else writeToStderr(`Gemmo: ${preflight.message}\n`);
         await runExitCleanup();
         process.exit(preflight.exitCode);
       }
@@ -924,13 +942,7 @@ export async function main() {
       config.getUseAlternateBuffer(),
       config.getScreenReader(),
     );
-    const rawStartupWarnings = await rawStartupWarningsPromise;
     const startupWarnings: StartupWarning[] = [
-      ...rawStartupWarnings.map((message) => ({
-        id: `startup-${createHash('sha256').update(message).digest('hex').substring(0, 16)}`,
-        message,
-        priority: WarningPriority.High,
-      })),
       ...(await getUserStartupWarnings(settings.merged, undefined, {
         isAlternateBuffer: useAlternateBuffer,
       })),
@@ -1034,7 +1046,7 @@ export async function main() {
 
     initializeOutputListenersAndFlush(config);
 
-    await runNonInteractive({
+    const resultCode = await runNonInteractive({
       config,
       settings,
       input,
@@ -1043,7 +1055,7 @@ export async function main() {
     });
     // Call cleanup before process.exit, which causes cleanup to not run
     await runExitCleanup();
-    process.exit(ExitCodes.SUCCESS);
+    process.exit(resultCode ?? ExitCodes.SUCCESS);
   }
 }
 

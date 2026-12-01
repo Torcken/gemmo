@@ -133,10 +133,10 @@ describe('getUserStartupWarnings', () => {
       );
     });
 
-    it('should not return a warning when GEMINI_CLI_HOME differs from os.homedir', async () => {
+    it('should not return a warning when GEMMO_HOME differs from os.homedir', async () => {
       const projectDir = path.join(testRootDir, 'project');
       await fs.mkdir(projectDir, { recursive: true });
-      vi.stubEnv('GEMINI_CLI_HOME', projectDir);
+      vi.stubEnv('GEMMO_HOME', projectDir);
 
       const warnings = await getUserStartupWarnings({}, projectDir);
       expect(warnings.find((w) => w.id === 'home-directory')).toBeUndefined();

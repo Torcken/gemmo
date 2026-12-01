@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
 import { AgentHistoryProvider } from './agentHistoryProvider.js';
 import { estimateTokenCountSync } from '../utils/tokenCalculation.js';
 
@@ -14,9 +17,9 @@ vi.mock('../utils/tokenCalculation.js', () => ({
   NON_ASCII_TOKENS_PER_CHAR: 1.3,
 }));
 
-import type { Content, GenerateContentResponse, Part } from '@google/genai';
+import type { Content, Part } from '@google/genai';
 import type { Config } from '../config/config.js';
-import type { BaseLlmClient } from '../core/baseLlmClient.js';
+
 import type {
   AgentHistoryProviderConfig,
   ContextManagementConfig,
@@ -31,7 +34,7 @@ describe('AgentHistoryProvider', () => {
   let config: Config;
   let provider: AgentHistoryProvider;
   let providerConfig: AgentHistoryProviderConfig;
-  let generateContentMock: ReturnType<typeof vi.fn>;
+  let generateContentMock: Mock;
 
   beforeEach(() => {
     config = {
@@ -48,11 +51,11 @@ describe('AgentHistoryProvider', () => {
     );
     generateContentMock = vi.fn().mockResolvedValue({
       candidates: [{ content: { parts: [{ text: 'Mock intent summary' }] } }],
-    } as unknown as GenerateContentResponse);
+    });
 
     config.getBaseLlmClient = vi.fn().mockReturnValue({
       generateContent: generateContentMock,
-    } as unknown as BaseLlmClient);
+    });
     providerConfig = {
       maxTokens: 60000,
       retainedTokens: 40000,

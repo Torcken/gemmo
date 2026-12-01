@@ -356,15 +356,22 @@ export const ToolConfirmationMessage: React.FC<
       const hasModifiedBuildFiles =
         confirmationDetails.modifiedBuildFiles &&
         confirmationDetails.modifiedBuildFiles.length > 0;
+      const scope = confirmationDetails.approvalPrefixes
+        ?.map((prefix) => sanitizeForDisplay(prefix))
+        .join(', ');
       if (isTrustedFolder && !hasUntrustedFlags && !hasModifiedBuildFiles) {
         options.push({
-          label: `Allow for this session`,
+          label: scope
+            ? `Allow prefixes for this session: ${scope}`
+            : `Allow for this session`,
           value: ToolConfirmationOutcome.ProceedAlways,
           key: `Allow for this session`,
         });
         if (allowPermanentApproval) {
           options.push({
-            label: `Allow this command for all future sessions`,
+            label: scope
+              ? `Allow prefixes for all future sessions: ${scope}`
+              : `Allow this command for all future sessions`,
             value: ToolConfirmationOutcome.ProceedAlwaysAndSave,
             key: `Allow for all future sessions`,
           });

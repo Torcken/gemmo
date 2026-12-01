@@ -16,11 +16,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
     },
-    poolOptions: {
-      threads: {
-        minThreads: 8,
-        maxThreads: 16,
-      },
-    },
+    // Gemmo: Vitest 4 configures workers directly.
+    maxWorkers: 16,
   },
 });

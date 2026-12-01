@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ExtensionStorage } from './storage.js';
 import * as os from 'node:os';
@@ -35,13 +37,11 @@ describe('ExtensionStorage', () => {
 
   beforeEach(() => {
     vi.mocked(os.homedir).mockReturnValue(mockHomeDir);
-    vi.mocked(Storage).mockImplementation(
-      () =>
-        ({
-          getExtensionsDir: () =>
-            path.join(mockHomeDir, '.gemini', 'extensions'),
-        }) as any, // eslint-disable-line @typescript-eslint/no-explicit-any
-    );
+    vi.mocked(Storage).mockImplementation(function MockConstructor() {
+      return {
+        getExtensionsDir: () => path.join(mockHomeDir, '.gemini', 'extensions'),
+      } as unknown as Storage;
+    });
     storage = new ExtensionStorage(extensionName);
   });
 

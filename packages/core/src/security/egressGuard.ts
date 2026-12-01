@@ -119,6 +119,8 @@ export function installEgressGuard(options: EgressGuardOptions = {}): void {
     if (dest && !isAllowed(dest.host)) {
       const attempt = { host: dest.host, port: dest.port, at: new Date() };
       state?.blocked.push(attempt);
+      // Gemmo: a retrying dependency must not retain an unbounded history.
+      if (state && state.blocked.length > 256) state.blocked.shift();
       try {
         state?.onBlocked?.(attempt);
       } catch {

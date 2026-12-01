@@ -14,6 +14,10 @@ import type { EvalCategory } from './types.js';
 
 /** Facts recorded with each report so results are reproducible. */
 export interface ReportMeta {
+  /** Supplemental suites do not replace the full beta acceptance suite. */
+  suite?: string;
+  /** Hash of the CLI entry used, for frozen-bundle experiments. */
+  cliSha256?: string;
   startedAt: string;
   finishedAt: string;
   gemmoVersion: string;
@@ -47,6 +51,10 @@ export interface TaskSummary {
 
 /** Aggregate for one model. */
 export interface ModelSummary {
+  /** Includes failed and infrastructure runs: wall-clock cost is still paid. */
+  medianSeconds: number;
+  /** Recorded policy denials, not a count of human interventions. */
+  policyDenials: number;
   model: string;
   passes: number;
   runs: number;
@@ -127,6 +135,14 @@ export function summarize(results: TaskRunResult[]): ModelSummary[] {
     }
     return {
       model,
+      medianSeconds:
+        Math.round(median(runs.map((r) => r.outcome.durationMs)) / 100) / 10,
+      policyDenials: runs
+        .flatMap((r) => r.outcome.toolCalls)
+        .filter(
+          (c) =>
+            c.status === 'error' && /denied by policy/i.test(c.error ?? ''),
+        ).length,
       passes: tasks.reduce((n, t) => n + t.passes, 0),
       runs: tasks.reduce((n, t) => n + t.runs, 0),
       errored: tasks.reduce((n, t) => n + t.errored, 0),
@@ -147,6 +163,12 @@ export function renderMarkdown(
 ): string {
   const lines: string[] = [];
   lines.push('# Gemmo eval results', '');
+  if (meta.suite)
+    lines.push(
+      `Suite: ${meta.suite}${meta.suite !== 'beta' ? ' (supplemental; not beta acceptance)' : ''}`,
+      '',
+    );
+  if (meta.cliSha256) lines.push(`CLI SHA-256: \`${meta.cliSha256}\``, '');
   lines.push(
     `Run ${meta.startedAt} → ${meta.finishedAt} · Gemmo ${meta.gemmoVersion} (${meta.gitCommit}) · ` +
       `${meta.repeat} run(s) per task${meta.numCtx ? ` · num_ctx ${meta.numCtx}` : ''} · ${meta.host.platform} ${meta.host.arch}, ${meta.host.cpus} CPUs, ` +
@@ -185,6 +207,10 @@ export function renderMarkdown(
 
   for (const s of summaries) {
     lines.push(`## ${s.model}`, '');
+    lines.push(
+      `Median elapsed time (all attempts): ${s.medianSeconds}s. Recorded policy denials: ${s.policyDenials}. Human intervention: not measured in headless runs.`,
+      '',
+    );
     lines.push(
       '| Task | Category | Pass | Median s | Tool calls | Tool errors | Errored |',
       '| --- | --- | --- | --- | --- | --- | --- |',

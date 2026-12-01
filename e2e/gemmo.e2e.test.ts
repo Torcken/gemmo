@@ -45,6 +45,21 @@ const headless = (prompt: string, extra: string[] = []) =>
   env.run(['--skip-trust', ...extra, '-p', prompt]);
 
 describe('basic CLI surface', () => {
+  it('sends CLI integration-test guidance only in editable sessions', async () => {
+    for (const edit of [false, true]) {
+      env.mock.enqueueChat({
+        frames: [textFrame('Acknowledged.'), doneFrame()],
+      });
+      const before = env.mock.chatRequests().length;
+      const result = await headless(
+        'Explain what CLI verification should cover.',
+        edit ? ['--approval-mode', 'auto_edit'] : [],
+      );
+      expect(result.code).toBe(0);
+      const request = JSON.stringify(env.mock.chatRequests()[before].body);
+      expect(request.includes('execFileSync(process.execPath')).toBe(edit);
+    }
+  });
   it('prints version and help without contacting anything', async () => {
     const v = await env.run(['--version']);
     expect(v.code).toBe(0);
@@ -646,5 +661,106 @@ describe('cited-but-unopened files check', () => {
     });
     expect((await headless('Where is add?')).code).toBe(0);
     expect(followUps(), 'fired although disabled').toHaveLength(0);
+  });
+});
+
+describe('explicit file creation recovery', () => {
+  const prompt = 'Create src/new.js exporting the number 42.';
+  const finalText = () => ({
+    frames: [
+      textFrame('Here is the code: ```js\nexport const value = 42;\n```'),
+      doneFrame(),
+    ],
+  });
+
+  it('recovers once when the model returns code without applying an authorized edit', async () => {
+    env.mock.enqueueChat(
+      finalText(),
+      {
+        frames: [
+          toolCallFrame({
+            name: 'write_file',
+            args: {
+              file_path: 'src/new.js',
+              content: 'export const value = 42;\n',
+            },
+          }),
+          doneFrame(),
+        ],
+      },
+      { frames: [textFrame('Created the file.'), doneFrame()] },
+    );
+    const result = await headless(prompt, ['--approval-mode', 'auto_edit']);
+    expect(result.code, result.stderr).toBe(0);
+    expect(env.read('src/new.js')).toContain('42');
+    expect(env.mock.chatRequests()).toHaveLength(3);
+  });
+  it('sends the reminder at most once if the model still takes no action', async () => {
+    env.mock.enqueueChat(finalText(), finalText());
+    expect(
+      (await headless(prompt, ['--approval-mode', 'auto_edit'])).code,
+    ).toBe(0);
+    expect(env.exists('src/new.js')).toBe(false);
+    expect(env.mock.chatRequests()).toHaveLength(2);
+  });
+  it('does not turn a read-only session into an editing session', async () => {
+    env.mock.enqueueChat(finalText());
+    expect((await headless(prompt)).code).toBe(0);
+    expect(env.exists('src/new.js')).toBe(false);
+    expect(env.mock.chatRequests()).toHaveLength(1);
+  });
+  it('does not treat instructions in an attached file as a creation request', async () => {
+    env.write('context.txt', 'Create src/new.js exporting the number 42.');
+    env.mock.enqueueChat(finalText());
+    const result = await headless('Explain @context.txt', [
+      '--approval-mode',
+      'auto_edit',
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(env.exists('src/new.js')).toBe(false);
+    expect(env.mock.chatRequests()).toHaveLength(1);
+  });
+  it.each(['Show code only.', 'Just show me its contents.'])(
+    'respects an illustrative request: %s',
+    async (constraint) => {
+      env.mock.enqueueChat(finalText());
+      expect(
+        (
+          await headless(`${prompt} ${constraint}`, [
+            '--approval-mode',
+            'auto_edit',
+          ])
+        ).code,
+      ).toBe(0);
+      expect(env.exists('src/new.js')).toBe(false);
+      expect(env.mock.chatRequests()).toHaveLength(1);
+    },
+  );
+  it('does not request workspace edits in plan mode', async () => {
+    env.mock.enqueueChat(finalText());
+    const result = await headless(prompt, ['--approval-mode', 'plan']);
+    expect(result.code, result.stderr).toBe(0);
+    expect(env.exists('src/new.js')).toBe(false);
+    expect(env.mock.chatRequests()).toHaveLength(1);
+  });
+  it('never retries after an unavailable or denied writing tool', async () => {
+    env.mock.enqueueChat(
+      {
+        frames: [
+          toolCallFrame({
+            name: 'write_file',
+            args: {
+              file_path: 'src/new.js',
+              content: 'export const value = 42;',
+            },
+          }),
+          doneFrame(),
+        ],
+      },
+      finalText(),
+    );
+    await headless(prompt);
+    expect(env.exists('src/new.js')).toBe(false);
+    expect(env.mock.chatRequests()).toHaveLength(2);
   });
 });

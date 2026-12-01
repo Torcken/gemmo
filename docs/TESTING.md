@@ -47,7 +47,7 @@ coverage temp directory and can crash each other.
 | End-to-end  | `e2e/gemmo.e2e.test.ts`, `e2e/interactive.e2e.test.ts`  | The compiled `gemmo` binary in a disposable git repo, isolated `HOME`, mock daemon; the TUI test uses node-pty |
 | Offline     | `scripts/verify-offline.sh`                             | Same e2e suite with no network interface except loopback                                                       |
 | Real model  | `e2e/real-model.smoke.e2e.test.ts`                      | Your local Ollama and a real Gemma 4 model                                                                     |
-| Evals       | `evals/gemmo/` (`npm run eval:gemmo`)                   | Your local Ollama; 14 tasks scored by deterministic checkers (hidden tests, diffs), pass rates per model       |
+| Evals       | `evals/gemmo/` (`npm run eval:gemmo`)                   | Your local Ollama; 17 tasks scored by deterministic checkers (hidden tests, diffs), pass rates per model       |
 | Sandbox     | `e2e/sandbox.e2e.test.ts` (gated)                       | `gemmo --sandbox` in a real container, mock daemon on a random host port via the Ollama bridge                 |
 
 The mock daemon can script text, tool calls (`toolCallFrame`), errors (HTTP
@@ -70,11 +70,23 @@ Each lives next to the code it guards, with a comment naming the threat:
   `utils/sandbox.test.ts`
 - Google credentials ignored — `core/contentGenerator.test.ts`,
   `cli/src/config/auth.test.ts`, `validateNonInterActiveAuth.test.ts`
+- automatic nested-project navigation respects ignores, read policy, canonical
+  workspace boundaries, cancellation and bounded output —
+  `utils/taskProjectContext.test.ts`; compiled CLI attachment isolation and
+  directory-context opt-out — `e2e/project-context.e2e.test.ts`
 - end to end: denied shell/edits, malformed and unknown tool calls, workspace
   escape (relative and absolute), prompt injection, non-Gemma refusal, no
   external connections, time budget — `e2e/gemmo.e2e.test.ts`
 
 ## Behavioural evals
+
+The optional `--suite workflow` adds two synthetic multi-file CLI applications,
+separate from the 17-task beta registry. Run with both Linux models and three
+repeats at 8K context. `e2e/workflow-evals.e2e.test.ts` proves that
+library-only, cheating and incorrect-output solutions fail. CLI elapsed time and
+policy denials are reported; manual intervention and actual adopter reliability
+are not inferred from these headless fixtures. See the
+[Linux reliability work plan](planning/LINUX_RELIABILITY.md).
 
 `evals/gemmo/` measures what the model actually achieves: exploration, edits,
 test fixing (without touching the tests, verified by hidden tests), tool use,
@@ -96,6 +108,44 @@ Ollama or the model it prints `SKIPPED: <reason>` — never a pass. Model output
 is non-deterministic; treat a failure as a quality signal and re-run before
 filing a bug.
 
+## Platform evidence collection
+
+From a built checkout with the target model already installed in local Ollama:
+
+```bash
+npm run build
+# Apple Silicon (use native ARM64 Node.js):
+npm run collect:evidence -- --model gemma4:e4b-mlx
+# Intel Mac:
+npm run collect:evidence -- --model gemma4:e4b
+```
+
+The collector runs doctor with a load check, both real-model smoke cases, the
+real Seatbelt check on macOS (offline isolation on Linux), the complete
+three-repeat eval suite at 8K, and the behavioural gate. It records Node/OS/
+Ollama versions, model digests, context, timing, source commit/status and logs
+under a new `e2e/.results/evidence-<timestamp>/` directory. It uses an isolated
+HOME and scratch projects and does not download models or change user settings.
+`--out <directory>` selects another **new** destination; existing destinations
+are refused.
+
+Exit 0 means that model/platform pair's required checks passed. Skipped tests,
+missing reports, differing model digests and failed gates make collection fail.
+`evidence.json` remains incomplete if interrupted; it cannot count as a pass.
+Dirty source checks are development evidence and still require release-commit
+reruns and maintainer sign-off. Review/redact local paths and logs before
+sharing; the default output is git-ignored.
+
+The Seatbelt test can also run separately on a Mac:
+
+```bash
+GEMMO_SEATBELT_E2E=1 npx vitest run --config e2e/vitest.config.ts e2e/seatbelt.e2e.test.ts
+```
+
+It requires a real sandbox relaunch, a successful workspace write, and a denied
+write to dummy Gemmo settings in an isolated HOME. Ordinary test runs skip it;
+explicitly enabling it on an unsupported host fails.
+
 ## Known test-suite caveats
 
 - **Run unit tests from the package directory, in an English locale.** A few
@@ -107,10 +157,10 @@ filing a bug.
   `LC_ALL=C.UTF-8 TZ=UTC`, both suites pass with no failures. (Earlier status
   entries recorded these 11 as "pre-existing upstream failures"; they were
   artefacts of how the suites were run.)
-- **Node 20.** CI runs the minimum supported Node (`.nvmrc`). Node 21+ features
-  break it silently on newer local Node versions; for example `node --test` only
-  expands glob patterns since Node 21 (the eval checkers list test files
-  explicitly for this reason).
+- **Node 22.** CI runs Node 22 and 24 (`.nvmrc` selects 22). Node 24-only
+  features break it silently on newer local Node versions; for example
+  `node --test` only expands glob patterns since Node 21 (the eval checkers list
+  test files explicitly for this reason).
 - **Home-directory writes.** Some retained upstream unit tests write to the real
   `~/.gemmo` (upstream wrote to `~/.gemini`). Run the suites with a disposable
   `HOME` if this matters to you, e.g.

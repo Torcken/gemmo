@@ -30,6 +30,14 @@ describe('gitUtils', () => {
   let tempDir: string;
 
   beforeEach(async () => {
+    // Gemmo: a host /tmp/.git must not turn the negative fixture into a repo.
+    const { existsSync } =
+      await vi.importActual<typeof import('node:fs')>('node:fs');
+    vi.mocked(nodeFs.existsSync).mockImplementation((candidate) =>
+      String(candidate) === path.join(os.tmpdir(), '.git')
+        ? false
+        : existsSync(candidate),
+    );
     const rawTempDir = await fs.mkdtemp(
       path.join(os.tmpdir(), 'git-utils-test-'),
     );

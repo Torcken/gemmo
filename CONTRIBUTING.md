@@ -33,6 +33,15 @@ your contribution this way.
 - Modified upstream files: keep the `Google LLC` header and mark your change
   with a `Gemmo:` comment.
 
+## Branding and trademarks
+
+Gemma is a registered trademark owned by Google LLC. Gemmo is not affiliated
+with Google.
+
+Preserve these notices in public-facing project documentation and `NOTICE`.
+References to Gemma identify compatible models; do not imply Google's
+endorsement or sponsorship. See [NOTICE](NOTICE) for attribution.
+
 ## Development
 
 ```bash

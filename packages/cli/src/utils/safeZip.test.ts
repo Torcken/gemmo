@@ -33,14 +33,18 @@ describe('unsafeZipEntryReason', () => {
     expect(unsafeZipEntryReason('skill/evil', link)).toBe('is a symbolic link');
   });
 
-  it.each(['../evil.txt', 'a/../../evil.txt', '/etc/passwd', 'C:/x', '..\\x'])(
-    'refuses %s',
-    (name) => {
-      expect(unsafeZipEntryReason(name, file)).toBe(
-        'points outside the extraction directory',
-      );
-    },
-  );
+  it.each([
+    '../evil.txt',
+    'a/../../evil.txt',
+    '/etc/passwd',
+    'C:/x',
+    '..\\x',
+    'file:stream',
+  ])('refuses %s', (name) => {
+    expect(unsafeZipEntryReason(name, file)).toBe(
+      'points outside the extraction directory',
+    );
+  });
 });
 
 describe.skipIf(!hasZip)('extractZipSafely (real archives)', () => {
@@ -91,5 +95,87 @@ describe.skipIf(!hasZip)('extractZipSafely (real archives)', () => {
       /entry "escape" is a symbolic link/,
     );
     expect(fs.readdirSync(dest)).toEqual([]);
+  });
+
+  // Threat: an existing destination link redirects a safe archive entry.
+  it('refuses a symbolic link in a destination parent directory', async () => {
+    const zipPath = zipOf(
+      'parent',
+      (src) => {
+        fs.mkdirSync(path.join(src, 'nested'));
+        fs.writeFileSync(path.join(src, 'nested', 'file.txt'), 'payload');
+      },
+      [],
+    );
+    const outside = path.join(work, 'outside');
+    const dest = path.join(work, 'out');
+    fs.mkdirSync(outside);
+    fs.mkdirSync(dest);
+    fs.symlinkSync(outside, path.join(dest, 'nested'));
+    await expect(extractZipSafely(zipPath, dest)).rejects.toThrow(
+      /non-directory/,
+    );
+    expect(fs.readdirSync(outside)).toEqual([]);
+  });
+
+  it('never overwrites a destination file or follows a file symlink', async () => {
+    const zipPath = zipOf(
+      'file-link',
+      (src) => {
+        fs.writeFileSync(path.join(src, 'file.txt'), 'payload');
+      },
+      [],
+    );
+    const outside = path.join(work, 'outside.txt');
+    const dest = path.join(work, 'out');
+    fs.writeFileSync(outside, 'original');
+    fs.mkdirSync(dest);
+    fs.symlinkSync(outside, path.join(dest, 'file.txt'));
+    await expect(extractZipSafely(zipPath, dest)).rejects.toThrow(/EEXIST/);
+    expect(fs.readFileSync(outside, 'utf8')).toBe('original');
+    fs.unlinkSync(path.join(dest, 'file.txt'));
+    fs.writeFileSync(path.join(dest, 'file.txt'), 'keep');
+    await expect(extractZipSafely(zipPath, dest)).rejects.toThrow(/EEXIST/);
+    expect(fs.readFileSync(path.join(dest, 'file.txt'), 'utf8')).toBe('keep');
+  });
+
+  it('rejects traversal in a real archive before creating output', async () => {
+    const zipPath = zipOf(
+      'traversal',
+      (src) => {
+        fs.writeFileSync(path.join(src, 'safe'), 'payload');
+      },
+      [],
+    );
+    // Both names have four bytes, keeping the ZIP offsets intact.
+    fs.writeFileSync(
+      zipPath,
+      Buffer.from(
+        fs.readFileSync(zipPath).toString('latin1').replaceAll('safe', '../x'),
+        'latin1',
+      ),
+    );
+    const dest = path.join(work, 'out');
+    await expect(extractZipSafely(zipPath, dest)).rejects.toThrow();
+    expect(fs.existsSync(dest)).toBe(false);
+    expect(fs.existsSync(path.join(work, 'x'))).toBe(false);
+  });
+
+  it('preserves executable files and extracts nested directories', async () => {
+    const zipPath = zipOf(
+      'exec',
+      (src) => {
+        fs.mkdirSync(path.join(src, 'bin'));
+        fs.writeFileSync(path.join(src, 'bin', 'run'), '#!/bin/sh\n', {
+          mode: 0o755,
+        });
+      },
+      [],
+    );
+    const dest = path.join(work, 'out');
+    await extractZipSafely(zipPath, dest);
+    const output = path.join(dest, 'bin', 'run');
+    expect(fs.readFileSync(output, 'utf8')).toBe('#!/bin/sh\n');
+    expect(fs.statSync(output).mode & 0o111).not.toBe(0);
   });
 });

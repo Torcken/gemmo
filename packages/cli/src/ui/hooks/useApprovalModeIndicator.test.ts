@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires constructable class mock implementations.
+
 import {
   describe,
   it,
@@ -74,7 +76,7 @@ describe('useApprovalModeIndicator', () => {
 
     (
       Config as unknown as MockedFunction<() => MockConfigInstanceShape>
-    ).mockImplementation(() => {
+    ).mockImplementation(function MockConstructor() {
       const instanceGetApprovalModeMock = vi
         .fn()
         .mockReturnValue(ApprovalMode.DEFAULT);

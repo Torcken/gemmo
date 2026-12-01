@@ -1,6 +1,6 @@
 {
   "name": "@gemmo/core",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.4",
   "description": "Gemini CLI Core",
   "license": "Apache-2.0",
   "repository": {
@@ -47,7 +47,7 @@
     "@opentelemetry/semantic-conventions": "1.39.0",
     "@types/html-to-text": "9.0.4",
     "@xterm/headless": "5.5.0",
-    "ajv": "8.17.1",
+    "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "chokidar": "5.0.0",
     "command-exists": "1.2.9",
@@ -58,7 +58,7 @@
     "fast-levenshtein": "2.0.6",
     "fdir": "6.4.6",
     "fzf": "0.5.2",
-    "glob": "12.0.0",
+    "glob": "14.0.6",
     "html-to-text": "9.0.5",
     "http-proxy-agent": "7.0.2",
     "https-proxy-agent": "7.0.6",
@@ -80,7 +80,7 @@
     "strip-json-comments": "3.1.1",
     "tree-sitter-bash": "0.25.0",
     "undici": "7.30.2",
-    "uuid": "13.0.0",
+    "uuid": "13.0.2",
     "web-tree-sitter": "0.25.10",
     "zod": "4.6.7"
   },
@@ -91,8 +91,7 @@
     "@lydell/node-pty-darwin-x64": "1.1.0",
     "@lydell/node-pty-linux-x64": "1.1.0",
     "@lydell/node-pty-win32-arm64": "1.1.0",
-    "@lydell/node-pty-win32-x64": "1.1.0",
-    "node-pty": "1.0.0"
+    "@lydell/node-pty-win32-x64": "1.1.0"
   },
   "devDependencies": {
     "@gemmo/test-utils": "file:../test-utils",
@@ -103,10 +102,10 @@
     "@types/picomatch": "4.0.1",
     "msw": "2.3.4",
     "typescript": "5.8.3",
-    "vitest": "3.2.4"
+    "vitest": "4.1.12"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.0.0"
   },
   "private": true
 }

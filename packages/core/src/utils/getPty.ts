@@ -28,14 +28,8 @@ export const getPty = async (): Promise<PtyImplementation> => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     return { module, name: 'lydell-node-pty' };
   } catch {
-    try {
-      const nodePty = 'node-pty';
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const module = await import(nodePty);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      return { module, name: 'node-pty' };
-    } catch {
-      return null;
-    }
+    // Gemmo: the supported prebuilt backend is optional; fall back to pipes,
+    // never to an unpinned native build during installation.
+    return null;
   }
 };

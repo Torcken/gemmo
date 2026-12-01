@@ -1,0 +1,42 @@
+# Copyright (C) 2026 Guillaume S. Condamine & all awesome contributors.
+# SPDX-License-Identifier: Apache-2.0
+# Build and retain the exact tested tarball. Publication stays a maintainer action.
+name: 'Release artifact'
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: 'read'
+jobs:
+  verification:
+    uses: './.github/workflows/ci.yml'
+  artifact:
+    needs: 'verification'
+    runs-on: 'ubuntu-latest'
+    env:
+      LC_ALL: 'C.UTF-8'
+      TZ: 'UTC'
+    steps:
+      - uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' # v6
+        with:
+          fetch-depth: 0
+      - uses: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' # v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: 'npm ci'
+      - run: 'npm run release:check'
+      - run: 'npm run build'
+      - name: 'Pack through prepack and verify the installed artifact'
+        run: 'GEMMO_PACK_OUTPUT_DIR="$RUNNER_TEMP/gemmo-release" node scripts/gemmo/pack-smoke.js'
+      - name: 'Workspace SBOM and audit'
+        run: |
+          npm audit --omit=dev
+          npm sbom --sbom-format cyclonedx > "$RUNNER_TEMP/gemmo-release/workspace.cdx.json"
+      - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
+        with:
+          name: 'gemmo-release-artifact'
+          path: '${{ runner.temp }}/gemmo-release/'
+          if-no-files-found: 'error'
+          retention-days: 30

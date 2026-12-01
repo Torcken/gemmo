@@ -1,5 +1,8 @@
 # Gemmo documentation
 
+Gemma is a registered trademark owned by Google LLC. Gemmo is not affiliated
+with Google. See [NOTICE](../NOTICE) for attribution.
+
 - [Architecture](ARCHITECTURE.md) and [ADR 0001](adr/0001-foundation.md)
 - [Configuration](CONFIGURATION.md) · [Commands](COMMANDS.md) ·
   [Ollama and Gemma 4](OLLAMA.md)

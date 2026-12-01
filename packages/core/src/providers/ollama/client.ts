@@ -304,26 +304,36 @@ export class OllamaClient {
     signal?: AbortSignal,
   ): AsyncGenerator<OllamaPullProgress, void, undefined> {
     const context = { endpoint: this.baseUrl, operation: 'Model pull' };
-    let response: Response;
+    const internal = new AbortController();
+    const combined = signal
+      ? AbortSignal.any([signal, internal.signal])
+      : internal.signal;
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        internal.abort();
+      }, this.streamIdleTimeoutMs);
+    };
     try {
-      response = await this.fetchImpl(`${this.baseUrl}/api/pull`, {
+      arm();
+      const response = await this.fetchImpl(`${this.baseUrl}/api/pull`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ model, stream: true }),
-        signal,
+        signal: combined,
       });
-    } catch (e) {
-      throw normalizeTransportError(e, context, signal);
-    }
-    await this.throwIfHttpError(response, model);
-    if (!response.body) {
-      throw new OllamaError(
-        OllamaErrorKind.INVALID_RESPONSE,
-        'Ollama returned an empty body for a model pull.',
-      );
-    }
-    try {
+      await this.throwIfHttpError(response, model);
+      if (!response.body) {
+        throw new OllamaError(
+          OllamaErrorKind.INVALID_RESPONSE,
+          'Ollama returned an empty body for a model pull.',
+        );
+      }
       for await (const raw of parseNdjsonStream(response.body)) {
+        arm();
         const frame = parseOrThrow(ollamaPullProgressSchema, raw, 'pull frame');
         if (frame.error) {
           throw new OllamaError(
@@ -334,7 +344,10 @@ export class OllamaClient {
         yield frame;
       }
     } catch (e) {
-      throw normalizeTransportError(e, context, signal);
+      throw this.wrapAbort(e, context, signal, timedOut);
+    } finally {
+      clearTimeout(timer);
+      internal.abort();
     }
   }
 
@@ -405,11 +418,27 @@ export class OllamaClient {
     }
     let detail = '';
     try {
-      const text = await response.text();
+      // Stop reading before a hostile proxy can make the error body unbounded.
+      const reader = response.body?.getReader();
+      const chunks: Uint8Array[] = [];
+      let bytes = 0;
+      try {
+        while (reader && bytes < 64 * 1024) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const chunk = value.subarray(0, 64 * 1024 - bytes);
+          chunks.push(chunk);
+          bytes += chunk.byteLength;
+        }
+      } finally {
+        await reader?.cancel();
+        reader?.releaseLock();
+      }
+      const text = Buffer.concat(chunks).toString('utf8');
       try {
         const parsed = errorBodySchema.safeParse(JSON.parse(text));
         if (parsed.success) {
-          detail = parsed.data.error;
+          detail = parsed.data.error.slice(0, 200);
         }
       } catch {
         // Bound the echoed body: a misbehaving proxy could return megabytes.

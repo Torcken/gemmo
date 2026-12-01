@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { getMissingSettings } from './extensionSettings.js';
@@ -67,9 +69,11 @@ vi.mock('@gemmo/core', async (importOriginal) => {
     logExtensionUninstall: vi.fn().mockResolvedValue(undefined),
     logExtensionEnable: vi.fn().mockResolvedValue(undefined),
     logExtensionDisable: vi.fn().mockResolvedValue(undefined),
-    Config: vi.fn().mockImplementation(() => ({
-      getEnableExtensionReloading: vi.fn().mockReturnValue(true),
-    })),
+    Config: vi.fn().mockImplementation(function MockConstructor() {
+      return {
+        getEnableExtensionReloading: vi.fn().mockReturnValue(true),
+      };
+    }),
     KeychainService: class {
       isAvailable = vi.fn().mockResolvedValue(true);
       getPassword = vi.fn().mockResolvedValue('test-key');
@@ -220,7 +224,7 @@ describe('extensionUpdates', () => {
           settings: [],
           resolvedSettings: [],
           skills: [],
-        } as unknown as GeminiCLIExtension,
+        },
       ]);
       vi.spyOn(manager, 'uninstallExtension').mockResolvedValue(undefined);
       // Mock loadExtension to return something so the method doesn't crash at the end

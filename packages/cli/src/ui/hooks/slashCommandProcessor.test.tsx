@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { renderHook } from '../../test-utils/render.js';
@@ -79,21 +81,27 @@ vi.mock('node:process', () => {
 });
 
 vi.mock('../../services/BuiltinCommandLoader.js', () => ({
-  BuiltinCommandLoader: vi.fn(() => ({
-    loadCommands: mockBuiltinLoadCommands,
-  })),
+  BuiltinCommandLoader: vi.fn(function MockConstructor() {
+    return {
+      loadCommands: mockBuiltinLoadCommands,
+    };
+  }),
 }));
 
 vi.mock('../../services/FileCommandLoader.js', () => ({
-  FileCommandLoader: vi.fn(() => ({
-    loadCommands: mockFileLoadCommands,
-  })),
+  FileCommandLoader: vi.fn(function MockConstructor() {
+    return {
+      loadCommands: mockFileLoadCommands,
+    };
+  }),
 }));
 
 vi.mock('../../services/McpPromptLoader.js', () => ({
-  McpPromptLoader: vi.fn(() => ({
-    loadCommands: mockMcpLoadCommands,
-  })),
+  McpPromptLoader: vi.fn(function MockConstructor() {
+    return {
+      loadCommands: mockMcpLoadCommands,
+    };
+  }),
 }));
 
 vi.mock('../contexts/SessionContext.js', () => ({

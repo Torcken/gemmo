@@ -19,6 +19,8 @@ export interface JsonError {
 }
 
 export interface JsonOutput {
+  /** Gemmo machine-readable contract version. */
+  schema_version?: 1;
   session_id?: string;
   response?: string;
   stats?: SessionMetrics;
@@ -37,6 +39,7 @@ export enum JsonStreamEventType {
 }
 
 export interface BaseJsonStreamEvent {
+  schema_version?: 1;
   type: JsonStreamEventType;
   timestamp: string;
 }
@@ -87,6 +90,7 @@ export interface ModelStreamStats {
 }
 
 export interface StreamStats {
+  ollama?: SessionMetrics['ollama'];
   total_tokens: number;
   input_tokens: number;
   output_tokens: number;

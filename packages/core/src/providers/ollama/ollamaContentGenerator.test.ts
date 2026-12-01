@@ -20,6 +20,7 @@ import {
   type MockOllama,
 } from './testing/mockOllamaServer.js';
 import { LlmRole } from '../../telemetry/llmRole.js';
+import { uiTelemetryService } from '../../telemetry/uiTelemetry.js';
 import { coreEvents } from '../../utils/events.js';
 
 let mock: MockOllama;
@@ -70,6 +71,61 @@ afterEach(async () => {
 });
 
 describe('OllamaContentGenerator model resolution', () => {
+  it('records bounded, content-free local timings and converts nanoseconds to seconds', async () => {
+    uiTelemetryService.clear();
+    mock.enqueueChat({
+      frames: [
+        textFrame('private response'),
+        {
+          ...doneFrame(),
+          prompt_eval_count: 20,
+          eval_count: 8,
+          load_duration: 1e9,
+          prompt_eval_duration: 2e9,
+          eval_duration: 4e9,
+        },
+      ],
+    });
+    await collect(
+      await generator().generateContentStream(
+        { model: active, contents: 'private prompt' },
+        'p',
+        LlmRole.MAIN,
+      ),
+    );
+    const metrics = uiTelemetryService.getMetrics().ollama;
+    expect(metrics?.totalRequests).toBe(1);
+    expect(metrics?.recentRequests[0]).toMatchObject({
+      model: 'gemma4:12b',
+      role: LlmRole.MAIN,
+      promptTokens: 20,
+      outputTokens: 8,
+      loadSeconds: 1,
+      promptEvaluationSeconds: 2,
+      generationSeconds: 4,
+      tokensPerSecond: 2,
+      firstTokenMs: expect.any(Number),
+    });
+    expect(JSON.stringify(metrics)).not.toContain('private');
+    const record = metrics!.recentRequests[0];
+    for (let i = 0; i < 80; i++) uiTelemetryService.recordOllamaRequest(record);
+    expect(uiTelemetryService.getMetrics().ollama?.recentRequests).toHaveLength(
+      64,
+    );
+    expect(uiTelemetryService.getMetrics().ollama?.totalRequests).toBe(81);
+    uiTelemetryService.clear();
+  });
+  it.each([
+    'autocoder:latest',
+    'flashcoder:latest',
+    'auto:custom',
+    'flash:custom',
+  ])(
+    'does not replace a retagged model named %s with an upstream alias',
+    (tag) => {
+      expect(generator().resolveModelName(tag)).toBe(tag);
+    },
+  );
   // Core safety property: upstream Gemini model names are always served by
   // the active verified Gemma 4 model, never by anything else.
   it.each([

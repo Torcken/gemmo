@@ -4,8 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { SettingScope, type LoadedSettings } from '../config/settings.js';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import { type Mock, describe, it, expect, vi, beforeEach } from 'vitest';
+
+import { SettingScope } from '../config/settings.js';
 import {
   getScopeItems,
   getScopeMessageForSetting,
@@ -43,7 +46,7 @@ describe('dialogScopeUtils', () => {
   });
 
   describe('getScopeMessageForSetting', () => {
-    let mockSettings: { forScope: ReturnType<typeof vi.fn> };
+    let mockSettings: { forScope: Mock };
 
     beforeEach(() => {
       mockSettings = {
@@ -56,7 +59,7 @@ describe('dialogScopeUtils', () => {
       const message = getScopeMessageForSetting(
         'key',
         SettingScope.User,
-        mockSettings as unknown as LoadedSettings,
+        mockSettings,
       );
       expect(message).toBe('');
     });
@@ -67,7 +70,7 @@ describe('dialogScopeUtils', () => {
       const message = getScopeMessageForSetting(
         'key',
         SettingScope.User,
-        mockSettings as unknown as LoadedSettings,
+        mockSettings,
       );
       expect(message).toMatch(/Also modified in/);
       expect(message).toMatch(/workspace/);
@@ -99,7 +102,7 @@ describe('dialogScopeUtils', () => {
       const message = getScopeMessageForSetting(
         'key',
         SettingScope.User,
-        mockSettings as unknown as LoadedSettings,
+        mockSettings,
       );
       expect(message).toBe('(Modified in workspace)');
     });

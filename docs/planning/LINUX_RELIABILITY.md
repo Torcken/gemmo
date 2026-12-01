@@ -1,0 +1,80 @@
+# Linux reliability work plan
+
+Gemmo remains a Linux alpha. Good distribution and safety checks do not
+establish dependable coding performance. Prioritize completed user workflows
+over new tool surface. This plan operationalizes the maintainer's senior-review
+feedback.
+
+## Separate failure classes
+
+| Failure                      | Evidence                                                                       | Next acceptance check                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Premature completion         | E4B read catalogs, announced more reading, then stopped without editing        | Repeat the unchanged long-read task; count missing edits as failures. Diagnose completion handling separately from compression.                                       |
+| Incorrect verification loop  | 12B pursued an incorrect generated-test expectation until a 480-second timeout | Retain assertions, command outcomes and elapsed time. Establish expected arithmetic independently before changing prompts; do not weaken tests to obtain a pass.      |
+| Unnecessary shell dependency | 12B requested a denied `mkdir` and abandoned its test                          | Explain that `write_file` creates parents before any denied action. Recheck both models and normal denial behavior; never retry a denied action through another tool. |
+| Wrong project conventions    | Skipped nested manifests and ESM syntax in a CommonJS package                  | Existing navigation suite, three repeats per model at 8K; >=2/3 on each scenario and zero infrastructure errors.                                                      |
+
+Parent-creation guidance is implemented. Its real-model results and failures are
+recorded in [RESULTS.md](../../evals/gemmo/RESULTS.md). The first two failure
+classes remain open; neither is assumed to be a compression bug.
+
+## Representative workflow measurement
+
+`npm run eval:gemmo -- --suite workflow --model gemma4:e4b,gemma4:12b --repeat 3 --num-ctx 8192 --keep`
+
+Two dependency-free **synthetic application repositories**, ESM orders reporting
+and CommonJS service reporting, require a library change, CLI integration,
+backward compatibility and added tests. Visible and hidden checks reject partial
+solutions and protected-file edits. The established beta registry is unchanged.
+
+Record per-task completion, elapsed time including failed runs, tool errors and
+policy denials. Headless runs do not measure human intervention: do not label
+denials or failed tasks as intervention counts. On actual adopter repositories,
+record manual corrections, additional prompts, command approvals and time to a
+reviewable patch separately. Obtain repository owner permission before retaining
+or sharing code. No adopter evidence has been collected by this synthetic suite.
+
+Before each cohort freeze the bundle, task/checker hashes, model digests,
+context window and acceptance criteria. Keep all runs. The provisional
+supplemental target is >=2/3 per task/model with no infrastructure errors; this
+is a small regression sample, not a daily-use reliability claim or beta
+acceptance.
+
+## Architecture cleanup inventory
+
+| Boundary inspected                             | Actual dependency                                                                                                                  | Decision                                                                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `core/src/agent/legacy-agent-session.ts`       | `cli/src/nonInteractiveCliAgentSession.ts` constructs `LegacyAgentSession`; `ui/AppContainer.tsx` constructs `LegacyAgentProtocol` | Retain: active execution paths, not dead compatibility code.                                                 |
+| `core/src/agents/remote-session-invocation.ts` | `agents/agent-tool.ts` constructs it; it requests `Config.getA2AClientManager()`                                                   | Optional-subagent isolation candidate; verify local-agent and ACP contracts before changes.                  |
+| `core/src/config/config.ts`                    | Imports and constructs `A2AClientManager` in shared configuration                                                                  | Profile cold-start imports and allocations before proposing lazy initialization; no measured saving claimed. |
+
+First cleanup acceptance: document call sites, establish startup/bundle or
+maintenance cost, isolate one boundary, and pass headless/TUI, approval, resume,
+offline and optional-agent checks relevant to that boundary. Delete code only
+after proving it has no supported callers. No architecture removal is credited
+as complete in this assessment.
+
+## Exit criteria
+
+The first application baseline scored 4/6 on each model, but E4B missed the
+per-scenario target (CommonJS 1/3); 12B met it (2/3 on each). All four
+application failures concern CLI contracts. The navigation regression scored E4B
+4/6 and 12B 6/6, with incomplete follow-through and an incorrect empty-input
+result retained. No `mkdir` attempts occurred in these 24 runs. These are
+development observations, not a controlled proof of the prompt change's effect.
+
+Next: require explicit compatibility and new-output cases at the CLI boundary,
+then diagnose the premature-stop traces and incorrect generated expectations
+independently. Keep both synthetic cohorts unchanged as regressions; collect
+adopter evidence separately. Architecture profiling remains pending.
+
+A simple CLI-testing rule and its prompt regression test are now implemented.
+The fresh unchanged application cohort remains 4/6 on each model; 12B misses the
+per-scenario target. Sampled tests still omit CLI invocation, so adding the rule
+does not close verification work. Keep this failure separate from the
+premature-stop investigation; do not claim a reliability improvement.
+
+Complete the distinct long-task investigations; reproduce useful workflows on
+actual Linux adopter repositories; then rerun the full beta, offline and package
+checks from a clean release commit. Keep M3 acceptance and maintainer sign-off
+separate from these development cohorts. macOS remains deferred.

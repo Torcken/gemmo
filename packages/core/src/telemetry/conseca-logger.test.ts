@@ -4,7 +4,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
+import {
+  type Mock,
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+
 import { logs, type Logger } from '@opentelemetry/api-logs';
 import {
   logConsecaPolicyGeneration,
@@ -27,10 +38,10 @@ vi.mock('./clearcut-logger/clearcut-logger.js');
 
 describe('conseca-logger', () => {
   let mockConfig: Config;
-  let mockLogger: { emit: ReturnType<typeof vi.fn> };
+  let mockLogger: { emit: Mock };
   let mockClearcutLogger: {
-    enqueueLogEvent: ReturnType<typeof vi.fn>;
-    createLogEvent: ReturnType<typeof vi.fn>;
+    enqueueLogEvent: Mock;
+    createLogEvent: Mock;
   };
 
   beforeEach(() => {

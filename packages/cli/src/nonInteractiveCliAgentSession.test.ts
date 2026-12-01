@@ -777,6 +777,7 @@ describe('runNonInteractive', () => {
     expect(processStdoutSpy).toHaveBeenCalledWith(
       JSON.stringify(
         {
+          schema_version: 1,
           session_id: 'test-session-id',
           response: 'Hello World',
           stats: MOCK_SESSION_METRICS,
@@ -875,6 +876,7 @@ describe('runNonInteractive', () => {
     expect(processStdoutSpy).toHaveBeenCalledWith(
       JSON.stringify(
         {
+          schema_version: 1,
           session_id: 'test-session-id',
           response: '',
           stats: MOCK_SESSION_METRICS,
@@ -948,6 +950,7 @@ describe('runNonInteractive', () => {
     expect(processStdoutSpy).toHaveBeenCalledWith(
       JSON.stringify(
         {
+          schema_version: 1,
           session_id: 'test-session-id',
           response: 'Final answer',
           stats: MOCK_SESSION_METRICS,
@@ -993,6 +996,7 @@ describe('runNonInteractive', () => {
     expect(processStdoutSpy).toHaveBeenCalledWith(
       JSON.stringify(
         {
+          schema_version: 1,
           session_id: 'test-session-id',
           response: '',
           stats: MOCK_SESSION_METRICS,
@@ -1032,6 +1036,7 @@ describe('runNonInteractive', () => {
       'error',
       JSON.stringify(
         {
+          schema_version: 1,
           session_id: 'test-session-id',
           error: {
             type: 'Error',
@@ -1074,6 +1079,7 @@ describe('runNonInteractive', () => {
       'error',
       JSON.stringify(
         {
+          schema_version: 1,
           session_id: 'test-session-id',
           error: {
             type: 'FatalInputError',
@@ -2248,6 +2254,7 @@ describe('runNonInteractive', () => {
     expect(processStdoutSpy).toHaveBeenCalledWith(
       JSON.stringify(
         {
+          schema_version: 1,
           session_id: 'test-session-id',
           response: 'Partial content',
           stats: MOCK_SESSION_METRICS,
@@ -2364,6 +2371,7 @@ describe('runNonInteractive', () => {
       expect(processStdoutSpy).toHaveBeenCalledWith(
         JSON.stringify(
           {
+            schema_version: 1,
             session_id: 'test-session-id',
             response: 'Partial content',
             stats: MOCK_SESSION_METRICS,

@@ -130,7 +130,8 @@ const MockedGeminiClientClass = vi.hoisted(() =>
 );
 
 const MockedUserPromptEvent = vi.hoisted(() =>
-  vi.fn().mockImplementation(() => {}),
+  // Gemmo: telemetry events are constructed with new under Vitest 4.
+  vi.fn().mockImplementation(function MockUserPromptEvent() {}),
 );
 const mockParseAndFormatApiError = vi.hoisted(() => vi.fn());
 const mockIsBackgroundExecutionData = vi.hoisted(

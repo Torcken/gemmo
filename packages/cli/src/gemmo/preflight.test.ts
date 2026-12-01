@@ -117,6 +117,45 @@ describe('runPreflight on first run (no Gemma 4 model installed)', () => {
   });
   const e4b = DEFAULT_MOCK_MODELS.find((m) => m.name === 'gemma4:e4b')!;
 
+  it('onboards Apple Silicon with a verified MLX tag after consent', async () => {
+    await mock.close();
+    mock = await startMockOllama({
+      models: [],
+      pullable: [{ ...e4b, name: 'gemma4:e4b-mlx' }],
+    });
+    const { config, setModel } = fakeConfig('gemma4:12b');
+    const confirm = vi.fn().mockResolvedValue(true);
+    const r = await runPreflight(config, {
+      interactive: true,
+      confirm,
+      log: () => {},
+      detectHardware: async () => ({
+        platform: 'darwin',
+        arch: 'arm64',
+        cpus: 8,
+        totalMemoryBytes: 16 * GIB,
+        gpus: [
+          {
+            vendor: 'apple',
+            name: 'Apple M1',
+            unified: true,
+            memoryBytes: 16 * GIB,
+          },
+        ],
+      }),
+    });
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining('Download gemma4:e4b-mlx now?'),
+      { defaultYes: false },
+    );
+    expect(r).toEqual({ ok: true, model: 'gemma4:e4b-mlx', switched: true });
+    expect(setModel).toHaveBeenCalledWith('gemma4:e4b-mlx', true);
+    expect(
+      mock.requests.find((q) => q.path === '/api/pull')?.body,
+    ).toMatchObject({ model: 'gemma4:e4b-mlx' });
+    expect(mock.requests.some((q) => q.path === '/api/show')).toBe(true);
+  });
+
   beforeEach(async () => {
     await mock.close();
     mock = await startMockOllama({ models: [], pullable: [e4b] });

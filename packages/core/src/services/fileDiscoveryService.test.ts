@@ -11,6 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { FileDiscoveryService } from './fileDiscoveryService.js';
 import { GEMINI_IGNORE_FILE_NAME } from '../config/constants.js';
+import * as gitUtils from '../utils/gitUtils.js';
 
 describe('FileDiscoveryService', () => {
   let testRootDir: string;
@@ -53,6 +54,8 @@ describe('FileDiscoveryService', () => {
     });
 
     it('should not load git repo patterns when not in a git repo', async () => {
+      // Gemmo: simulate no repository independently of host temp-root metadata.
+      vi.spyOn(gitUtils, 'isGitRepository').mockReturnValue(false);
       // No .git directory
       await createTestFile('.gitignore', 'node_modules/');
       const service = new FileDiscoveryService(projectRoot);

@@ -13,6 +13,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import path from 'node:path';
 import {
   doneFrame,
   startMockOllama,
@@ -41,7 +42,8 @@ describe('eval runner (mock daemon)', () => {
 
   const run = (id: string) =>
     runTaskOnce(task(id), {
-      cliEntry: CLI_ENTRY,
+      // Regression: the isolated child cwd must not change how --cli resolves.
+      cliEntry: path.relative(process.cwd(), CLI_ENTRY),
       model: 'gemma4:12b',
       ollamaHost: mock.url,
     });

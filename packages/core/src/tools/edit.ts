@@ -368,7 +368,7 @@ export function getErrorReplaceResult(
   if (occurrences === 0) {
     error = {
       display: `Could not find an exact match for old_string in '${params.file_path}'.`,
-      raw: `Could not find an exact match for 'old_string' in '${params.file_path}'. If previous edits modified the file or you are modifying lines outside your recent read window, please use ReadFile to inspect the target lines before retrying with an exact 'old_string'.`,
+      raw: `Could not find an exact match for 'old_string' in '${params.file_path}'. If previous edits modified the file or you are modifying lines outside your recent read window, please use read_file to inspect the target lines before retrying with an exact 'old_string'.`,
       type: ToolErrorType.EDIT_NO_OCCURRENCE_FOUND,
     };
   } else if (!params.allow_multiple && occurrences !== 1) {
@@ -566,7 +566,7 @@ class EditToolInvocation
         isNewFile: false,
         error: {
           display: "Edit failed: 'old_string' cannot be empty.",
-          raw: "The 'old_string' parameter is required. The Edit tool performs localized search-and-replace. If you are modifying a section of the file you have not viewed recently, call ReadFile on the target line range to inspect the current code, then provide the exact matching lines in 'old_string'.",
+          raw: "The 'old_string' parameter is required. The Edit tool performs localized search-and-replace. If you are modifying a section of the file you have not viewed recently, call read_file on the target line range to inspect the current code, then provide the exact matching lines in 'old_string'.",
           type: ToolErrorType.INVALID_TOOL_PARAMS,
         },
         originalLineEnding,

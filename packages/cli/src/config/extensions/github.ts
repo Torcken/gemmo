@@ -18,7 +18,7 @@ import * as https from 'node:https';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as tar from 'tar';
-// Gemmo: ZIPs go through extractZipSafely (extract-zip follows symlinks).
+// Gemmo: ZIPs go through extractZipSafely to reject links and escaping paths.
 import { extractZipSafely } from '../../utils/safeZip.js';
 import { fetchJson, getGitHubToken } from './github_fetch.js';
 import type { ExtensionConfig } from '../extension.js';
@@ -556,7 +556,14 @@ export async function downloadFile(
         }
         const file = fs.createWriteStream(dest);
         res.pipe(file);
-        file.on('finish', () => file.close(resolve as () => void));
+        // Gemmo: propagate close errors instead of passing Promise's resolver
+        // to a callback whose first argument is an optional filesystem error.
+        file.on('finish', () =>
+          file.close((error) => {
+            if (error) reject(error);
+            else resolve();
+          }),
+        );
       })
       .on('error', reject);
   });

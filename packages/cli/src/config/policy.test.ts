@@ -39,8 +39,8 @@ describe('resolveWorkspacePolicyState', () => {
   beforeEach(() => {
     // Create a temporary directory for the test
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-cli-test-'));
-    // Redirect GEMINI_CLI_HOME to the temp directory to isolate integrity storage
-    vi.stubEnv('GEMINI_CLI_HOME', tempDir);
+    // Redirect GEMMO_HOME to the temp directory to isolate integrity storage
+    vi.stubEnv('GEMMO_HOME', tempDir);
 
     workspaceDir = path.join(tempDir, 'workspace');
     fs.mkdirSync(workspaceDir);

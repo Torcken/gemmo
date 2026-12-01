@@ -16,6 +16,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import type { SessionMetrics } from '@gemmo/core';
 
 /** Broad skill a task measures; used to aggregate pass rates. */
 export type EvalCategory =
@@ -52,6 +53,7 @@ export interface RunOutcome {
   toolCalls: ObservedToolCall[];
   /** Token and tool statistics from the final `result` event, if any. */
   stats?: {
+    ollama?: SessionMetrics['ollama'];
     inputTokens?: number;
     outputTokens?: number;
     toolCalls?: number;

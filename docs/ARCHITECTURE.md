@@ -59,6 +59,33 @@ Every TCP connection the process opens passes the egress guard
 
 ## Key invariants
 
+For each new prompt, `core/src/utils/taskProjectContext.ts` can suggest nearest
+nested project manifests for explicit relative file paths in the original user
+text. Attachments and hook context cannot nominate paths. It probes metadata
+only after hook approval, checks read policy, Git/Gemmo ignores and canonical
+workspace boundaries, and skips symlink manifests and generated/hidden paths.
+Limits are four paths, twelve ancestors per path, two hints and 1,000 output
+characters. No repository crawl or automatic command execution occurs. Disabling
+`context.includeDirectoryTree` also disables these optional hints. The model
+must inspect each suggested manifest before choosing conventions or checks. The
+hint ends with an explicit `read_file` next step. For a `package.json` candidate
+it also explains `"type": "commonjs"` versus `"type": "module"` and requests
+checks in that project's working directory. This is model guidance; it neither
+executes tools nor changes their permissions.
+
+After a final answer with no tool attempts, the client can send one reminder for
+an explicit leading `Create <file>` request if that workspace file remains
+missing. `core/src/core/requestedFile.ts` recognizes literal relative paths and
+checks configured write access before probing them. Plan/read-only modes,
+illustrative/no-edit constraints, existing files and prior tool attempts
+suppress recovery. The existing scheduler, approvals and turn/time limits govern
+any subsequent call. Printed code or pseudo-tool JSON remains text.
+
+Editable-session guidance explains that `write_file` creates missing parent
+directories. This avoids an unnecessary shell prerequisite before file creation;
+an actual denied action must still stop rather than be retried through another
+tool. The filesystem behavior and approval checks live in `tools/write-file.ts`.
+
 1. **No hosted inference path.** `createContentGenerator` can only build the
    Ollama generator (or test fakes). The endpoint is validated before any
    traffic; non-loopback endpoints need a _user-scope_ opt-in.

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+// Gemmo: Vitest 4 requires callable mock types and constructable class mocks.
+
 import {
   vi,
   describe,
@@ -54,11 +56,13 @@ vi.mock('@gemmo/core', async (importOriginal) => {
       DISABLED: 'DISABLED',
     },
     Storage: Object.assign(
-      vi.fn().mockImplementation((_cwd: string) => ({
-        getGlobalSettingsPath: () => '/tmp/gemini/settings.json',
-        getWorkspaceSettingsPath: () => '/tmp/gemini/workspace-settings.json',
-        getProjectTempDir: () => '/test/home/.gemini/tmp/mocked_hash',
-      })),
+      vi.fn().mockImplementation(function MockConstructor(_cwd: string) {
+        return {
+          getGlobalSettingsPath: () => '/tmp/gemini/settings.json',
+          getWorkspaceSettingsPath: () => '/tmp/gemini/workspace-settings.json',
+          getProjectTempDir: () => '/test/home/.gemini/tmp/mocked_hash',
+        };
+      }),
       {
         getGlobalSettingsPath: () => '/tmp/gemini/settings.json',
         getGlobalGeminiDir: () => '/tmp/gemini',
@@ -121,8 +125,12 @@ describe('mcp list command', () => {
       loadExtensions: vi.fn(),
     };
 
-    MockedClient.mockImplementation(() => mockClient);
-    MockedExtensionManager.mockImplementation(() => mockExtensionManager);
+    MockedClient.mockImplementation(function MockConstructor() {
+      return mockClient;
+    });
+    MockedExtensionManager.mockImplementation(function MockConstructor() {
+      return mockExtensionManager;
+    });
     mockedCreateTransport.mockResolvedValue(mockTransport);
     mockExtensionManager.loadExtensions.mockReturnValue([]);
     mockedGetUserExtensionsDir.mockReturnValue('/mocked/extensions/dir');
@@ -338,7 +346,7 @@ describe('mcp list command', () => {
       mockSettings as unknown as {
         setRemoteAdminSettings: (controls: AdminControlsSettings) => void;
       }
-    ).setRemoteAdminSettings(adminControls as unknown as AdminControlsSettings);
+    ).setRemoteAdminSettings(adminControls);
 
     mockedLoadSettings.mockReturnValue(mockSettings);
 

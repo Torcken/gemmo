@@ -148,7 +148,9 @@ export async function runDiagnostics(
     }
     // The model to suggest when one must be pulled: the hardware
     // recommendation, not a fixed tag that may not fit this machine.
-    const recommended = hw ? recommendModel(hw).tag : undefined;
+    // Distinguish unknown hardware from a detected machine for which no
+    // model is recommended; generic download hints would contradict that.
+    const recommended = hw ? (recommendModel(hw).tag ?? null) : undefined;
     checks.push(checkInstalledModels(models, discoveryError, recommended));
     checks.push(
       checkSelectedModel(models, input.runtime, discoveryError, recommended),
@@ -381,7 +383,7 @@ async function checkDaemon(
 function checkInstalledModels(
   models: DiscoveredModel[],
   error: unknown,
-  recommended?: string,
+  recommended?: string | null,
 ): DiagnosticCheck {
   if (error) {
     return {
@@ -401,7 +403,9 @@ function checkInstalledModels(
       message: `No verified Gemma 4 model is installed (${models.length} other model(s) found).`,
       remediation: recommended
         ? `Pull the model recommended for this machine: \`gemmo models pull ${recommended}\`.`
-        : `Pull one, e.g. \`gemmo models pull gemma4:e4b\` (smaller) or \`gemmo models pull gemma4:12b\`.`,
+        : recommended === null
+          ? 'No automatic recommendation for this hardware. See docs/OLLAMA.md before downloading a model.'
+          : `Pull one, e.g. \`gemmo models pull gemma4:e4b\` (smaller) or \`gemmo models pull gemma4:12b\`.`,
     };
   }
   return {
@@ -419,7 +423,7 @@ function checkSelectedModel(
   models: DiscoveredModel[],
   runtime: GemmoRuntime,
   error: unknown,
-  recommended?: string,
+  recommended?: string | null,
 ): DiagnosticCheck {
   if (error) {
     return {
@@ -453,11 +457,13 @@ function checkSelectedModel(
       ? `Use an installed model: \`gemmo models use ${selection.alternatives[0].model}\` (or pass --model).`
       : // Only the built-in default was asked for: suggest what fits here
         // rather than a model the hardware check just said may not load.
-        runtime.modelSource === 'default' &&
-          recommended &&
-          recommended !== selection.requested
-        ? `${selection.requested} is only the default. For this machine: \`gemmo models pull ${recommended}\`, then \`gemmo models use ${recommended}\`.`
-        : `Pull it: \`gemmo models pull ${selection.requested}\`.`,
+        runtime.modelSource === 'default' && recommended === null
+        ? 'No automatic recommendation for this hardware. See docs/OLLAMA.md before selecting a model.'
+        : runtime.modelSource === 'default' &&
+            recommended &&
+            recommended !== selection.requested
+          ? `${selection.requested} is only the default. For this machine: \`gemmo models pull ${recommended}\`, then \`gemmo models use ${recommended}\`.`
+          : `Pull it: \`gemmo models pull ${selection.requested}\`.`,
     data: {
       requested: selection.requested,
       alternatives: selection.alternatives.map((a) => a.model),
@@ -710,13 +716,13 @@ function checkStateDir(): DiagnosticCheck {
     const st = fs.statSync(dir);
     // World/group-writable state dirs let other local users tamper with
     // settings, sessions and trust decisions.
-    const loose = process.platform !== 'win32' && (st.mode & 0o022) !== 0;
+    const loose = process.platform !== 'win32' && (st.mode & 0o077) !== 0;
     return {
       id: 'state.dir',
       title: 'State directory',
       status: loose ? 'warn' : 'pass',
-      message: `${dir}${loose ? ' is writable by other users' : ''}`,
-      remediation: loose ? `Run: chmod go-w ${dir}` : undefined,
+      message: `${dir}${loose ? ' is accessible by other users' : ''}`,
+      remediation: loose ? `Run: chmod 700 ${dir}` : undefined,
     };
   } catch {
     return {

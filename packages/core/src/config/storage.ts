@@ -249,7 +249,8 @@ export class Storage {
   }
 
   ensureProjectTempDirExists(): void {
-    fs.mkdirSync(this.getProjectTempDir(), { recursive: true });
+    // Gemmo: private state must not depend on the caller's umask.
+    fs.mkdirSync(this.getProjectTempDir(), { recursive: true, mode: 0o700 });
   }
 
   static getOAuthCredsPath(): string {

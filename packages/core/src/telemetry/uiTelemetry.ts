@@ -71,6 +71,11 @@ export interface ModelMetrics {
 }
 
 export interface SessionMetrics {
+  /** Gemmo: local inference measurements only; no prompt or response content. */
+  ollama?: {
+    totalRequests: number;
+    recentRequests: OllamaRequestMetrics[];
+  };
   models: Record<string, ModelMetrics>;
   tools: {
     totalCalls: number;
@@ -89,6 +94,22 @@ export interface SessionMetrics {
     totalLinesAdded: number;
     totalLinesRemoved: number;
   };
+}
+
+/** Local request timings. Durations from Ollama are converted from nanoseconds. */
+export interface OllamaRequestMetrics {
+  model: string;
+  role: string;
+  durationMs: number;
+  firstTokenMs?: number;
+  loadSeconds?: number;
+  promptEvaluationSeconds?: number;
+  generationSeconds?: number;
+  promptTokens?: number;
+  outputTokens?: number;
+  tokensPerSecond?: number;
+  /** Character-based estimate of system + tools; not a measured tokenizer count. */
+  fixedOverheadEstimate: number;
 }
 
 const createInitialRoleMetrics = (): RoleMetrics => ({
@@ -191,6 +212,21 @@ export class UiTelemetryService extends EventEmitter {
 
   getMetrics(): SessionMetrics {
     return this.#metrics;
+  }
+
+  /** Record bounded local timing metadata even when external telemetry is off. */
+  recordOllamaRequest(request: OllamaRequestMetrics): void {
+    const metrics = (this.#metrics.ollama ??= {
+      totalRequests: 0,
+      recentRequests: [],
+    });
+    metrics.totalRequests++;
+    metrics.recentRequests.push(request);
+    if (metrics.recentRequests.length > 64) metrics.recentRequests.shift();
+    this.emit('update', {
+      metrics: this.#metrics,
+      lastPromptTokenCount: this.#lastPromptTokenCount,
+    });
   }
 
   getLastPromptTokenCount(): number {
