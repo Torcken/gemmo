@@ -398,14 +398,18 @@ export function modelStringToModelConfigAlias(model: string): string {
  * 2. It keeps a running tally of tokens used by function responses.
  * 3. Recent tool outputs are preserved in full to maintain high-fidelity context for the current turn.
  * 4. Once the budget (COMPRESSION_FUNCTION_RESPONSE_TOKEN_BUDGET) is exceeded, any older large
- *    tool responses are truncated to their last 30 lines and saved to a temporary file.
+ *    tool responses are shortened to head/tail previews and saved to a temporary file.
  *
  * This ensures that compression effectively reduces context size even when recent turns
  * contain massive tool outputs (like large grep results or logs).
+ *
+ * Gemmo: optional explicit budgets support deterministic overflow recovery
+ * without a summarizer. Non-tool parts and tool-call/result identities stay intact.
  */
-async function truncateHistoryToBudget(
+export async function truncateHistoryToBudget(
   history: readonly Content[],
   config: Config,
+  budget?: { toolTokens: number; maxOutputChars: number },
 ): Promise<Content[]> {
   let functionResponseTokenCounter = 0;
   const truncatedHistory: Content[] = [];
@@ -451,10 +455,11 @@ async function truncateHistoryToBudget(
 
           if (
             functionResponseTokenCounter + tokens >
-            windowBudget(
-              COMPRESSION_FUNCTION_RESPONSE_TOKEN_BUDGET,
-              LOCAL_FUNCTION_RESPONSE_SHARE,
-            )
+            (budget?.toolTokens ??
+              windowBudget(
+                COMPRESSION_FUNCTION_RESPONSE_TOKEN_BUDGET,
+                LOCAL_FUNCTION_RESPONSE_SHARE,
+              ))
           ) {
             try {
               // Budget exceeded: Truncate this response.
@@ -468,7 +473,8 @@ async function truncateHistoryToBudget(
               const truncatedMessage = formatTruncatedToolOutput(
                 contentStr,
                 outputFile,
-                config.getTruncateToolOutputThreshold(),
+                budget?.maxOutputChars ??
+                  config.getTruncateToolOutputThreshold(),
               );
 
               newParts.unshift({

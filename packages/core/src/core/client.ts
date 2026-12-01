@@ -38,14 +38,17 @@ import {
 } from '../utils/retry.js';
 import type { ValidationRequiredError } from '../utils/googleQuotaErrors.js';
 import { getErrorMessage, isAbortError } from '../utils/errors.js';
-import { tokenLimit } from './tokenLimits.js';
+import { getActiveContextWindow, tokenLimit } from './tokenLimits.js';
 import type {
   ChatRecordingService,
   ResumedSessionData,
 } from '../services/chatRecordingService.js';
 import type { ContentGenerator } from './contentGenerator.js';
 import { LoopDetectionService } from '../services/loopDetectionService.js';
-import { ChatCompressionService } from '../context/chatCompressionService.js';
+import {
+  ChatCompressionService,
+  truncateHistoryToBudget,
+} from '../context/chatCompressionService.js';
 import { AgentHistoryProvider } from '../context/agentHistoryProvider.js';
 import type { ContextManager } from '../context/contextManager.js';
 import type { HistoryTurn } from './agentChatHistory.js';
@@ -61,7 +64,10 @@ import type { RoutingContext } from '../routing/routingStrategy.js';
 import { debugLogger } from '../utils/debugLogger.js';
 import type { ModelConfigKey } from '../services/modelConfigService.js';
 import { ToolOutputMaskingService } from '../context/toolOutputMaskingService.js';
-import { calculateRequestTokenCount } from '../utils/tokenCalculation.js';
+import {
+  calculateRequestTokenCount,
+  estimateTokenCountSync,
+} from '../utils/tokenCalculation.js';
 import {
   applyModelSelection,
   createAvailabilityContextProvider,
@@ -624,10 +630,12 @@ export class GeminiClient {
       return turn;
     }
 
-    const remainingTokenCount =
-      tokenLimit(modelForLimitCheck) - this.getChat().getLastPromptTokenCount();
+    const contextLimit = tokenLimit(modelForLimitCheck);
+    let remainingTokenCount =
+      contextLimit - this.getChat().getLastPromptTokenCount();
 
-    await this.tryMaskToolOutputs(this.getHistory());
+    // Gemmo: preserve prior prompt accounting; setHistory counts only history.
+    remainingTokenCount += await this.tryMaskToolOutputs(this.getHistory());
 
     // Estimate tokens. For text-only requests, we estimate based on character length.
     // For requests with non-text parts (like images, tools), we use the countTokens API.
@@ -636,6 +644,58 @@ export class GeminiClient {
       this.getContentGeneratorOrFail(),
       modelForLimitCheck,
     );
+
+    // Gemmo: one deterministic recovery, with no summary call or recursive turn.
+    // Managed API history has its own budget/override and must not be rewritten here.
+    let recoveredHistory: Content[] | undefined;
+    if (
+      estimatedRequestTokenCount > remainingTokenCount &&
+      getActiveContextWindow() !== undefined &&
+      !this.config.getContextManagementConfig().enabled
+    ) {
+      const history = this.getHistory();
+      const parts = history.flatMap((content) => content.parts ?? []);
+      const toolTokens = estimateTokenCountSync(
+        parts.filter((part) => !!part.functionResponse),
+      );
+      const toolBudget =
+        toolTokens + remainingTokenCount - estimatedRequestTokenCount;
+      // If user text/fixed overhead alone cannot fit, keep history untouched.
+      if (toolBudget > 0) {
+        const truncated = await truncateHistoryToBudget(history, this.config, {
+          toolTokens: toolBudget,
+          // Leave space for the offloaded-output notice and additional results.
+          maxOutputChars: Math.min(
+            this.config.getTruncateToolOutputThreshold(),
+            Math.max(1, Math.floor(toolBudget * 2)),
+          ),
+        });
+        const truncatedTokens = estimateTokenCountSync(
+          truncated.flatMap((content) => content.parts ?? []),
+        );
+        const saved = estimateTokenCountSync(parts) - truncatedTokens;
+        const recoveredRemaining = Math.min(
+          contextLimit - truncatedTokens,
+          remainingTokenCount + saved,
+        );
+        if (saved > 0 && estimatedRequestTokenCount <= recoveredRemaining) {
+          recoveredHistory = truncated;
+          remainingTokenCount = recoveredRemaining;
+        }
+      }
+    }
+
+    // Gemmo: token estimation and truncation also consume the prompt's budget.
+    signal.throwIfAborted();
+    const postRecoveryTimeLimit = timeLimitEvent();
+    if (postRecoveryTimeLimit) {
+      yield postRecoveryTimeLimit;
+      return turn;
+    }
+    if (recoveredHistory) {
+      this.getChat().setHistory(recoveredHistory);
+      this.updateTelemetryTokenCount();
+    }
 
     if (estimatedRequestTokenCount > remainingTokenCount) {
       yield {
@@ -1382,7 +1442,9 @@ export class GeminiClient {
   /**
    * Masks bulky tool outputs to save context window space.
    */
-  private async tryMaskToolOutputs(history: readonly Content[]): Promise<void> {
+  private async tryMaskToolOutputs(
+    history: readonly Content[],
+  ): Promise<number> {
     const result = await this.toolOutputMaskingService.mask(
       history,
       this.config,
@@ -1390,6 +1452,7 @@ export class GeminiClient {
     if (result.maskedCount > 0) {
       this.getChat().setHistory(result.newHistory);
     }
+    return result.tokensSaved;
   }
 
   /**

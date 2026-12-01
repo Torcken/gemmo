@@ -8,6 +8,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Predicted local context overflow gets one deterministic tool-output truncation
+  attempt before stopping. Recovery preserves user text, tool-call pairs and
+  prior prompt overhead, rechecks the budget and respects cancellation and run
+  limits. Requests that still cannot fit stop with the existing context error.
+
 - Failed or empty local summaries fall back to existing tool-output truncation
   while preserving user requests and tool-call pairs. Automatic summaries back
   off after failure; manual compression can retry. Cancellation propagates and

@@ -35,7 +35,9 @@ import { getCoreSystemPrompt } from './prompts.js';
 import { DEFAULT_GEMINI_MODEL_AUTO } from '../config/models.js';
 import { FileDiscoveryService } from '../services/fileDiscoveryService.js';
 import { setSimulate429 } from '../utils/testUtils.js';
-import { tokenLimit } from './tokenLimits.js';
+import { setActiveContextWindow, tokenLimit } from './tokenLimits.js';
+import * as fileUtils from '../utils/fileUtils.js';
+import { estimateTokenCountSync } from '../utils/tokenCalculation.js';
 import type { ModelRouterService } from '../routing/modelRouterService.js';
 import { uiTelemetryService } from '../telemetry/uiTelemetry.js';
 import { ChatCompressionService } from '../context/chatCompressionService.js';
@@ -1347,6 +1349,312 @@ describe('Gemini Client (client.ts)', () => {
       // the loop should stop at MAX_TURNS (100)
       expect(callCount).toBeLessThanOrEqual(100); // Should not exceed MAX_TURNS
       expect(eventCount).toBeLessThanOrEqual(200); // Should have reasonable number of events
+    });
+
+    // Gemmo: a pending request can overflow below the automatic-summary trigger.
+    describe('local overflow recovery', () => {
+      let history: Content[];
+      let currentHistory: Content[];
+      let chat: GeminiChat;
+      let controller: AbortController;
+      const request: Part[] = [
+        { text: 'Continue the fix.\n' + 'context\n'.repeat(1600) },
+      ];
+
+      beforeEach(() => {
+        setActiveContextWindow(8192);
+        vi.mocked(tokenLimit).mockReturnValue(8192);
+        history = [
+          {
+            role: 'user',
+            parts: [{ text: 'Fix math.js; do not change tests.' }],
+          },
+          {
+            role: 'model',
+            parts: [
+              {
+                functionCall: {
+                  id: 'read-1',
+                  name: 'read_file',
+                  args: { file_path: 'README.md' },
+                },
+              },
+            ],
+          },
+          {
+            role: 'user',
+            parts: [
+              {
+                functionResponse: {
+                  id: 'read-1',
+                  name: 'read_file',
+                  response: { output: 'old output\n'.repeat(800) },
+                },
+              },
+            ],
+          },
+          { role: 'user', parts: [{ text: 'Keep the public API unchanged.' }] },
+        ];
+        currentHistory = history;
+        let promptTokens = 5200;
+        chat = {
+          getHistory: vi.fn(() => currentHistory),
+          getLastPromptTokenCount: vi.fn(() => promptTokens),
+          setHistory: vi.fn((updated: Content[]) => {
+            currentHistory = updated;
+            // Like the real chat, setHistory estimates history only (no fixed prefix).
+            promptTokens = estimateTokenCountSync(
+              updated.flatMap((c) => c.parts ?? []),
+            );
+          }),
+          setTools: vi.fn(),
+        } as unknown as GeminiChat;
+        client['chat'] = chat;
+        controller = new AbortController();
+        mockConfig.getTruncateToolOutputThreshold = vi
+          .fn()
+          .mockReturnValue(40000);
+        mockConfig.getNextCompressionTruncationId = vi.fn().mockReturnValue(1);
+        vi.spyOn(fileUtils, 'saveTruncatedToolOutput').mockResolvedValue({
+          outputFile: '/tmp/old-tool-output.txt',
+        });
+        vi.spyOn(client, 'tryCompressChat').mockResolvedValue({
+          originalTokenCount: 5200,
+          newTokenCount: 5200,
+          compressionStatus: CompressionStatus.NOOP,
+        });
+        mockTurnRunFn.mockImplementation(async function* () {
+          yield { type: GeminiEventType.Content, value: 'Continued' };
+        });
+      });
+      afterEach(() => setActiveContextWindow(undefined));
+
+      it('recovers predicted overflow by truncating old tool output once', async () => {
+        const original = JSON.stringify(history);
+        client['hasFailedCompressionAttempt'] = true;
+        const events = await fromAsync(
+          client.sendMessageStream(
+            request,
+            controller.signal,
+            'overflow-recovery',
+          ),
+        );
+
+        expect(events).not.toContainEqual(
+          expect.objectContaining({
+            type: GeminiEventType.ContextWindowWillOverflow,
+          }),
+        );
+        expect(mockTurnRunFn).toHaveBeenCalledTimes(1);
+        expect(mockTurnRunFn.mock.calls[0][1]).toEqual(request);
+        expect(client.tryCompressChat).toHaveBeenCalledTimes(1);
+        expect(fileUtils.saveTruncatedToolOutput).toHaveBeenCalledTimes(1);
+        expect(client['hasFailedCompressionAttempt']).toBe(true);
+        expect(chat.setHistory).toHaveBeenCalledTimes(1);
+        expect(currentHistory[0]).toEqual(history[0]);
+        expect(currentHistory[3]).toEqual(history[3]);
+        expect(currentHistory[1]).toEqual(history[1]);
+        expect(currentHistory[2].parts![0].functionResponse).toMatchObject({
+          id: 'read-1',
+          name: 'read_file',
+        });
+        expect(JSON.stringify(currentHistory).length).toBeLessThan(
+          original.length,
+        );
+        expect(JSON.stringify(history)).toBe(original);
+      });
+
+      it.each([5200, 8000])(
+        'rechecks masking savings while retaining the fixed prefix at %s prompt tokens',
+        async (promptTokens) => {
+          vi.mocked(chat.getLastPromptTokenCount).mockReturnValueOnce(
+            promptTokens,
+          );
+          const masked: Content[] = history.map((content, index) =>
+            index === 2
+              ? {
+                  ...content,
+                  parts: [
+                    {
+                      functionResponse: {
+                        id: 'read-1',
+                        name: 'read_file',
+                        response: { output: 'Offloaded tool output' },
+                      },
+                    },
+                  ],
+                }
+              : content,
+          );
+          const tokensSaved =
+            estimateTokenCountSync(history.flatMap((c) => c.parts ?? [])) -
+            estimateTokenCountSync(masked.flatMap((c) => c.parts ?? []));
+          vi.spyOn(
+            client['toolOutputMaskingService'],
+            'mask',
+          ).mockResolvedValue({
+            newHistory: masked,
+            maskedCount: 1,
+            tokensSaved,
+          });
+
+          const events = await fromAsync(
+            client.sendMessageStream(
+              request,
+              controller.signal,
+              'overflow-after-masking',
+            ),
+          );
+
+          expect(fileUtils.saveTruncatedToolOutput).not.toHaveBeenCalled();
+          if (promptTokens === 5200) {
+            expect(mockTurnRunFn).toHaveBeenCalledTimes(1);
+          } else {
+            expect(mockTurnRunFn).not.toHaveBeenCalled();
+            expect(events).toContainEqual(
+              expect.objectContaining({
+                type: GeminiEventType.ContextWindowWillOverflow,
+              }),
+            );
+          }
+        },
+      );
+
+      it('keeps the complete pending tool result and its matching call', async () => {
+        const call: Content = {
+          role: 'model',
+          parts: [
+            {
+              functionCall: {
+                id: 'pending-read',
+                name: 'read_file',
+                args: { file_path: 'math.js' },
+              },
+            },
+          ],
+        };
+        history.push(call);
+        const pending: Part[] = [
+          {
+            functionResponse: {
+              id: 'pending-read',
+              name: 'read_file',
+              response: { output: 'current output\n'.repeat(900) },
+            },
+          },
+        ];
+        vi.mocked(mockContentGenerator.countTokens).mockResolvedValue({
+          totalTokens: estimateTokenCountSync(pending),
+        });
+
+        const events = await fromAsync(
+          client.sendMessageStream(
+            pending,
+            controller.signal,
+            'overflow-pending-tool',
+          ),
+        );
+
+        expect(events).not.toContainEqual(
+          expect.objectContaining({
+            type: GeminiEventType.ContextWindowWillOverflow,
+          }),
+        );
+        expect(mockTurnRunFn).toHaveBeenCalledTimes(1);
+        expect(mockTurnRunFn.mock.calls[0][1]).toEqual(pending);
+        expect(currentHistory.at(-1)).toEqual(call);
+      });
+
+      it.each([
+        'oversized request',
+        'fixed overhead',
+        'offload error',
+        'no reduction',
+        'managed history',
+      ])(
+        'stops without changing history when recovery cannot help: %s',
+        async (cause) => {
+          let pending = request;
+          if (cause === 'oversized request')
+            pending = [{ text: 'x'.repeat(40000) }];
+          if (cause === 'fixed overhead')
+            vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(8000);
+          if (cause === 'offload error')
+            vi.mocked(fileUtils.saveTruncatedToolOutput).mockRejectedValue(
+              new Error('Disk full'),
+            );
+          if (cause === 'no reduction') {
+            history[2].parts![0].functionResponse!.response = {
+              output: 'short response'.repeat(12),
+            };
+            vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(5020);
+          }
+          if (cause === 'managed history') {
+            vi.mocked(mockConfig.getContextManagementConfig).mockReturnValue({
+              ...mockConfig.getContextManagementConfig(),
+              enabled: true,
+            });
+            vi.spyOn(
+              client['agentHistoryProvider'],
+              'manageHistory',
+            ).mockResolvedValue(history);
+          }
+          const original = JSON.stringify(history);
+          const events = await fromAsync(
+            client.sendMessageStream(
+              pending,
+              controller.signal,
+              'overflow-no-room',
+            ),
+          );
+
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              type: GeminiEventType.ContextWindowWillOverflow,
+            }),
+          );
+          expect(mockTurnRunFn).not.toHaveBeenCalled();
+          expect(chat.setHistory).not.toHaveBeenCalled();
+          expect(JSON.stringify(history)).toBe(original);
+          expect(
+            vi.mocked(fileUtils.saveTruncatedToolOutput).mock.calls.length,
+          ).toBeLessThanOrEqual(1);
+        },
+      );
+
+      it.each(['cancelled', 'expired'])(
+        'does not apply recovery or invoke inference when truncation leaves the run %s',
+        async (state) => {
+          let now = 0;
+          vi.spyOn(Date, 'now').mockImplementation(() => now);
+          mockConfig.getMaxPromptDurationMs = vi.fn().mockReturnValue(10);
+          vi.mocked(fileUtils.saveTruncatedToolOutput).mockImplementation(
+            async () => {
+              if (state === 'cancelled') controller.abort();
+              else now = 11;
+              return { outputFile: '/tmp/old-tool-output.txt' };
+            },
+          );
+          const events = await fromAsync(
+            client.sendMessageStream(
+              request,
+              controller.signal,
+              'overflow-limited',
+            ),
+          );
+
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              type:
+                state === 'cancelled'
+                  ? GeminiEventType.UserCancelled
+                  : GeminiEventType.AgentExecutionStopped,
+            }),
+          );
+          expect(chat.setHistory).not.toHaveBeenCalled();
+          expect(mockTurnRunFn).not.toHaveBeenCalled();
+        },
+      );
     });
 
     it('should yield ContextWindowWillOverflow when the context window is about to overflow', async () => {

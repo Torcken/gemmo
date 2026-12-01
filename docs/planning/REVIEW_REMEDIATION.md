@@ -49,13 +49,15 @@ replace new real-model or live container validation.
   validate Ollama cache-hit counters, count probable cache misses, establish
   overhead/latency budgets and hash the complete eval artifact. Then budget
   tools/rules, move language guidance into project profiles, stabilize the
-  system prefix, defer auxiliary calls, recover predicted context overflow,
-  preserve original/latest requests across all context paths and scale
-  read/grep/output reserves. Local summarizer errors and empty summaries now
-  fall back to tool-output truncation with automatic-summary backoff;
-  cancellation and run time limits still apply. This does not resolve predicted
-  overflow. The displayed fixed-overhead value is an estimate, not the requested
-  measured benchmark.
+  system prefix, defer auxiliary calls, preserve original/latest requests across
+  all context paths and scale read/grep/output reserves. Local summarizer errors
+  and empty summaries now fall back to tool-output truncation with
+  automatic-summary backoff; cancellation and run time limits still apply.
+  Predicted overflow in the default local-history path now gets one
+  deterministic tool-output truncation attempt, preserving prior prompt overhead
+  and pending requests. If it cannot fit, it still stops. Managed-history
+  rendering and provider-reported overflow are unchanged. The displayed
+  fixed-overhead value is an estimate, not the requested measured benchmark.
 - **Task reliability (5.5–5.7):** lean todos, structural multilingual recovery,
   unique fuzzy edits/candidate lines, per-prompt tool budgets, sampling/seed
   controls, verified explicit-port handling and one aggregate retry deadline.
