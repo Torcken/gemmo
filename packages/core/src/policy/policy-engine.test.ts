@@ -169,6 +169,102 @@ describe('PolicyEngine', () => {
     });
   });
 
+  // Gemmo: generating command hints must not invoke external safety checkers,
+  // approve an unresolved check, or mutate the live engine's authorization.
+  describe('checkForHint', () => {
+    it('does not advance live argument-pattern state while previewing', async () => {
+      const argsPattern = /npm test/g;
+      argsPattern.lastIndex = 1;
+      engine = new PolicyEngine({
+        rules: [
+          {
+            toolName: 'run_shell_command',
+            argsPattern,
+            decision: PolicyDecision.ALLOW,
+          },
+        ],
+      });
+      const call = { name: 'run_shell_command', args: { command: 'npm test' } };
+      expect((await engine.checkForHint(call, undefined)).decision).toBe(
+        PolicyDecision.ALLOW,
+      );
+      expect(argsPattern.lastIndex).toBe(1);
+      expect((await engine.check(call, undefined)).decision).toBe(
+        PolicyDecision.ALLOW,
+      );
+    });
+
+    it.each([false, true])(
+      'preserves actual checker denials (nonInteractive=%s)',
+      async (nonInteractive) => {
+        engine = new PolicyEngine(
+          {
+            nonInteractive,
+            rules: [
+              { toolName: 'run_shell_command', decision: PolicyDecision.ALLOW },
+            ],
+            checkers: [
+              {
+                toolName: 'run_shell_command',
+                checker: { type: 'external', name: 'review-command' },
+              },
+            ],
+          },
+          mockCheckerRunner,
+        );
+        vi.mocked(mockCheckerRunner.runChecker).mockResolvedValue({
+          decision: SafetyCheckDecision.DENY,
+          reason: 'Rejected',
+        });
+        const call = {
+          name: 'run_shell_command',
+          args: { command: 'npm test' },
+        };
+        const rules = engine.getRules();
+
+        const hint = await engine.checkForHint(call, undefined);
+        expect(hint.decision).toBe(
+          nonInteractive ? PolicyDecision.DENY : PolicyDecision.ASK_USER,
+        );
+        expect(mockCheckerRunner.runChecker).not.toHaveBeenCalled();
+        expect(engine.getRules()).toBe(rules);
+        expect((await engine.check(call, undefined)).decision).toBe(
+          PolicyDecision.DENY,
+        );
+        expect(mockCheckerRunner.runChecker).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('does not execute checkers reached through compound command recursion', async () => {
+      engine = new PolicyEngine(
+        {
+          rules: [
+            { toolName: 'run_shell_command', decision: PolicyDecision.ALLOW },
+          ],
+          checkers: [
+            {
+              toolName: 'run_shell_command',
+              argsPattern: new RegExp(
+                buildArgsPatterns(undefined, 'npm test')[0]!,
+              ),
+              checker: { type: 'external', name: 'review-command' },
+            },
+          ],
+        },
+        mockCheckerRunner,
+      );
+      const hint = await engine.checkForHint(
+        {
+          name: 'run_shell_command',
+          args: { command: 'echo ready && npm test' },
+        },
+        undefined,
+      );
+      expect(hint.decision).toBe(PolicyDecision.ASK_USER);
+      expect(mockCheckerRunner.runChecker).not.toHaveBeenCalled();
+    });
+  });
+
   describe('check', () => {
     it('should match tool by name', async () => {
       const rules: PolicyRule[] = [

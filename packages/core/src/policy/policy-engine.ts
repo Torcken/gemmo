@@ -247,12 +247,15 @@ export class PolicyEngine {
   private readonly defaultDecision: PolicyDecision;
   private readonly nonInteractive: boolean;
   private readonly disableAlwaysAllow: boolean;
-  private readonly checkerRunner?: CheckerRunner;
+  private readonly checkerRunner?: Pick<CheckerRunner, 'runChecker'>;
   private approvalMode: ApprovalMode;
   private readonly sandboxManager: SandboxManager;
   private readonly isTrustedFolderFn?: () => boolean;
 
-  constructor(config: PolicyEngineConfig = {}, checkerRunner?: CheckerRunner) {
+  constructor(
+    config: PolicyEngineConfig = {},
+    checkerRunner?: Pick<CheckerRunner, 'runChecker'>,
+  ) {
     this.rules = (config.rules ?? []).sort(
       (a, b) => (b.priority ?? 0) - (a.priority ?? 0),
     );
@@ -326,6 +329,49 @@ export class PolicyEngine {
    */
   getApprovalMode(): ApprovalMode {
     return this.approvalMode;
+  }
+
+  /**
+   * Gemmo: previews current policy for advisory hints without running safety
+   * checkers or changing rules. Unresolved checker decisions require approval.
+   * Actual tool execution must still use check(), including its real checkers.
+   */
+  async checkForHint(
+    toolCall: FunctionCall,
+    serverName: string | undefined,
+    toolAnnotations?: Record<string, unknown>,
+  ): Promise<CheckResult> {
+    // RegExp.test can change lastIndex; previews must own their patterns too.
+    const snapshotRule = <T extends PolicyRule | SafetyCheckerRule>(
+      rule: T,
+    ): T => {
+      const argsPattern = rule.argsPattern && new RegExp(rule.argsPattern);
+      if (argsPattern && rule.argsPattern)
+        argsPattern.lastIndex = rule.argsPattern.lastIndex;
+      return { ...rule, argsPattern };
+    };
+    const preview = new PolicyEngine(
+      {
+        rules: this.rules.map(snapshotRule),
+        checkers: this.checkers.map(snapshotRule),
+        defaultDecision: this.defaultDecision,
+        nonInteractive: this.nonInteractive,
+        disableAlwaysAllow: this.disableAlwaysAllow,
+        approvalMode: this.approvalMode,
+        sandboxManager: this.sandboxManager,
+        isTrustedFolder: this.isTrustedFolderFn,
+      },
+      this.checkerRunner
+        ? {
+            runChecker: async () => ({
+              decision: SafetyCheckDecision.ASK_USER,
+              reason:
+                'Safety checkers are not executed while generating command hints.',
+            }),
+          }
+        : undefined,
+    );
+    return preview.check(toolCall, serverName, toolAnnotations);
   }
 
   private isAlwaysAllowRule(rule: PolicyRule): boolean {

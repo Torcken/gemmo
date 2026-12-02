@@ -18,6 +18,9 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { PolicyEngine } from '../policy/policy-engine.js';
+import { PolicyDecision } from '../policy/types.js';
+import { SHELL_TOOL_NAME } from '../tools/tool-names.js';
 
 /** What a detected command is for. */
 export type ProjectCommandPurpose = 'test' | 'build' | 'lint' | 'typecheck';
@@ -223,21 +226,44 @@ export function allChecksCommand(
 }
 
 /**
- * Session-context lines for the detected commands and declared module system
- * of each directory, or '' when nothing is found. Multi-root workspaces name
- * the directory.
+ * Session-context lines for currently allowed commands and declared module
+ * systems. ASK_USER, DENY and failed previews are omitted; execution is still
+ * checked by the scheduler. Multi-root workspaces name the directory.
  */
-export function formatProjectCommands(dirs: readonly string[]): string {
+export async function formatProjectCommands(
+  dirs: readonly string[],
+  policy: Pick<PolicyEngine, 'checkForHint'>,
+): Promise<string> {
+  const allowed = async (command: string, dir: string): Promise<boolean> => {
+    try {
+      const { decision } = await policy.checkForHint(
+        {
+          name: SHELL_TOOL_NAME,
+          args: { command, dir_path: dir },
+        },
+        undefined,
+      );
+      return decision === PolicyDecision.ALLOW;
+    } catch {
+      // Gemmo: an advisory hint must neither bypass an unknown policy decision
+      // nor prevent startup when its preview is unavailable.
+      return false;
+    }
+  };
   const blocks: string[] = [];
   for (const dir of dirs) {
     const where = dirs.length > 1 ? ` in ${dir}` : '';
-    const commands = detectProjectCommands(dir);
+    const commands: ProjectCommand[] = [];
+    for (const command of detectProjectCommands(dir)) {
+      if (await allowed(command.command, dir)) commands.push(command);
+    }
     if (commands.length > 0) {
       const lines = commands.map(
         (c) => `  - ${c.purpose}: \`${c.command}\` (${c.source})`,
       );
       const all = allChecksCommand(commands);
-      if (all) lines.push(`  - all checks: \`${all}\``);
+      if (all && (await allowed(all, dir)))
+        lines.push(`  - all checks: \`${all}\``);
       blocks.push(
         `- **Project commands${where}** (detected from project files; check them before relying on them):\n${lines.join('\n')}`,
       );

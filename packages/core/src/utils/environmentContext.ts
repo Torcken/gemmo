@@ -52,7 +52,11 @@ export async function getDirectoryContextString(
   const dirList = workspaceDirectories.map((dir) => `  - ${dir}`).join('\n');
 
   // Gemmo: the project's own test/build commands, when detectable.
-  const commands = formatProjectCommands(workspaceDirectories);
+  // Gemmo: generated hints must respect current command-specific permissions.
+  const commands = await formatProjectCommands(
+    workspaceDirectories,
+    config.getPolicyEngine(),
+  );
 
   return `- **Workspace Directories:**\n${dirList}
 ${commands ? `${commands}\n` : ''}- **Directory Structure:**

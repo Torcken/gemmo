@@ -109,6 +109,12 @@ and the reasoning behind each conversion (system instruction,
 `model`→`assistant`, function calls/responses, thoughts, images, schemas, finish
 reasons and usage).
 
+Detected project-command hints use `PolicyEngine.checkForHint` to preview a
+snapshot of current rules, approval mode and workspace context. Only `ALLOW`
+commands are shown; combined checks are evaluated separately. Previewing never
+runs safety checkers or changes approvals. The scheduler checks live policy and
+runs the real safety checkers when a command is actually requested.
+
 ## Configuration precedence
 
 CLI flags → environment variables → system settings (overrides) → project

@@ -20,6 +20,13 @@ import {
 import type { Config } from '../config/config.js';
 import type { Storage } from '../config/storage.js';
 import { getFolderStructure } from './getFolderStructure.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { PolicyEngine } from '../policy/policy-engine.js';
+import { PolicyDecision } from '../policy/types.js';
+import { SHELL_TOOL_NAME } from '../tools/tool-names.js';
+import { buildArgsPatterns } from '../policy/utils.js';
 
 vi.mock('../config/config.js');
 vi.mock('./getFolderStructure.js', () => ({
@@ -32,6 +39,11 @@ describe('getDirectoryContextString', () => {
 
   beforeEach(() => {
     mockConfig = {
+      getPolicyEngine: vi
+        .fn()
+        .mockReturnValue(
+          new PolicyEngine({ defaultDecision: PolicyDecision.ALLOW }),
+        ),
       getWorkspaceContext: vi.fn().mockReturnValue({
         getDirectories: vi.fn().mockReturnValue(['/test/dir']),
       }),
@@ -54,6 +66,67 @@ describe('getDirectoryContextString', () => {
     expect(contextString).toContain(
       '- **Directory Structure:**\n\nMock Folder Structure',
     );
+  });
+
+  // Gemmo: a detected package script must not suggest an unapproved command
+  // when the user has only preapproved a different verification command.
+  it('omits npm test when policy only allows node --test', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemmo-hint-policy-'));
+    try {
+      fs.writeFileSync(
+        path.join(root, 'package.json'),
+        JSON.stringify({
+          type: 'commonjs',
+          scripts: { test: 'node --test' },
+        }),
+      );
+      const policy = new PolicyEngine({
+        nonInteractive: true,
+        rules: [
+          {
+            toolName: SHELL_TOOL_NAME,
+            argsPattern: new RegExp(
+              buildArgsPatterns(undefined, 'node --test')[0]!,
+            ),
+            decision: PolicyDecision.ALLOW,
+          },
+        ],
+      });
+      mockConfig.getPolicyEngine = vi.fn().mockReturnValue(policy);
+      vi.mocked(mockConfig.getWorkspaceContext!)().getDirectories = vi
+        .fn()
+        .mockReturnValue([root]);
+
+      const context = await getDirectoryContextString(mockConfig as Config);
+
+      expect(context).not.toContain('npm test');
+      expect(context).toContain('Module system');
+      expect(context).toContain('CommonJS');
+      expect(
+        (
+          await policy.check(
+            {
+              name: SHELL_TOOL_NAME,
+              args: { command: 'node --test', dir_path: root },
+            },
+            undefined,
+          )
+        ).decision,
+      ).toBe(PolicyDecision.ALLOW);
+      expect(
+        (
+          await policy.check(
+            {
+              name: SHELL_TOOL_NAME,
+              args: { command: 'npm test', dir_path: root },
+            },
+            undefined,
+          )
+        ).decision,
+      ).toBe(PolicyDecision.DENY);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('should return context string for multiple directories', async () => {
@@ -84,6 +157,11 @@ describe('getEnvironmentContext', () => {
     };
 
     mockConfig = {
+      getPolicyEngine: vi
+        .fn()
+        .mockReturnValue(
+          new PolicyEngine({ defaultDecision: PolicyDecision.ALLOW }),
+        ),
       getWorkspaceContext: vi.fn().mockReturnValue({
         getDirectories: vi.fn().mockReturnValue(['/test/dir']),
       }),

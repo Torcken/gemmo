@@ -8,6 +8,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Generated project-command hints include only commands currently allowed by a
+  read-only policy preview. Commands needing approval or unresolved safety
+  checks are omitted, and combined check commands are evaluated separately.
+  Actual execution still uses the live policy and safety checkers.
+
 - Automatic local recompression waits until the compressible prefix exceeds the
   existing summary-output budget. Pinned requests and regenerated environment
   context do not count as reclaimable space. Deferral keeps recent tool results
