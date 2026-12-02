@@ -611,6 +611,31 @@ export class ChatCompressionService {
     };
     if (hasFailedCompressionAttempt && !force) return truncationFallback();
 
+    const local = getActiveContextWindow() !== undefined;
+    const requestIndices = local
+      ? curatedHistory.flatMap((content, index) => {
+          if (
+            content.role !== 'user' ||
+            content.parts?.some(
+              (part) => part.functionResponse || part.functionCall,
+            )
+          )
+            return [];
+          const text = content.parts
+            ?.map((part) => part.text ?? '')
+            .join('')
+            .trimStart();
+          return text &&
+            ![
+              LOCAL_SUMMARY_PREAMBLE,
+              '<session_context>',
+              '<hook_context>',
+            ].some((prefix) => text.startsWith(prefix))
+            ? [index]
+            : [];
+        })
+      : [];
+
     const splitPoint = findCompressSplitPoint(
       truncatedHistory,
       1 - COMPRESSION_PRESERVE_THRESHOLD,
@@ -631,6 +656,48 @@ export class ChatCompressionService {
           compressionStatus: CompressionStatus.NOOP,
         },
       };
+    }
+
+    // Gemmo: a long pinned request can keep full-prompt usage above the
+    // trigger even just after compression. Avoid rewriting completed tool
+    // results for little gain: wait until the compressible prefix (excluding
+    // pinned requests and regenerated environment context) exceeds one summary's
+    // existing output budget. Manual compression can still retry immediately.
+    if (
+      local &&
+      !force &&
+      historyToCompressTruncated.some(
+        (content) =>
+          content.role === 'user' &&
+          content.parts?.some((part) =>
+            part.text?.startsWith(LOCAL_SUMMARY_PREAMBLE),
+          ),
+      )
+    ) {
+      const reclaimableParts = historyToCompressTruncated.flatMap(
+        (content, index) => {
+          const environmentContext =
+            content.role === 'user' &&
+            content.parts?.some((part) =>
+              part.text?.trimStart().startsWith('<session_context>'),
+            );
+          return index === requestIndices[0] ||
+            index === requestIndices.at(-1) ||
+            environmentContext
+            ? []
+            : (content.parts ?? []);
+        },
+      );
+      if (estimateTokenCountSync(reclaimableParts) <= localSummaryMaxTokens()) {
+        return {
+          newHistory: null,
+          info: {
+            originalTokenCount,
+            newTokenCount: originalTokenCount,
+            compressionStatus: CompressionStatus.NOOP,
+          },
+        };
+      }
     }
 
     // High Fidelity Decision: Should we send the original or truncated history to the summarizer?
@@ -665,7 +732,6 @@ export class ChatCompressionService {
 
     // Gemmo: locally the snapshot is written directly (no scratchpad)
     // and its length is capped; see getLocalCompressionPrompt.
-    const local = getActiveContextWindow() !== undefined;
     let summaryResponse: GenerateContentResponse;
     try {
       summaryResponse = await config.getBaseLlmClient().generateContent({
@@ -723,25 +789,6 @@ export class ChatCompressionService {
       // Keep at most the first and latest plain user requests verbatim, in
       // chronological order, without duplicating requests already in the tail.
       // Tool results, environment/hook context and our own summary are not requests.
-      const requestIndices = curatedHistory.flatMap((content, index) => {
-        if (
-          content.role !== 'user' ||
-          content.parts?.some(
-            (part) => part.functionResponse || part.functionCall,
-          )
-        )
-          return [];
-        const text = content.parts
-          ?.map((part) => part.text ?? '')
-          .join('')
-          .trimStart();
-        return text &&
-          ![LOCAL_SUMMARY_PREAMBLE, '<session_context>', '<hook_context>'].some(
-            (prefix) => text.startsWith(prefix),
-          )
-          ? [index]
-          : [];
-      });
       const retainedHistory = truncatedHistory.filter(
         (_, index) =>
           index >= splitPoint ||

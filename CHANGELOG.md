@@ -8,6 +8,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Automatic local recompression waits until the compressible prefix exceeds the
+  existing summary-output budget. Pinned requests and regenerated environment
+  context do not count as reclaimable space. Deferral keeps recent tool results
+  intact; manual compression and later automatic compression remain available.
+
 - Local compression retains the first and latest plain user requests verbatim,
   so exact commands and constraints survive even when model-generated summaries
   omit them. Retained requests count toward the existing compression guard;

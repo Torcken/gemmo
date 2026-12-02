@@ -295,6 +295,154 @@ describe('ChatCompressionService', () => {
   describe('with a local context window', () => {
     afterEach(() => setActiveContextWindow(undefined));
 
+    // Gemmo: a long pinned request must not cause completed tests to be
+    // re-summarized on every turn merely because full-prompt usage stays high.
+    it('keeps completed tool results instead of automatically recompressing a small amount of new work', async () => {
+      setActiveContextWindow(16384);
+      vi.mocked(tokenLimit).mockReturnValue(16384);
+      const history: Content[] = [
+        {
+          role: 'user',
+          parts: [
+            {
+              text:
+                '<session_context>' +
+                'Environment.\n'.repeat(1600) +
+                '</session_context>',
+            },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `${LOCAL_SUMMARY_PREAMBLE}\n<state_snapshot>Fix applied; tests passed.</state_snapshot>`,
+            },
+          ],
+        },
+        { role: 'model', parts: [{ text: 'Got it.' }] },
+        {
+          role: 'user',
+          parts: [
+            {
+              text:
+                'Fix math.js, verify with `node --test`, and summarize.\n' +
+                'Archived note.\n'.repeat(1800),
+            },
+          ],
+        },
+        {
+          role: 'model',
+          parts: [
+            {
+              functionCall: {
+                id: 'test-1',
+                name: 'run_shell_command',
+                args: { command: 'node --test' },
+              },
+            },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [
+            {
+              functionResponse: {
+                id: 'test-1',
+                name: 'run_shell_command',
+                response: {
+                  output: 'TAP version 13\nok 1 - add\n# pass 1\n# fail 0',
+                },
+              },
+            },
+          ],
+        },
+        {
+          role: 'model',
+          parts: [
+            {
+              functionCall: {
+                id: 'read-2',
+                name: 'read_file',
+                args: { file_path: 'math.js' },
+              },
+            },
+          ],
+        },
+      ];
+      const original = JSON.stringify(history);
+      vi.mocked(mockChat.getHistory).mockReturnValue(history);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(13000);
+      const generate = vi.mocked(mockConfig.getBaseLlmClient().generateContent);
+      generate.mockReset().mockResolvedValue({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: '<state_snapshot>TODO: fix math.js and run tests.</state_snapshot>',
+                },
+              ],
+            },
+          },
+        ],
+      } as GenerateContentResponse);
+
+      const result = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        false,
+      );
+
+      expect(generate).not.toHaveBeenCalled();
+      expect(result.info.compressionStatus).toBe(CompressionStatus.NOOP);
+      expect(result.newHistory).toBeNull();
+      expect(JSON.stringify(history)).toBe(original);
+
+      await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(generate).not.toHaveBeenCalled();
+
+      // Manual compression remains available, without permanently suppressing
+      // later automatic compression once there is enough new work to summarize.
+      const manual = await service.compress(
+        mockChat,
+        mockPromptId,
+        true,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(manual.info.compressionStatus).toBe(CompressionStatus.COMPRESSED);
+      const completedTest = history.find((content) =>
+        content.parts?.some((part) => part.functionResponse?.id === 'test-1'),
+      )!;
+      completedTest.parts![0].functionResponse!.response = {
+        output:
+          'TAP version 13\n# pass 1\n# fail 0\n' + 'diagnostic\n'.repeat(650),
+      };
+      const grown = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(generate).toHaveBeenCalledTimes(2);
+      expect(grown.info.compressionStatus).toBe(CompressionStatus.COMPRESSED);
+    });
+
     // Gemmo: a summary may omit the exact test command; it must survive in history.
     it('retains the original and latest user requests verbatim across repeated summaries', async () => {
       setActiveContextWindow(8192);
