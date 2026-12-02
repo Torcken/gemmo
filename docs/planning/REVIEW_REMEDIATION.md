@@ -55,9 +55,12 @@ replace new real-model or live container validation.
   automatic-summary backoff; cancellation and run time limits still apply.
   Predicted overflow in the default local-history path now gets one
   deterministic tool-output truncation attempt, preserving prior prompt overhead
-  and pending requests. If it cannot fit, it still stops. Managed-history
-  rendering and provider-reported overflow are unchanged. The displayed
-  fixed-overhead value is an estimate, not the requested measured benchmark.
+  and pending requests. If it cannot fit, it still stops. Local summaries now
+  retain the first/latest plain user requests verbatim to preserve exact
+  commands and constraints across repeated compression; intermediate requests
+  still depend on the summary. Managed-history rendering and provider-reported
+  overflow are unchanged. The displayed fixed-overhead value is an estimate, not
+  the requested measured benchmark.
 - **Task reliability (5.5–5.7):** lean todos, structural multilingual recovery,
   unique fuzzy edits/candidate lines, per-prompt tool budgets, sampling/seed
   controls, verified explicit-port handling and one aggregate retry deadline.

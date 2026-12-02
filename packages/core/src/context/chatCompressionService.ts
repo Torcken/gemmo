@@ -719,11 +719,40 @@ export class ChatCompressionService {
     // (minutes on a CPU). Evaluated with the eval suite under context
     // pressure (`--num-ctx 8192`, evals/gemmo/RESULTS.md).
     if (getActiveContextWindow() !== undefined) {
+      // Gemmo: a model-written snapshot can omit exact commands/constraints.
+      // Keep at most the first and latest plain user requests verbatim, in
+      // chronological order, without duplicating requests already in the tail.
+      // Tool results, environment/hook context and our own summary are not requests.
+      const requestIndices = curatedHistory.flatMap((content, index) => {
+        if (
+          content.role !== 'user' ||
+          content.parts?.some(
+            (part) => part.functionResponse || part.functionCall,
+          )
+        )
+          return [];
+        const text = content.parts
+          ?.map((part) => part.text ?? '')
+          .join('')
+          .trimStart();
+        return text &&
+          ![LOCAL_SUMMARY_PREAMBLE, '<session_context>', '<hook_context>'].some(
+            (prefix) => text.startsWith(prefix),
+          )
+          ? [index]
+          : [];
+      });
+      const retainedHistory = truncatedHistory.filter(
+        (_, index) =>
+          index >= splitPoint ||
+          index === requestIndices[0] ||
+          index === requestIndices.at(-1),
+      );
       return this.finishCompression(
         config,
         model,
         summary.trim(),
-        historyToKeepTruncated,
+        retainedHistory,
         originalTokenCount,
       );
     }

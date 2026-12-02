@@ -8,6 +8,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Local compression retains the first and latest plain user requests verbatim,
+  so exact commands and constraints survive even when model-generated summaries
+  omit them. Retained requests count toward the existing compression guard;
+  tool-output text and generated context are not pinned as requests.
+
 - Predicted local context overflow gets one deterministic tool-output truncation
   attempt before stopping. Recovery preserves user text, tool-call pairs and
   prior prompt overhead, rechecks the budget and respects cancellation and run

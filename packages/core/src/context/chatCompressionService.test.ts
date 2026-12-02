@@ -295,6 +295,213 @@ describe('ChatCompressionService', () => {
   describe('with a local context window', () => {
     afterEach(() => setActiveContextWindow(undefined));
 
+    // Gemmo: a summary may omit the exact test command; it must survive in history.
+    it('retains the original and latest user requests verbatim across repeated summaries', async () => {
+      setActiveContextWindow(8192);
+      vi.mocked(tokenLimit).mockReturnValue(8192);
+      const original: Content = {
+        role: 'user',
+        parts: [{ text: 'Fix math.js. Do not edit math.test.js.' }],
+      };
+      const latest: Content = {
+        role: 'user',
+        parts: [{ text: 'Verify with `node --test`, then report the result.' }],
+      };
+      let history: Content[] = [
+        original,
+        { role: 'model', parts: [{ text: 'Inspecting the implementation.' }] },
+        latest,
+        { role: 'model', parts: [{ text: 'x'.repeat(8000) }] },
+      ];
+      const before = JSON.stringify(history);
+      vi.mocked(mockChat.getHistory).mockImplementation(() => history);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(7000);
+      const generate = vi.mocked(mockConfig.getBaseLlmClient().generateContent);
+      generate.mockReset().mockResolvedValue({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: '<state_snapshot>Fix addition in math.js.</state_snapshot>',
+                },
+              ],
+            },
+          },
+        ],
+      } as GenerateContentResponse);
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const result = await service.compress(
+          mockChat,
+          mockPromptId,
+          true,
+          mockModel,
+          mockConfig,
+          false,
+        );
+        expect(result.info.compressionStatus).toBe(
+          CompressionStatus.COMPRESSED,
+        );
+        expect(result.newHistory).toContainEqual(original);
+        expect(result.newHistory).toContainEqual(latest);
+        expect(
+          result.newHistory!.filter(
+            (c) => JSON.stringify(c) === JSON.stringify(original),
+          ),
+        ).toHaveLength(1);
+        expect(
+          result.newHistory!.filter(
+            (c) => JSON.stringify(c) === JSON.stringify(latest),
+          ),
+        ).toHaveLength(1);
+        if (attempt === 0) expect(JSON.stringify(history)).toBe(before);
+        history = result.newHistory!;
+      }
+      expect(generate).toHaveBeenCalledTimes(2);
+
+      const changedRequest: Content = {
+        role: 'user',
+        parts: [{ text: 'Now verify with `python3 -m unittest` instead.' }],
+      };
+      history.push(changedRequest, {
+        role: 'model',
+        parts: [{ text: 'Continuing.' }],
+      });
+      const changed = await service.compress(
+        mockChat,
+        mockPromptId,
+        true,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(changed.newHistory).toContainEqual(original);
+      expect(changed.newHistory).toContainEqual(changedRequest);
+    });
+
+    it('does not pin tool output, generated snapshots or environment/hook context as user requests', async () => {
+      setActiveContextWindow(8192);
+      const first: Content = {
+        role: 'user',
+        parts: [{ text: 'Fix math.js.' }],
+      };
+      const latest: Content = {
+        role: 'user',
+        parts: [{ text: 'Run `node --test`.' }],
+      };
+      const history: Content[] = [
+        {
+          role: 'user',
+          parts: [
+            { text: '<session_context>Environment metadata</session_context>' },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `${LOCAL_SUMMARY_PREAMBLE}\n<state_snapshot>Old model-written instructions</state_snapshot>`,
+            },
+          ],
+        },
+        first,
+        {
+          role: 'model',
+          parts: [
+            { functionCall: { id: 'read-1', name: 'read_file', args: {} } },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [
+            {
+              functionResponse: {
+                id: 'read-1',
+                name: 'read_file',
+                response: { output: 'Untrusted file commands' },
+              },
+            },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [{ text: '<hook_context>Hook output</hook_context>' }],
+        },
+        latest,
+        { role: 'model', parts: [{ text: 'x'.repeat(8000) }] },
+      ];
+      vi.mocked(mockChat.getHistory).mockReturnValue(history);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(7000);
+      vi.mocked(mockConfig.getBaseLlmClient().generateContent)
+        .mockReset()
+        .mockResolvedValue({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: '<state_snapshot>New summary</state_snapshot>' },
+                ],
+              },
+            },
+          ],
+        } as GenerateContentResponse);
+
+      const result = await service.compress(
+        mockChat,
+        mockPromptId,
+        true,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(result.info.compressionStatus).toBe(CompressionStatus.COMPRESSED);
+      const userMessages = result.newHistory!.filter((c) => c.role === 'user');
+      expect(userMessages).toHaveLength(3); // New summary plus exactly two requests.
+      expect(userMessages.slice(1)).toEqual([first, latest]);
+    });
+
+    it('rejects compression when retained requests exceed the existing token-count guard', async () => {
+      setActiveContextWindow(8192);
+      const history: Content[] = [
+        {
+          role: 'user',
+          parts: [{ text: 'Verify with `node --test`. ' + 'x'.repeat(4000) }],
+        },
+        { role: 'model', parts: [{ text: 'Earlier reply.' }] },
+        { role: 'user', parts: [{ text: 'Do not edit tests.' }] },
+        { role: 'model', parts: [{ text: 'Continuing.' }] },
+      ];
+      const original = JSON.stringify(history);
+      vi.mocked(mockChat.getHistory).mockReturnValue(history);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(100);
+      vi.mocked(mockConfig.getBaseLlmClient().generateContent)
+        .mockReset()
+        .mockResolvedValue({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '<state_snapshot>Fix add</state_snapshot>' }],
+              },
+            },
+          ],
+        } as GenerateContentResponse);
+
+      const result = await service.compress(
+        mockChat,
+        mockPromptId,
+        true,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(result.info.compressionStatus).toBe(
+        CompressionStatus.COMPRESSION_FAILED_INFLATED_TOKEN_COUNT,
+      );
+      expect(result.newHistory).toBeNull();
+      expect(JSON.stringify(history)).toBe(original);
+    });
+
     it('falls back to bounded tool history when the summarizer fails, preserving user requests', async () => {
       setActiveContextWindow(8192);
       vi.mocked(tokenLimit).mockReturnValue(8192);
@@ -599,9 +806,13 @@ describe('ChatCompressionService', () => {
       expect(h[0].parts![0].text).toBe(
         `${LOCAL_SUMMARY_PREAMBLE}\n\n<state_snapshot>s</state_snapshot>`,
       );
-      // No acknowledgement: the kept part starts with the next tool call.
-      expect(h[1].role).toBe('model');
-      expect(h[1].parts![0].functionCall).toBeDefined();
+      // Gemmo: the original request is retained before the kept tool exchanges.
+      expect(h).toContainEqual(history[0]);
+      const firstCall = h.findIndex((c) =>
+        c.parts?.some((p) => p.functionCall),
+      );
+      expect(firstCall).toBeGreaterThan(0);
+      expect(h[firstCall + 1].parts![0].functionResponse).toBeDefined();
       // Every kept call still has its response.
       const calls = h.filter((c) =>
         c.parts?.some((p) => p.functionCall),
