@@ -121,6 +121,14 @@ lets it retain the first and latest requests verbatim while keeping multipart
 requests together. Turns containing tool responses are never split into pinned
 instructions. Existing token guards, cancellation and run limits still apply.
 
+Before a local request overflows, the client tries reclaiming older tool output.
+If that is insufficient, it can offload pending tool responses to local
+temporary files and send bounded excerpts with file notices. It preserves
+non-tool parts and call IDs, then counts the whole request again. Failure to
+save or fit the result keeps the existing overflow stop; cancellation and run
+limits are checked before inference. Managed-history rendering keeps its own
+budgeting path.
+
 ## Configuration precedence
 
 CLI flags → environment variables → system settings (overrides) → project

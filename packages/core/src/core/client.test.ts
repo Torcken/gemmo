@@ -22,6 +22,7 @@ import {
   type ContentGeneratorConfig,
 } from './contentGenerator.js';
 import { GeminiChat } from './geminiChat.js';
+import { createUserContent } from './genaiRuntime.js';
 import type { Config } from '../config/config.js';
 import type { AgentLoopContext } from '../config/agent-loop-context.js';
 import {
@@ -1520,6 +1521,226 @@ describe('Gemini Client (client.ts)', () => {
               }),
             );
           }
+        },
+      );
+
+      // Gemmo: a first large read has no older tool output to reclaim. The
+      // pending result must fit before it can enter history or be summarized.
+      it('offloads an oversized first tool result and continues with a bounded notice', async () => {
+        history.splice(2);
+        vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(5282);
+        const output = 'vendor source line\n'.repeat(1000);
+        const pending: Part[] = [
+          {
+            functionResponse: {
+              id: 'read-1',
+              name: 'read_file',
+              response: { output },
+            },
+          },
+        ];
+        const before = JSON.stringify({ history, pending });
+        expect(estimateTokenCountSync(pending)).toBeGreaterThan(8192 - 5282);
+
+        const events = await fromAsync(
+          client.sendMessageStream(
+            pending,
+            controller.signal,
+            'overflow-first-tool-result',
+          ),
+        );
+
+        expect(events).not.toContainEqual(
+          expect.objectContaining({
+            type: GeminiEventType.ContextWindowWillOverflow,
+          }),
+        );
+        expect(mockTurnRunFn).toHaveBeenCalledTimes(1);
+        const sent = createUserContent(mockTurnRunFn.mock.calls[0][1]).parts!;
+        expect(estimateTokenCountSync(sent)).toBeLessThanOrEqual(8192 - 5282);
+        expect(sent).toHaveLength(1);
+        expect(sent[0].functionResponse).toMatchObject({
+          id: 'read-1',
+          name: 'read_file',
+        });
+        const response = sent[0].functionResponse!.response;
+        expect(response).toEqual({
+          output: expect.stringContaining('Output too large'),
+        });
+        expect(response).toEqual({
+          output: expect.stringContaining('/tmp/old-tool-output.txt'),
+        });
+        expect(
+          fileUtils.saveTruncatedToolOutput,
+        ).toHaveBeenCalledExactlyOnceWith(output, 'read_file', 1, '/test/temp');
+        expect(chat.setHistory).not.toHaveBeenCalled();
+        expect(client.tryCompressChat).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify({ history, pending })).toBe(before);
+      });
+
+      it('preserves pending user text and every call ID when bounding a result batch', async () => {
+        history.splice(2);
+        history[1].parts!.push({
+          functionCall: {
+            id: 'read-2',
+            name: 'read_file',
+            args: { file_path: 'math.js' },
+          },
+        });
+        vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(5282);
+        const text = { text: 'Do not change tests or the public API.' };
+        const small = {
+          functionResponse: {
+            id: 'read-2',
+            name: 'read_file',
+            response: { output: 'Small result' },
+          },
+        };
+        const pending: Part[] = [
+          text,
+          {
+            functionResponse: {
+              id: 'read-1',
+              name: 'read_file',
+              response: { output: 'large output\n'.repeat(1500) },
+            },
+          },
+          small,
+        ];
+        const before = JSON.stringify({ history, pending });
+        const events = await fromAsync(
+          client.sendMessageStream(
+            pending,
+            controller.signal,
+            'overflow-pending-batch',
+          ),
+        );
+        expect(events).not.toContainEqual(
+          expect.objectContaining({
+            type: GeminiEventType.ContextWindowWillOverflow,
+          }),
+        );
+        expect(mockTurnRunFn).toHaveBeenCalledTimes(1);
+        const sent = createUserContent(mockTurnRunFn.mock.calls[0][1]).parts!;
+        expect(sent).toHaveLength(3);
+        expect(sent[0]).toEqual(text);
+        expect(sent[1].functionResponse).toMatchObject({
+          id: 'read-1',
+          name: 'read_file',
+        });
+        expect(sent[2]).toEqual(small);
+        expect(estimateTokenCountSync(sent)).toBeLessThanOrEqual(8192 - 5282);
+        expect(fileUtils.saveTruncatedToolOutput).toHaveBeenCalledTimes(1);
+        expect(chat.setHistory).not.toHaveBeenCalled();
+        expect(JSON.stringify({ history, pending })).toBe(before);
+      });
+
+      it.each([
+        'offload error',
+        'notice cannot fit',
+        'oversized user text',
+        'managed history',
+        'nonlocal',
+      ])(
+        'stops safely when a pending result cannot be bounded: %s',
+        async (cause) => {
+          history.splice(2);
+          vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(
+            cause === 'notice cannot fit' ? 8190 : 5282,
+          );
+          const pending: Part[] = [
+            {
+              functionResponse: {
+                id: 'read-1',
+                name: 'read_file',
+                response: { output: 'large output\n'.repeat(1500) },
+              },
+            },
+          ];
+          if (cause === 'offload error') {
+            vi.mocked(fileUtils.saveTruncatedToolOutput).mockRejectedValue(
+              new Error('Disk full'),
+            );
+          }
+          if (cause === 'oversized user text')
+            pending.unshift({ text: 'Keep this verbatim. '.repeat(2000) });
+          if (cause === 'managed history') {
+            vi.mocked(mockConfig.getContextManagementConfig).mockReturnValue({
+              ...mockConfig.getContextManagementConfig(),
+              enabled: true,
+            });
+            vi.spyOn(
+              client['agentHistoryProvider'],
+              'manageHistory',
+            ).mockResolvedValue(history);
+          }
+          if (cause === 'nonlocal') setActiveContextWindow(undefined);
+          const before = JSON.stringify({ history, pending });
+          const events = await fromAsync(
+            client.sendMessageStream(
+              pending,
+              controller.signal,
+              'overflow-pending-no-room',
+            ),
+          );
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              type: GeminiEventType.ContextWindowWillOverflow,
+            }),
+          );
+          expect(mockTurnRunFn).not.toHaveBeenCalled();
+          expect(chat.setHistory).not.toHaveBeenCalled();
+          expect(JSON.stringify({ history, pending })).toBe(before);
+          expect(
+            vi.mocked(fileUtils.saveTruncatedToolOutput).mock.calls.length,
+          ).toBeLessThanOrEqual(1);
+        },
+      );
+
+      it.each(['cancelled', 'expired'])(
+        'does not invoke inference when pending-result offload leaves the run %s',
+        async (state) => {
+          history.splice(2);
+          vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(5282);
+          let now = 0;
+          vi.spyOn(Date, 'now').mockImplementation(() => now);
+          mockConfig.getMaxPromptDurationMs = vi.fn().mockReturnValue(10);
+          vi.mocked(fileUtils.saveTruncatedToolOutput).mockImplementation(
+            async () => {
+              if (state === 'cancelled') controller.abort();
+              else now = 11;
+              return { outputFile: '/tmp/pending-tool-output.txt' };
+            },
+          );
+          const pending: Part[] = [
+            {
+              functionResponse: {
+                id: 'read-1',
+                name: 'read_file',
+                response: { output: 'large output\n'.repeat(1500) },
+              },
+            },
+          ];
+          const before = JSON.stringify({ history, pending });
+          const events = await fromAsync(
+            client.sendMessageStream(
+              pending,
+              controller.signal,
+              'overflow-pending-limited',
+            ),
+          );
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              type:
+                state === 'cancelled'
+                  ? GeminiEventType.UserCancelled
+                  : GeminiEventType.AgentExecutionStopped,
+            }),
+          );
+          expect(mockTurnRunFn).not.toHaveBeenCalled();
+          expect(chat.setHistory).not.toHaveBeenCalled();
+          expect(fileUtils.saveTruncatedToolOutput).toHaveBeenCalledTimes(1);
+          expect(JSON.stringify({ history, pending })).toBe(before);
         },
       );
 

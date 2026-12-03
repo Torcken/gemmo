@@ -639,13 +639,13 @@ export class GeminiClient {
 
     // Estimate tokens. For text-only requests, we estimate based on character length.
     // For requests with non-text parts (like images, tools), we use the countTokens API.
-    const estimatedRequestTokenCount = await calculateRequestTokenCount(
+    let estimatedRequestTokenCount = await calculateRequestTokenCount(
       request,
       this.getContentGeneratorOrFail(),
       modelForLimitCheck,
     );
 
-    // Gemmo: one deterministic recovery, with no summary call or recursive turn.
+    // Gemmo: deterministic recovery, with no extra summary call or recursive turn.
     // Managed API history has its own budget/override and must not be rewritten here.
     let recoveredHistory: Content[] | undefined;
     if (
@@ -681,6 +681,44 @@ export class GeminiClient {
         if (saved > 0 && estimatedRequestTokenCount <= recoveredRemaining) {
           recoveredHistory = truncated;
           remainingTokenCount = recoveredRemaining;
+        }
+      }
+
+      // Gemmo: a first large tool result is still pending, so history reduction
+      // cannot help it. Offload only tool responses, preserving user text and
+      // call IDs; count the notice too, and stop if this single pass cannot fit.
+      if (estimatedRequestTokenCount > remainingTokenCount) {
+        const pending = createUserContent(request);
+        const pendingToolTokens = estimateTokenCountSync(
+          (pending.parts ?? []).filter((part) => !!part.functionResponse),
+        );
+        const pendingToolBudget =
+          pendingToolTokens + remainingTokenCount - estimatedRequestTokenCount;
+        if (pendingToolTokens > 0 && pendingToolBudget > 0) {
+          const [bounded] = await truncateHistoryToBudget(
+            [pending],
+            this.config,
+            {
+              toolTokens: pendingToolBudget,
+              maxOutputChars: Math.min(
+                this.config.getTruncateToolOutputThreshold(),
+                Math.max(1, Math.floor(pendingToolBudget * 2)),
+              ),
+            },
+          );
+          const boundedRequest = bounded.parts ?? [];
+          const boundedTokens = await calculateRequestTokenCount(
+            boundedRequest,
+            this.getContentGeneratorOrFail(),
+            modelForLimitCheck,
+          );
+          if (
+            boundedTokens < estimatedRequestTokenCount &&
+            boundedTokens <= remainingTokenCount
+          ) {
+            request = boundedRequest;
+            estimatedRequestTokenCount = boundedTokens;
+          }
         }
       }
     }
