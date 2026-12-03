@@ -115,6 +115,12 @@ commands are shown; combined checks are evaluated separately. Previewing never
 runs safety checkers or changes approvals. The scheduler checks live policy and
 runs the real safety checkers when a command is actually requested.
 
+Local history compression separates generated environment, hook and summary
+parts from request parts after consecutive user turns have been merged. This
+lets it retain the first and latest requests verbatim while keeping multipart
+requests together. Turns containing tool responses are never split into pinned
+instructions. Existing token guards, cancellation and run limits still apply.
+
 ## Configuration precedence
 
 CLI flags → environment variables → system settings (overrides) → project

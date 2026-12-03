@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { Content, GenerateContentResponse } from '@google/genai';
+import type { Content, GenerateContentResponse, Part } from '@google/genai';
 import type { Config } from '../config/config.js';
 import type { GeminiChat } from '../core/geminiChat.js';
 import { type ChatCompressionInfo, CompressionStatus } from '../core/turn.js';
@@ -514,6 +514,43 @@ export async function truncateHistoryToBudget(
   return truncatedHistory;
 }
 
+/**
+ * Gemmo: the chat getter coalesces consecutive user turns. Separate generated
+ * context at preserved part boundaries so it cannot hide a real request from
+ * pinning. Keep multipart requests together and never split tool-response turns.
+ */
+function separateGeneratedContext(history: Content[]): Content[] {
+  return history.flatMap((content) => {
+    if (
+      content.role !== 'user' ||
+      !content.parts?.length ||
+      content.parts.some((part) => part.functionResponse || part.functionCall)
+    ) {
+      return [content];
+    }
+    const separated: Content[] = [];
+    let requestParts: Part[] | undefined;
+    for (const part of content.parts) {
+      const generated = [
+        LOCAL_SUMMARY_PREAMBLE,
+        '<session_context>',
+        '<hook_context>',
+      ].some((prefix) => part.text?.trimStart().startsWith(prefix));
+      if (generated) {
+        requestParts = undefined;
+        separated.push({ ...content, parts: [part] });
+      } else {
+        if (!requestParts) {
+          requestParts = [];
+          separated.push({ ...content, parts: requestParts });
+        }
+        requestParts.push(part);
+      }
+    }
+    return separated;
+  });
+}
+
 export class ChatCompressionService {
   async compress(
     chat: GeminiChat,
@@ -530,7 +567,9 @@ export class ChatCompressionService {
     summaryFailed?: boolean;
   }> {
     abortSignal?.throwIfAborted();
-    const curatedHistory = chat.getHistory(true);
+    const local = getActiveContextWindow() !== undefined;
+    const history = chat.getHistory(true);
+    const curatedHistory = local ? separateGeneratedContext(history) : history;
 
     // Regardless of `force`, don't do anything if the history is empty.
     if (curatedHistory.length === 0) {
@@ -611,7 +650,6 @@ export class ChatCompressionService {
     };
     if (hasFailedCompressionAttempt && !force) return truncationFallback();
 
-    const local = getActiveContextWindow() !== undefined;
     const requestIndices = local
       ? curatedHistory.flatMap((content, index) => {
           if (
