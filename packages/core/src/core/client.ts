@@ -1426,6 +1426,22 @@ export class GeminiClient {
     // before the model is chosen would result in an error.
     const model = this._getActiveModelForCurrentTurn();
 
+    // Gemmo: restarting a chat or calling setHistory counts history alone.
+    // Preserve the prior full-prompt estimate's fixed cost across either reset,
+    // including manual compression before the next processTurn budget check.
+    const local = getActiveContextWindow() !== undefined;
+    const promptOverhead = local
+      ? Math.max(
+          0,
+          this.getChat().getLastPromptTokenCount() -
+            estimateTokenCountSync(
+              this.getChat()
+                .getHistory()
+                .flatMap((content) => content.parts ?? []),
+            ),
+        )
+      : 0;
+
     const { newHistory, info, summaryFailed } =
       await this.compressionService.compress(
         this.getChat(),
@@ -1461,17 +1477,29 @@ export class GeminiClient {
         }
 
         this.chat = await this.startChat(newHistory, resumedData);
-        this.updateTelemetryTokenCount();
       }
     } else if (info.compressionStatus === CompressionStatus.CONTENT_TRUNCATED) {
       if (newHistory) {
         // We truncated content to save space, but summarization is still "failed".
         // We update the chat context directly without resetting the failure flag.
         this.getChat().setHistory(newHistory);
-        this.updateTelemetryTokenCount();
         // We don't reset the chat session fully like in COMPRESSED because
         // this is a lighter-weight intervention.
       }
+    }
+
+    if (
+      newHistory &&
+      (info.compressionStatus === CompressionStatus.COMPRESSED ||
+        info.compressionStatus === CompressionStatus.CONTENT_TRUNCATED)
+    ) {
+      if (local) {
+        const chat = this.getChat();
+        chat.setPromptTokenCountEstimate(
+          chat.getLastPromptTokenCount() + promptOverhead,
+        );
+      }
+      this.updateTelemetryTokenCount();
     }
 
     return info;

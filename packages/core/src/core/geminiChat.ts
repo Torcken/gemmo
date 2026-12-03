@@ -1788,6 +1788,14 @@ export class GeminiChat {
   }
 
   /**
+   * Gemmo: restore full-prompt accounting after a history-only reset. The next
+   * successful model response replaces this estimate with reported usage.
+   */
+  setPromptTokenCountEstimate(tokens: number): void {
+    this.lastPromptTokenCount = Math.max(0, tokens);
+  }
+
+  /**
    * Gets the chat recording service instance.
    */
   getChatRecordingService(): ChatRecordingService {

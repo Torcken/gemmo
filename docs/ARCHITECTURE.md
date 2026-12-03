@@ -120,6 +120,10 @@ parts from request parts after consecutive user turns have been merged. This
 lets it retain the first and latest requests verbatim while keeping multipart
 requests together. Turns containing tool responses are never split into pinned
 instructions. Existing token guards, cancellation and run limits still apply.
+When a local compression restart or truncation resets the counter to history
+size, the client restores the prior estimate of fixed prompt overhead before
+checking the next request. This also applies to manual compression. The next
+successful model response replaces the estimate with reported usage.
 
 Before a local request overflows, the client tries reclaiming older tool output.
 If that is insufficient, it can offload pending tool responses to local

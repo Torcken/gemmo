@@ -1744,6 +1744,159 @@ describe('Gemini Client (client.ts)', () => {
         },
       );
 
+      // Gemmo: compression creates a real chat whose initial counter includes
+      // history alone. A full-prompt budget must survive that restart.
+      it.each([false, true])(
+        'bounds a large pending result immediately after a compression restart (manual: %s)',
+        async (manual) => {
+          const call: Content = {
+            role: 'model',
+            parts: [
+              {
+                functionCall: {
+                  id: 'pending-read',
+                  name: 'read_file',
+                  args: { file_path: 'vendor.js' },
+                },
+              },
+            ],
+          };
+          history.push(call);
+          vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(7000);
+          const overhead =
+            7000 -
+            estimateTokenCountSync(history.flatMap((c) => c.parts ?? []));
+          const compressed: Content[] = [
+            history[0],
+            { role: 'model', parts: [{ text: 'Inspection continues.' }] },
+            call,
+          ];
+          const restarted = new GeminiChat(
+            mockConfig,
+            'System instructions',
+            [],
+            compressed,
+          );
+          const historyOnlyTokens = restarted.getLastPromptTokenCount();
+          const pending: Part[] = [
+            {
+              functionResponse: {
+                id: 'pending-read',
+                name: 'read_file',
+                response: { output: 'vendor source line\n'.repeat(1000) },
+              },
+            },
+          ];
+          expect(estimateTokenCountSync(pending)).toBeGreaterThan(
+            8192 - historyOnlyTokens - overhead,
+          );
+          expect(estimateTokenCountSync(pending)).toBeLessThan(
+            8192 - historyOnlyTokens,
+          );
+          chat.getChatRecordingService = vi.fn().mockReturnValue({
+            getConversation: () => null,
+            getConversationFilePath: () => null,
+          });
+          vi.mocked(client.tryCompressChat).mockRestore();
+          vi.spyOn(ChatCompressionService.prototype, 'compress')
+            .mockResolvedValueOnce({
+              newHistory: compressed,
+              info: {
+                originalTokenCount: 7000,
+                newTokenCount: historyOnlyTokens,
+                compressionStatus: CompressionStatus.COMPRESSED,
+              },
+            })
+            .mockResolvedValue({
+              newHistory: null,
+              info: {
+                originalTokenCount: historyOnlyTokens,
+                newTokenCount: historyOnlyTokens,
+                compressionStatus: CompressionStatus.NOOP,
+              },
+            });
+          vi.spyOn(client, 'startChat').mockResolvedValue(restarted);
+          const before = JSON.stringify({ history, pending });
+
+          if (manual) await client.tryCompressChat('manual-compression', true);
+          const events = await fromAsync(
+            client.sendMessageStream(
+              pending,
+              controller.signal,
+              'post-compression-budget',
+            ),
+          );
+
+          expect(events).not.toContainEqual(
+            expect.objectContaining({
+              type: GeminiEventType.ContextWindowWillOverflow,
+            }),
+          );
+          expect(mockTurnRunFn).toHaveBeenCalledTimes(1);
+          const sent = createUserContent(mockTurnRunFn.mock.calls[0][1]).parts!;
+          expect(
+            estimateTokenCountSync(sent) + historyOnlyTokens + overhead,
+          ).toBeLessThanOrEqual(8192);
+          expect(sent[0].functionResponse).toMatchObject({
+            id: 'pending-read',
+            name: 'read_file',
+            response: { output: expect.stringContaining('Output too large') },
+          });
+          expect(restarted.getLastPromptTokenCount()).toBe(
+            historyOnlyTokens + overhead,
+          );
+          expect(fileUtils.saveTruncatedToolOutput).toHaveBeenCalledTimes(1);
+          expect(JSON.stringify({ history, pending })).toBe(before);
+        },
+      );
+
+      it('preserves fixed prompt cost when a failed summary truncates history instead of restarting', async () => {
+        const realChat = new GeminiChat(
+          mockConfig,
+          'System instructions',
+          [],
+          history,
+        );
+        realChat.setPromptTokenCountEstimate(7000);
+        client['chat'] = realChat;
+        const original = JSON.stringify(history);
+        const overhead =
+          7000 - estimateTokenCountSync(history.flatMap((c) => c.parts ?? []));
+        const truncated: Content[] = [
+          history[0],
+          { role: 'model', parts: [{ text: 'Shortened history.' }] },
+        ];
+        const truncatedTokens = estimateTokenCountSync(
+          truncated.flatMap((c) => c.parts ?? []),
+        );
+        vi.mocked(client.tryCompressChat).mockRestore();
+        vi.spyOn(
+          ChatCompressionService.prototype,
+          'compress',
+        ).mockResolvedValue({
+          newHistory: truncated,
+          summaryFailed: true,
+          info: {
+            originalTokenCount: 7000,
+            newTokenCount: truncatedTokens,
+            compressionStatus: CompressionStatus.CONTENT_TRUNCATED,
+          },
+        });
+        const startChat = vi.spyOn(client, 'startChat');
+
+        await client.tryCompressChat('failed-summary-budget');
+
+        expect(startChat).not.toHaveBeenCalled();
+        expect(realChat.getLastPromptTokenCount()).toBe(
+          overhead + truncatedTokens,
+        );
+        expect(
+          uiTelemetryService.setLastPromptTokenCount,
+        ).toHaveBeenLastCalledWith(overhead + truncatedTokens);
+        expect(client['hasFailedCompressionAttempt']).toBe(true);
+        expect(JSON.stringify(history)).toBe(original);
+      });
+
       it('keeps the complete pending tool result and its matching call', async () => {
         const call: Content = {
           role: 'model',

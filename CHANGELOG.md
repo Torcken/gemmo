@@ -8,6 +8,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Local compression carries the prior estimated system/tool prompt cost across
+  chat restarts and truncation fallback. Automatic and manual compression no
+  longer treat history-only token counts as the full prompt budget before a
+  pending result is checked. New model usage replaces the restored estimate.
+
 - Generated project-command hints include only commands currently allowed by a
   read-only policy preview. Commands needing approval or unresolved safety
   checks are omitted, and combined check commands are evaluated separately.
