@@ -55,6 +55,18 @@ status + body, in-band error frames), byte-level chunking, delays, first-byte
 latency and connection truncation, and records every request so tests assert on
 exactly what was sent to the model.
 
+`e2e/compression-budget.e2e.test.ts` drives two structured reads through the
+compiled CLI. Scripted usage counters trigger automatic compression before a
+large pending result is sent. The test checks the actual outgoing request for
+the original constraint, matching tool-call IDs and bounded output, including
+the system prompt and tool definitions in an ASCII wire-size bound. It also
+verifies that the full output is saved locally. This is a deterministic protocol
+regression, not evidence of real-model task reliability. Run it after building:
+
+```bash
+npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
+```
+
 ## Security regression tests
 
 Each lives next to the code it guards, with a comment naming the threat:

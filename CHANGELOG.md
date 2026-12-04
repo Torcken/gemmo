@@ -6,6 +6,12 @@ All notable changes to Gemmo are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Compiled-CLI regression for compression followed by a large file read. It
+  checks the outgoing bounded result, full output saved locally, original
+  request retention and matching tool-call IDs against mock Ollama.
+
 ### Fixed
 
 - Local compression carries the prior estimated system/tool prompt cost across
