@@ -1,15 +1,54 @@
 # Releasing
 
-Publication stays a maintainer action. The tag-triggered `Release artifact`
-workflow runs CI, verifies the clean tag, packs through the normal prepack
-lifecycle and retains the exact tested tarball, SHA-256 checksum and workspace
-SBOM. It does not publish to npm or replace remote history.
+The tag-triggered `Release artifact` workflow runs CI, verifies the clean tag,
+packs through the normal prepack lifecycle and retains the exact tested tarball,
+SHA-256 checksum and workspace SBOM. An optional publish job downloads that
+same-run immutable artifact, checks its checksum and packed identity, then
+publishes it with provenance after approval through the `npm` environment.
+Prereleases always use `next`; stable releases use `latest`. No rebuild or
+source lifecycle script runs in the publishing job.
 
 Release verification calls CI with `full: true`, making the macOS provider,
 security and end-to-end checks mandatory even when the caller is a tag push.
 Ordinary branch pushes keep the cheaper Linux-only behavior. Local development
 and release builds require Node.js 22 or newer; `npm ci` installs dependencies
 and Git hooks, while the build/bundle steps below produce the runnable artifact.
+The artifact and publishing runners disable npm caching and use separate fresh
+cache directories. Verification-only CI jobs can still use their test caches.
+
+## GitHub and npm setup
+
+Publishing is disabled until the repository Actions variable
+`NPM_PUBLISH_ENABLED` is set to the exact string `true`. Keep it unset while
+configuring these account-side requirements:
+
+1. In GitHub Settings → Environments, create `npm`. Require release reviewers,
+   disable administrator bypass, and restrict deployment to selected **tags**
+   matching `v*` (no branch rule). Enable prevention of self-review when another
+   maintainer is available. The YAML environment reference alone does not create
+   an approval rule; configure and verify the rules before enabling publishing.
+   See
+   [GitHub environment protection](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+2. In the npm `gemmo` package settings, add a GitHub Actions trusted publisher:
+   owner `Torcken`, repository `gemmo`, workflow filename `release.yml`,
+   environment `npm`. Allow direct `npm publish`. These values must match the
+   actual public repository exactly, including the case of `repository.url` in
+   `package.json`; correct the source URL before releasing from another repo. No
+   npm token secret is used. See
+   [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+3. Confirm repository visibility and account support for required reviewers and
+   [npm provenance](https://docs.npmjs.com/generating-provenance-statements/).
+   The workflow uses a GitHub-hosted Linux runner, Node 24 and pinned npm
+   12.2.3; npm OIDC requires npm 11.5.1+ and Node 22.14+. Keep the pinned
+   publishing CLI current when maintaining the workflow.
+4. Set the repository Actions variable `NPM_PUBLISH_ENABLED=true` only after the
+   environment protections and npm trust configuration are ready. Removing it
+   disables future publish jobs while artifact verification remains usable.
+
+These settings are maintained in GitHub/npm accounts and cannot be established
+by checking in the workflow. No package has been published merely by adding this
+configuration. The first approved release must confirm OIDC and provenance end
+to end; local tests use fake npm executables and never publish.
 
 ## Versioning
 
@@ -55,17 +94,32 @@ pair; manual compatibility reports supplement automated results.
    the tag only after resolving the unrelated `origin/main` history
    deliberately; never use `git push --mirror` or replace remote history as a
    routine release step.
-9. Publish (manual, with the maintainer's npm login and 2FA): the root
-   `package.json` has `"private": false` (workspace packages stay private). The
-   package name is `gemmo`: before the first publication `npm view gemmo` must
-   report that it does not exist, afterwards that you own it. Run
-   `npm publish <tested-tarball.tgz> --access public --tag <tag>`: npm requires
-   an explicit tag for pre-releases; `latest` while there is no stable release,
-   `next` afterwards. Do not publish while `npm audit --omit=dev` reports
-   critical or high issues in bundled code that are not assessed in
-   docs/SECURITY.md.
+9. Wait for the tag's `Release artifact` run to pass full verification and
+   produce its artifact. Review the retained integration log, checksum and SBOM,
+   then approve the `npm` environment job. Only enable/approve publication after
+   reviewing ownership and the audit: do not publish with unaddressed critical
+   or high issues in bundled code. The job verifies the version/tag, repository,
+   checksum and packed manifest, then publishes that tarball with
+   `--provenance --ignore-scripts --access public`. It selects `next` for every
+   alpha/beta/RC, even before a stable release exists. A manual workflow run
+   must select the matching release **tag**, not a branch, to publish. A rerun
+   after successful publication fails on the existing npm version; investigate
+   failures before approving another run rather than changing artifacts.
 10. Create the GitHub release with the changelog section, the SBOM and the
-    real-model smoke results.
+    real-model smoke results. Verify the npm package page links to this source
+    commit/workflow through provenance and that its dist-tag is correct.
+
+For an offline check of downloaded artifacts, with the matching source checked
+out, run the following without `--publish` (the default only checks):
+
+```bash
+GITHUB_REF="refs/tags/v<version>" GITHUB_REPOSITORY=Torcken/gemmo \
+  node scripts/gemmo/publish-artifact.js /path/to/downloaded-artifact
+```
+
+The checksum checks file integrity, not origin. In CI, origin is bound by the
+artifact job dependency and the uploaded artifact ID from the same workflow run.
+The publish job receives the OIDC permission; the build/test jobs do not.
 
 ## Rollback
 
@@ -78,5 +132,7 @@ Alpha.2 and alpha.3 were published without matching clean source tags. Preserve
 that limitation in the changelog; do not invent tags for the current tree. Use a
 new version for the next release. Package smoke validates the normal prepack
 lifecycle; `prepublishOnly` additionally enforces `release:check` for directory
-publication. npm provenance remains pending: it requires a trusted CI publishing
-identity. A tarball checksum or workspace SBOM is not a provenance attestation.
+publication. The protected OIDC publishing path now supports provenance for new
+releases once the account-side setup above is complete and exercised. This does
+not retroactively attest historical releases. A tarball checksum or workspace
+SBOM is not a provenance attestation.

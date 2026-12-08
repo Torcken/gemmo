@@ -23,6 +23,10 @@ link to the CI run) next to each box in the release PR.
       `NOTICE`, `package.json`.
 - [ ] Package name availability and ownership confirmed (`npm view <name>`);
       repository URL added to the root `package.json`.
+- [ ] GitHub `npm` environment requires reviewers, disallows administrator
+      bypass and permits only `v*` tags. npm trusted publisher matches the repo,
+      `release.yml` and `npm` environment, with direct publishing allowed. Only
+      then enable `NPM_PUBLISH_ENABLED=true`; see [RELEASING.md](RELEASING.md).
 - [ ] No Google logos or Gemini product branding in user-facing output:
       `gemmo --help`, startup screen, `/help`, `doctor` (manual review).
 - [ ] GitHub private vulnerability reporting enabled (SECURITY.md relies on it).
@@ -41,6 +45,11 @@ link to the CI run) next to each box in the release PR.
 - [ ] `node scripts/gemmo/pack-smoke.js` passes.
 - [ ] Real-model smoke test passes with `gemma4:12b` and `gemma4:e4b` on at
       least one machine; results JSON attached.
+- [ ] Review the release artifact's integration log, SBOM and checksum before
+      approving the `npm` job. Confirm that its downloaded artifact ID comes
+      from the successful build in this run; publishing never rebuilds.
+- [ ] After publication, npm provenance points at the expected source/workflow.
+      Prereleases use `next`; stable releases use `latest`. Record the run URL.
 
 ## Security and privacy
 

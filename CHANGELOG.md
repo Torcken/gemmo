@@ -8,6 +8,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Added
 
+- Opt-in release publication through the protected GitHub `npm` environment
+  using OIDC and npm provenance. The publish job verifies and publishes the
+  exact tested artifact; prereleases use `next`, stable versions use `latest`.
+  Release runners disable dependency caches. Account-side setup and approval
+  requirements are documented in the release guide.
 - Compiled-CLI regression for compression followed by a large file read. It
   checks the outgoing bounded result, full output saved locally, original
   request retention and matching tool-call IDs against mock Ollama.
