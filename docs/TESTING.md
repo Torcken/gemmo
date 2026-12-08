@@ -22,7 +22,12 @@ npm run verify:offline
 # Package smoke test: bundle, npm pack, install into a temp prefix, launch
 node scripts/gemmo/pack-smoke.js
 
-# Container sandbox, gated (needs podman/docker and `npm run build:sandbox`)
+# Container sandbox: dedicated Linux CI job; also runnable locally
+npm run build:sandbox
+node scripts/gemmo/container-context-check.js
+node scripts/gemmo/container-smoke.js
+GEMMO_SANDBOX_E2E=docker npm run test:e2e:sandbox
+# For Podman, use GEMINI_SANDBOX=podman for build/context/smoke, then:
 GEMMO_SANDBOX_E2E=podman npm run test:e2e:sandbox
 
 # Real model smoke test (optional, local Ollama + Gemma 4 required)
@@ -49,12 +54,21 @@ coverage temp directory and can crash each other.
 | Offline     | `scripts/verify-offline.sh`                             | Same e2e suite with no network interface except loopback                                                       |
 | Real model  | `e2e/real-model.smoke.e2e.test.ts`                      | Your local Ollama and a real Gemma 4 model                                                                     |
 | Evals       | `evals/gemmo/` (`npm run eval:gemmo`)                   | Your local Ollama; 17 tasks scored by deterministic checkers (hidden tests, diffs), pass rates per model       |
-| Sandbox     | `e2e/sandbox.e2e.test.ts` (gated)                       | `gemmo --sandbox` in a real container, mock daemon on a random host port via the Ollama bridge                 |
+| Sandbox     | `e2e/sandbox.e2e.test.ts` (dedicated Docker CI job)     | `gemmo --sandbox` in a real container, mock daemon on a random host port via the Ollama bridge                 |
 
 The mock daemon can script text, tool calls (`toolCallFrame`), errors (HTTP
 status + body, in-band error frames), byte-level chunking, delays, first-byte
 latency and connection truncation, and records every request so tests assert on
 exactly what was sent to the model.
+
+The container job builds from source using the normal `build:sandbox` helper.
+The image smoke runs without networking and checks the package version, non-root
+user, legal/policy assets and a real native PTY. The context check uses a
+scratch build to export Docker's actual filtered context: harmless root/nested
+`.env` and root transcript canaries must be absent, along with generated
+artifacts and local state. Temporary canaries are removed even on failure. An
+explicit `GEMMO_SANDBOX_E2E=docker|podman` request fails if the image/runtime is
+missing; only an unset variable skips the sandbox integration test.
 
 `e2e/compression-budget.e2e.test.ts` drives two structured reads through the
 compiled CLI. Scripted usage counters trigger automatic compression before a

@@ -7,7 +7,7 @@
 /**
  * Gated end-to-end test of the container sandbox (`--sandbox`) with the mock
  * Ollama daemon. Needs a container runtime and the locally built image, so it
- * never runs in ordinary CI:
+ * runs in the dedicated Linux container CI job (ordinary unit/E2E runs skip it):
  *
  *   npm run build && npm run build:sandbox
  *   GEMMO_SANDBOX_E2E=podman npm run test:e2e:sandbox   (or =docker)
@@ -34,14 +34,14 @@ const IMAGE = 'gemmo-sandbox:local';
 /** Returns a skip reason, or undefined when the test can run. */
 function skipReason(): string | undefined {
   if (!RUNTIME) return 'set GEMMO_SANDBOX_E2E=podman|docker to run';
-  try {
-    const id = execFileSync(RUNTIME, ['images', '-q', IMAGE], {
-      encoding: 'utf8',
-    }).trim();
-    if (!id) return `${IMAGE} not built (npm run build:sandbox)`;
-  } catch (e) {
-    return `${RUNTIME} unavailable: ${(e as Error).message}`;
-  }
+  if (!['docker', 'podman'].includes(RUNTIME))
+    throw new Error('GEMMO_SANDBOX_E2E must be docker or podman.');
+  // An explicit request must fail when prerequisites are missing; CI must never
+  // report a skipped container test as successful image verification.
+  const id = execFileSync(RUNTIME, ['images', '-q', IMAGE], {
+    encoding: 'utf8',
+  }).trim();
+  if (!id) throw new Error(`${IMAGE} not built (npm run build:sandbox)`);
   return undefined;
 }
 

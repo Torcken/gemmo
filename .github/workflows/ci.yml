@@ -133,6 +133,31 @@ jobs:
       - name: 'Package smoke test (npm pack + launch)'
         run: 'node scripts/gemmo/pack-smoke.js'
 
+  container:
+    name: 'Sandbox image (Docker, Linux)'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 30
+    steps:
+      - uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' # v6
+      - uses: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' # v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: 'npm ci'
+      - run: 'npm run build'
+      - name: 'Build sandbox from clean source'
+        run: 'npm run build:sandbox'
+        env:
+          GEMINI_SANDBOX: 'docker'
+      - name: 'Installed image smoke (network disabled)'
+        run: 'node scripts/gemmo/container-smoke.js'
+      - name: 'Build context excludes local files'
+        run: 'node scripts/gemmo/container-context-check.js'
+      - name: 'CLI sandbox and filtered Ollama bridge'
+        run: 'npm run test:e2e:sandbox'
+        env:
+          GEMMO_SANDBOX_E2E: 'docker'
+
   platforms:
     env:
       LC_ALL: 'en_US.UTF-8'

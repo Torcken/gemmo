@@ -1,99 +1,59 @@
-# ---- Stage 1: Builder ----
-FROM docker.io/library/node:22-slim AS builder
+# Copyright (C) 2026 Guillaume S. Condamine & all awesome contributors.
+# SPDX-License-Identifier: Apache-2.0
+# Pin the multi-platform index; Dependabot proposes reviewed digest updates.
+FROM docker.io/library/node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS builder
 
-# Install git (needed by generate-git-commit-info.js script)
-RUN apt-get update && apt-get install -y --no-install-recommends git \
-  && apt-get clean && rm -rf /var/lib/apt/lists/*
-
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 
-# Copy only package.json files first for better layer caching
-# Dependencies only re-install when package files change, not source files
-COPY package*.json ./
-COPY packages/cli/package*.json ./packages/cli/
-COPY packages/core/package*.json ./packages/core/
-COPY packages/devtools/package*.json ./packages/devtools/
-COPY packages/test-utils/package*.json ./packages/test-utils/
+COPY package*.json .npmrc ./
+COPY packages/cli/package.json ./packages/cli/
+COPY packages/core/package.json ./packages/core/
+COPY packages/devtools/package.json ./packages/devtools/
+COPY packages/test-utils/package.json ./packages/test-utils/
+# Optional native packages provide prebuilt PTYs. Never run dependency installers.
+RUN HUSKY=0 npm ci --ignore-scripts --no-audit --no-fund
 
-# Use npm ci for consistent, reliable builds (respects package-lock.json)
-RUN HUSKY=0 npm ci --ignore-scripts
-
-# Now copy the rest of the source (after install for better caching)
 COPY packages/ ./packages/
-COPY tsconfig*.json ./
-COPY eslint.config.js ./
 COPY scripts/ ./scripts/
-COPY esbuild.config.js ./
-
-# Pass git commit hash as build arg instead of copying entire .git directory
+COPY docs/ ./docs/
+COPY third_party/ ./third_party/
+COPY schemas/ ./schemas/
+COPY tsconfig*.json esbuild.config.js LICENSE NOTICE README.md ./
 ARG GIT_COMMIT=unknown
 ENV GIT_COMMIT=$GIT_COMMIT
 
-# Build and pack artifacts
-RUN HUSKY=0 npm run build && \
-    npm pack -w packages/core --pack-destination packages/core/dist/ && \
-    npm pack -w packages/cli --pack-destination packages/cli/dist/
+# Root prepack builds the same standalone bundle distributed through npm.
+# Private workspace tarballs contain file:../core links and cannot be installed alone.
+RUN mkdir /out && npm pack --pack-destination /out \
+  && mv /out/gemmo-*.tgz /out/gemmo.tgz
 
-# ---- Stage 2: Runtime ----
-FROM docker.io/library/node:22-slim
+FROM docker.io/library/node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS runtime
 
-# Gemmo: sandbox image for `gemmo --sandbox` (built locally by
-# `npm run build:sandbox`, tagged gemmo-sandbox:local; never pulled).
-ARG SANDBOX_NAME="gemmo-sandbox"
-ARG CLI_VERSION_ARG
-ENV SANDBOX="$SANDBOX_NAME"
-ENV CLI_VERSION=$CLI_VERSION_ARG
-
-# install minimal set of packages, then clean up
+# Coding essentials plus the filtered Ollama Unix-socket relay. Compilers, GitHub
+# CLI and extra network diagnostics belong in explicitly customized images.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-  python3 \
-  make \
-  g++ \
-  man-db \
-  curl \
-  dnsutils \
-  less \
-  jq \
-  bc \
-  gh \
-  git \
-  unzip \
-  rsync \
-  ripgrep \
-  procps \
-  psmisc \
-  lsof \
-  socat \
-  ca-certificates \
-  && apt-get clean \
+  bash ca-certificates curl git jq less procps python3 ripgrep rsync socat unzip \
   && rm -rf /var/lib/apt/lists/*
 
-# set up npm global package folder under /usr/local/share
-# give it to non-root user node, already set up in base image
-RUN mkdir -p /usr/local/share/npm-global \
-  && chown -R node:node /usr/local/share/npm-global
+ARG SANDBOX_NAME=gemmo-sandbox
+ARG CLI_VERSION_ARG
+ENV SANDBOX=$SANDBOX_NAME
+ENV CLI_VERSION=$CLI_VERSION_ARG
 ENV NPM_CONFIG_PREFIX=/usr/local/share/npm-global
 ENV PATH=$PATH:/usr/local/share/npm-global/bin
+RUN mkdir -p /usr/local/share/npm-global /home/node/.gemmo /workspace \
+  && chown -R node:node /usr/local/share/npm-global /home/node/.gemmo /workspace
 
-# create container-internal .gemmo directory owned by non-root node user
-# (the per-session sanitized settings dir and Ollama bridge socket mount here)
-RUN mkdir -p /home/node/.gemmo \
-  && chown -R node:node /home/node/.gemmo
-
-# switch to non-root user node
 USER node
-
-# install Gemmo and clean up. Internal packages use the @gemmo scope
-# (see docs/UPSTREAM.md); the binary is `gemmo`.
-# socat (above) relays the host Ollama bridge onto container loopback.
-COPY --chown=node:node packages/cli/dist/gemmo-cli-*.tgz /tmp/gemmo-cli.tgz
-COPY --chown=node:node packages/core/dist/gemmo-core-*.tgz /tmp/gemmo-core.tgz
-RUN npm install -g /tmp/gemmo-core.tgz \
-  && npm install -g /tmp/gemmo-cli.tgz \
-  && node -e "const fs=require('node:fs'); JSON.parse(fs.readFileSync('/usr/local/share/npm-global/lib/node_modules/@gemmo/cli/package.json','utf8')); JSON.parse(fs.readFileSync('/usr/local/share/npm-global/lib/node_modules/@gemmo/core/package.json','utf8'));" \
-  && gemmo --version > /dev/null \
+COPY --from=builder --chown=node:node /out/gemmo.tgz /tmp/gemmo.tgz
+# No keyring daemon is provided inside the sandbox. Optional keytar may fall back
+# to Gemmo's file storage; PTYs use their prebuilt package without node-gyp.
+RUN npm install --global --ignore-scripts --no-audit --no-fund /tmp/gemmo.tgz \
+  && gemmo --version \
   && npm cache clean --force \
-  && rm -f /tmp/gemmo-{cli,core}.tgz
+  && rm /tmp/gemmo.tgz
 
-# default entrypoint when none specified
+WORKDIR /workspace
 ENTRYPOINT ["/usr/local/share/npm-global/bin/gemmo"]

@@ -1,17 +1,40 @@
-# Git history - not needed in build context
-.git
+# Only source/build inputs enter the context. Root transcripts, reviews, local
+# credentials and arbitrary checkout files remain outside Docker's build cache.
+**
+!Dockerfile
+!.dockerignore
+!.npmrc
+!package.json
+!package-lock.json
+!tsconfig*.json
+!esbuild.config.js
+!LICENSE
+!NOTICE
+!README.md
+!packages/
+!packages/**
+!scripts/
+!scripts/**
+!docs/
+!docs/**
+!schemas/
+!schemas/**
+!third_party/
+!third_party/**
 
-# Root node_modules - reinstalled inside container via npm ci
-node_modules
-
-# Package-level node_modules - reinstalled inside container
-packages/*/node_modules
-
-# Development and IDE files
-.github
-.vscode
-npm-debug.log*
-
-# Misc
-.DS_Store
-*.tmp
+# Never accept host-generated output or state, even under allowed directories.
+**/.git
+**/node_modules
+**/dist
+**/bundle
+**/coverage
+**/*.tsbuildinfo
+**/*.tgz
+**/*.log
+**/.env
+**/.env.*
+**/.gemmo
+**/.codex
+**/.agents
+**/.aws
+docs/planning

@@ -43,6 +43,9 @@ link to the CI run) next to each box in the release PR.
       release workflow passes `full: true` so tag pushes cannot skip it).
 - [ ] `npm run verify:offline` passes (Linux).
 - [ ] `node scripts/gemmo/pack-smoke.js` passes.
+- [ ] Linux container CI builds `gemmo-sandbox:local` from source; context
+      canaries, network-disabled image/PTY smoke and the real CLI sandbox bridge
+      test pass. Review the pinned base digest and required project tools.
 - [ ] Real-model smoke test passes with `gemma4:12b` and `gemma4:e4b` on at
       least one machine; results JSON attached.
 - [ ] Review the release artifact's integration log, SBOM and checksum before

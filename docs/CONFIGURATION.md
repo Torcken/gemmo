@@ -93,6 +93,39 @@ All other upstream settings (UI, keybindings, file filtering, hooks, policies,
 …) keep their upstream meaning; `gemmo config list` shows the effective values
 and the settings dialog (`/settings`) documents each one.
 
+## Container sandbox image
+
+Build the default `gemmo-sandbox:local` image from this source checkout:
+
+```bash
+npm ci
+npm run build:sandbox
+# Or choose the runtime explicitly:
+GEMINI_SANDBOX=podman npm run build:sandbox
+```
+
+The helper chooses a working Docker or Podman daemon. Dependency installation,
+bundling and root `npm pack` happen inside the builder; host workspace packages
+and generated output are excluded. The runtime installs that root tarball with
+dependency scripts disabled and runs as `node`. The legacy `-s` build option is
+accepted, but host install/build is always skipped. Custom files and image names
+remain available through `--dockerfile`/`--image`; `BUILD_SANDBOX_FLAGS` accepts
+quoted arguments without executing a shell. Builds never prune shared images.
+
+The image includes Bash, Git, Python, ripgrep, curl, jq, less, procps, rsync,
+unzip and the `socat` Ollama bridge. It omits C/C++ compilers, make, GitHub CLI
+and extra network diagnostics. Projects needing additional tools can extend the
+image in their own Dockerfile, install the tools as root, then restore
+`USER node` and select the image through `tools.sandbox.image`. Native shell
+PTYs use prebuilt packages; the container has no desktop keyring service.
+
+Both stages pin the same Node 22 Bookworm multi-platform image digest.
+Dependabot checks Docker weekly. OS packages are resolved from Debian at build
+time, so this is not a byte-for-byte reproducible image. Rebuild and review base
+updates regularly. Image builds may download dependencies; running the sandbox
+keeps the existing network-off default and uses the filtered host Ollama bridge.
+The default local image is never pulled automatically by Gemmo at runtime.
+
 ## Environment variables
 
 | Variable                                                   | Effect                                                                                                |

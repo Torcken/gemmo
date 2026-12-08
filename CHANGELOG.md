@@ -19,6 +19,13 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- The Docker sandbox builds and installs the root bundle tarball from its
+  builder stage instead of private workspace packages or host artifacts. Both
+  stages pin the Node base digest; the runtime omits compilers and extra
+  diagnostics, while keeping coding essentials, prebuilt PTYs and the Ollama
+  relay. Linux CI now builds the image and exercises context exclusions,
+  non-root/offline image smoke and the real sandbox bridge. The build helper
+  passes arguments without a shell and no longer prunes shared images.
 - Model verification is bound to the digest reported by Ollama. Tag identity is
   checked for each request and connection attempt; replaced tags are reverified,
   and unstable or missing identities cannot receive prompts.
