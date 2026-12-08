@@ -182,6 +182,16 @@ Glob search validates each result and its canonical target for read access
 before exposing filenames or modification times; absolute and parent-traversing
 patterns are rejected.
 
+Launch trust is resolved before settings and dotenv, stored in process memory
+for one canonical workspace root and checked again through core configuration.
+The positive legacy trust environment input is consumed at startup; negative
+environment restrictions retain precedence. ACP targets, including nested
+projects, do not inherit this grant unless they resolve to that exact root.
+Intentional CLI/sandbox relaunches forward a flag for their own cwd, and an
+explicit worktree selection moves the grant to the selected worktree. Tool child
+environments strip the trust variable after overrides are merged, independent of
+optional secret redaction.
+
 One active-time deadline starts on the first send of each prompt, including the
 first headless prompt that reuses the session ID. Its abort signal reaches
 compression, transport and retry delays. Scheduler approval waits pause the

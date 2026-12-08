@@ -20,6 +20,12 @@ it('resolves new/resumed ACP workspace settings and refuses workspace remote-hos
   const env = await createEnv();
   const ownerSettings = path.join(env.home, '.gemmo', 'settings.json');
   fs.mkdirSync(path.dirname(ownerSettings), { recursive: true });
+  // Loading owner dotenv after bootstrap must not recreate global trust.
+  fs.writeFileSync(
+    path.join(env.home, '.env'),
+    'GEMINI_CLI_TRUST_WORKSPACE=true\n',
+    { mode: 0o600 },
+  );
   fs.writeFileSync(
     ownerSettings,
     JSON.stringify({
@@ -44,6 +50,17 @@ it('resolves new/resumed ACP workspace settings and refuses workspace remote-hos
     model: { name: 'gemma4:12b' },
     ollama: { numCtx: 16384 },
   });
+  // Gemmo: launch trust does not authorize other ACP workspace roots. These
+  // projects are explicitly trusted by their owner for the settings regression.
+  fs.writeFileSync(
+    path.join(env.home, '.gemmo', 'trustedFolders.json'),
+    JSON.stringify({
+      [workspaceA]: 'TRUST_FOLDER',
+      [workspaceB]: 'TRUST_FOLDER',
+    }),
+  );
+  const untrustedWorkspace = path.join(env.repo, 'untrusted-project');
+  writeSettings(untrustedWorkspace, { model: { name: 'gemma4:e4b' } });
 
   const child = spawn(
     process.execPath,
@@ -92,6 +109,14 @@ it('resolves new/resumed ACP workspace settings and refuses workspace remote-hos
     expect(initialized.authMethods).toHaveLength(1);
     expect(initialized.authMethods[0].id).toBe('ollama-local');
     await connection.authenticate({ methodId: initialized.authMethods[0].id });
+    const untrusted = await connection.newSession({
+      cwd: untrustedWorkspace,
+      mcpServers: [],
+    });
+    expect(untrusted.models?.currentModelId).toBe('gemma4:12b');
+    expect(untrusted.modes?.availableModes.map(({ id }) => id)).not.toContain(
+      'yolo',
+    );
     const prompt = async (sessionId: string, model: string, numCtx: number) => {
       env.mock.enqueueChat({
         frames: [textFrame('ACP settings verified.'), doneFrame()],
@@ -109,6 +134,7 @@ it('resolves new/resumed ACP workspace settings and refuses workspace remote-hos
         options: { num_ctx: numCtx },
       });
     };
+    await prompt(untrusted.sessionId, 'gemma4:12b', 65536);
     const first = await connection.newSession({
       cwd: workspaceA,
       mcpServers: [],

@@ -393,6 +393,27 @@ describe('HookRunner', () => {
         );
       });
 
+      it('does not pass trust through process or explicit hook env', async () => {
+        vi.stubEnv('GEMINI_CLI_TRUST_WORKSPACE', 'true');
+        mockSpawn.mockProcessOn.mockImplementation(
+          (event: string, callback: (code: number) => void) => {
+            if (event === 'close') setImmediate(() => callback(0));
+          },
+        );
+        await hookRunner.executeHook(
+          {
+            type: HookType.Command,
+            command: 'echo safe',
+            env: { GEMINI_CLI_TRUST_WORKSPACE: 'true', CUSTOM: 'kept' },
+          },
+          HookEventName.BeforeTool,
+          mockInput,
+        );
+        const env = vi.mocked(spawn).mock.lastCall?.[2]?.env;
+        expect(env).not.toHaveProperty('GEMINI_CLI_TRUST_WORKSPACE');
+        expect(env?.['CUSTOM']).toBe('kept');
+      });
+
       it('should expand and escape GEMINI_PLANS_DIR in commands', async () => {
         const configWithEnvVar: HookConfig = {
           type: HookType.Command,

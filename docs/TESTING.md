@@ -86,6 +86,12 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
+- scoped launch trust, canonical aliases, explicit denials and flag-like prompt
+  text — `config/sessionTrust.test.ts`; mandatory child filtering is checked in
+  `environmentSanitization.test.ts`, `hookRunner.test.ts` and
+  `mcp-client.test.ts`. `e2e/session-trust.e2e.test.ts` verifies the first
+  settings/dotenv snapshot, actual shell environments and supervisor relaunch;
+  `e2e/acp-settings.e2e.test.ts` verifies a separate untrusted ACP root.
 - private Podman auth files, symlink refusal, concurrent-session cleanup and
   literal source-build paths — `sandboxSecurity.test.ts`, using real filesystem
   fixtures and a harmless build script without a container daemon. Native Git

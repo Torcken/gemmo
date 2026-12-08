@@ -23,7 +23,10 @@ import {
 import type { Config } from '../config/config.js';
 import type { LLMRequest } from './hookTranslator.js';
 import { debugLogger } from '../utils/debugLogger.js';
-import { sanitizeEnvironment } from '../services/environmentSanitization.js';
+import {
+  sanitizeEnvironment,
+  removeWorkspaceTrustFromEnvironment,
+} from '../services/environmentSanitization.js';
 import {
   escapeShellArg,
   getShellConfiguration,
@@ -354,6 +357,8 @@ export class HookRunner {
         CLAUDE_PROJECT_DIR: input.cwd, // For compatibility
         ...hookConfig.env,
       };
+      // Gemmo: explicit hook env must not restore an inherited workspace bypass.
+      removeWorkspaceTrustFromEnvironment(env);
 
       const child = spawn(
         shellConfig.executable,

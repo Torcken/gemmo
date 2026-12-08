@@ -13,6 +13,7 @@ import {
   handleChildProcessClose,
 } from './processUtils.js';
 import { writeToStderr, type AdminControlsSettings } from '@gemmo/core';
+import { withSessionTrust } from '../config/sessionTrust.js';
 
 export async function relaunchOnExitCode(runner: () => Promise<number>) {
   while (true) {
@@ -46,7 +47,7 @@ export async function relaunchAppInChildProcess(
   let latestAdminSettings = remoteAdminSettings;
 
   const runner = () => {
-    const scriptArgs = getScriptArgs();
+    const scriptArgs = withSessionTrust(getScriptArgs());
     const { spawnArgs, env: newEnv } = getSpawnConfig(additionalNodeArgs, [
       ...additionalScriptArgs,
       ...scriptArgs,

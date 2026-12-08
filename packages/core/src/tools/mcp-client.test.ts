@@ -2630,6 +2630,28 @@ describe('mcp-client', () => {
         expect(callArgs.env!['GEMINI_CLI_EXT_VAR']).toBeUndefined();
       });
 
+      it('does not pass a workspace trust grant from process or explicit MCP environment', async () => {
+        vi.stubEnv('GEMINI_CLI_TRUST_WORKSPACE', 'true');
+        const transport = vi
+          .spyOn(SdkClientStdioLib, 'StdioClientTransport')
+          .mockImplementation(function MockConstructor() {
+            return {} as SdkClientStdioLib.StdioClientTransport;
+          });
+        await createTransport(
+          'test-server',
+          {
+            command: 'test-command',
+            env: { GEMINI_CLI_TRUST_WORKSPACE: 'true', CUSTOM: 'kept' },
+          },
+          false,
+          MOCK_CONTEXT,
+        );
+        expect(transport.mock.calls[0][0].env).not.toHaveProperty(
+          'GEMINI_CLI_TRUST_WORKSPACE',
+        );
+        expect(transport.mock.calls[0][0].env?.['CUSTOM']).toBe('kept');
+      });
+
       it('should include extension settings with defined values in environment', async () => {
         const mockedTransport = vi
           .spyOn(SdkClientStdioLib, 'StdioClientTransport')

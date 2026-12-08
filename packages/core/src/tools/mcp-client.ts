@@ -84,6 +84,7 @@ import {
 import { validateMcpPolicyToolNames } from '../policy/toml-loader.js';
 import {
   sanitizeEnvironment,
+  removeWorkspaceTrustFromEnvironment,
   type EnvironmentSanitizationConfig,
   isDangerousExecutionEnvironmentVariable,
 } from '../services/environmentSanitization.js';
@@ -2424,6 +2425,8 @@ export async function createTransport(
       }
     }
 
+    // Gemmo: include extension/config overrides in the mandatory trust filter.
+    removeWorkspaceTrustFromEnvironment(finalEnv);
     const transport: Transport = new McpComplianceTransport(
       new StdioClientTransport({
         command: mcpServerConfig.command,

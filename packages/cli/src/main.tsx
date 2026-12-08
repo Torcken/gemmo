@@ -36,6 +36,8 @@ import {
   isHeadlessMode,
   Storage,
   getProjectHash,
+  hasSessionTrust,
+  setSessionTrustRoot,
   loadConversationRecord,
   type MessageRecord,
   resolveOllamaEndpoint,
@@ -45,6 +47,7 @@ import {
 } from '@gemmo/core';
 
 import { loadCliConfig, parseArguments } from './config/config.js';
+import { initializeSessionTrust } from './config/sessionTrust.js';
 import * as cliConfig from './config/config.js';
 import { readStdin } from './utils/readStdin.js';
 import v8 from 'node:v8';
@@ -459,6 +462,8 @@ export async function startInteractiveUI(
 }
 
 export async function main() {
+  // Gemmo: resolve launch trust before any workspace settings or dotenv reads.
+  initializeSessionTrust(process.argv.slice(2));
   let config: Config | undefined;
   const cliStartupHandle = startupProfiler.start('cli_startup');
 
@@ -498,8 +503,11 @@ export async function main() {
   const requestedWorktree = cliConfig.getRequestedWorktreeName(settings);
   let worktreeInfo: WorktreeInfo | undefined;
   if (requestedWorktree !== undefined) {
+    const carryLaunchTrust = hasSessionTrust(process.cwd());
     const worktreeHandle = startupProfiler.start('setup_worktree');
     worktreeInfo = await setupWorktree(requestedWorktree || undefined);
+    // Gemmo: the explicitly selected worktree becomes this launch's workspace.
+    if (carryLaunchTrust) setSessionTrustRoot(process.cwd());
     worktreeHandle?.end();
   }
 

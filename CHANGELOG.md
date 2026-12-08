@@ -19,6 +19,14 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Session trust is established before project settings and dotenv load.
+  `--skip-trust` and the legacy positive environment override grant only the
+  selected canonical workspace for this process, without persisting trust or
+  authorizing other ACP roots. Prompt/option values and text after `--` cannot
+  grant trust. Explicit environment denials still win. Dotenv cannot recreate
+  the legacy grant after bootstrap. Intentional CLI/sandbox relaunches carry the
+  grant as an argument; shell, hook and MCP environments remove the trust
+  variable even when redaction is off or env overrides add it.
 - Podman sandbox sessions create their empty auth file exclusively inside the
   private per-session directory and remove it on exit or failure. Source sandbox
   builds use the current Node executable with literal arguments and an explicit

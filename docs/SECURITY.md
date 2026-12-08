@@ -83,6 +83,14 @@ have trusted (interactive prompt, `/permissions`, or `--skip-trust` /
 `GEMINI_CLI_TRUST_WORKSPACE=true` for automation in a repository you control).
 Headless runs in an untrusted folder stop with an explanation.
 
+Launch overrides are applied before project settings or dotenv are read and
+belong to one canonical workspace for that process. Other ACP roots use their
+own trust decisions; an untrusted ACP session keeps project settings disabled
+and restricted approval modes. Expected CLI/sandbox relaunches forward the
+session grant explicitly. Shell, hook and MCP child environments cannot inherit
+it through `GEMINI_CLI_TRUST_WORKSPACE`, even via explicit env overrides or with
+redaction disabled. Restricted-mode and explicit environment denials still win.
+
 Even in trusted folders, workspace settings cannot supply policy paths,
 automatic tool approval lists (`tools.allowed`/`tools.core`, `mcp.allowed`),
 trusted MCP flags or hook commands. Configure these in user or system settings.

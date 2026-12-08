@@ -95,6 +95,14 @@ and the settings dialog (`/settings`) documents each one.
 
 ## ACP sessions
 
+`--skip-trust` applies to the launch workspace before its first settings/dotenv
+snapshot. The legacy `GEMINI_CLI_TRUST_WORKSPACE=true` input is consumed into
+the same process-local grant. Dotenv cannot set this launch-only variable. It is
+not a global bypass for other directories: ACP sessions in another workspace use
+that directory's owner trust rules. Use `/permissions` to persist trust when
+needed. Explicit restricted-mode or `GEMINI_CLI_TRUST_WORKSPACE=false` denials
+remain stronger than the launch flag.
+
 ACP clients supply a working directory when creating or loading a session. Both
 operations reload the settings for that directory, including current user
 settings, so switching projects or resuming after a settings edit uses the
@@ -187,6 +195,10 @@ blocked even if listed. Existing shell variables take precedence, and
 project `.env` before opting in to its keys.
 
 Shell and hook children redact secret-looking environment variables by default.
+The workspace trust variable is always removed from shell, hook and MCP child
+environments, including explicit env overrides and redaction allowlists. CLI and
+sandbox relaunches in the selected workspace instead carry `--skip-trust` as an
+argument. An explicitly selected worktree becomes the launch grant's workspace.
 Only user/system settings can change `security.environmentVariableRedaction`;
 project settings cannot disable it or add exceptions. Explicit environment
 values in an owner-configured hook remain part of that reviewed hook.

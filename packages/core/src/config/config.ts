@@ -2878,7 +2878,8 @@ export class Config implements McpContext, AgentLoopContext {
       return false;
     }
 
-    if (source === 'env') {
+    // Gemmo: a scoped launch grant is as explicit as the legacy environment grant.
+    if (source === 'env' || source === 'session') {
       return isTrusted;
     }
 

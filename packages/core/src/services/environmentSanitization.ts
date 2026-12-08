@@ -10,6 +10,15 @@ export type EnvironmentSanitizationConfig = {
   enableEnvironmentVariableRedaction: boolean;
 };
 
+/** Gemmo: workspace trust is session state, never an ambient child capability. */
+export function removeWorkspaceTrustFromEnvironment(
+  env: NodeJS.ProcessEnv,
+): void {
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === 'GEMINI_CLI_TRUST_WORKSPACE') delete env[key];
+  }
+}
+
 export function sanitizeEnvironment(
   processEnv: NodeJS.ProcessEnv,
   config: EnvironmentSanitizationConfig,
@@ -18,7 +27,9 @@ export function sanitizeEnvironment(
     !!processEnv['GITHUB_SHA'] || processEnv['SURFACE'] === 'Github';
 
   if (!config.enableEnvironmentVariableRedaction && !isStrictSanitization) {
-    return { ...processEnv };
+    const result = { ...processEnv };
+    removeWorkspaceTrustFromEnvironment(result);
+    return result;
   }
 
   const results: NodeJS.ProcessEnv = {};
@@ -149,6 +160,9 @@ function shouldRedactEnvironmentVariable(
 ): boolean {
   key = key.toUpperCase();
   value = value?.toUpperCase();
+
+  // Gemmo: explicit allowlists and the legacy GEMINI_CLI_ prefix cannot grant it.
+  if (key === 'GEMINI_CLI_TRUST_WORKSPACE') return true;
 
   if (key.startsWith('GEMINI_CLI_')) {
     return false;

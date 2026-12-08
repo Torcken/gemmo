@@ -101,6 +101,84 @@ const PROMPT_OPTIONS = new Set([
 ]);
 
 /**
+ * Gemmo: recognize only an explicit launch trust option before settings load.
+ * Values, prompt text, subcommands and tokens after `--` cannot grant trust.
+ * Ambiguous/unknown options fail closed rather than guessing their arity.
+ */
+export function requestedSessionTrust(
+  rawArgv: readonly string[],
+): boolean | undefined {
+  const rewrite = rewriteGemmoAliases(rawArgv);
+  if (rewrite.error) return undefined;
+  const argv = rewrite.argv;
+  let trust: boolean | undefined;
+  const commands = new Set([
+    'config',
+    'doctor',
+    'status',
+    'models',
+    'extensions',
+    'skills',
+    'hooks',
+    'mcp',
+  ]);
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token === '--') break;
+    const equal = token.indexOf('=');
+    const option = equal < 0 ? token : token.slice(0, equal);
+    const value = equal < 0 ? undefined : token.slice(equal + 1);
+    if (option === '--skip-trust' || option === '--no-skip-trust') {
+      let flagValue = value;
+      if (flagValue === undefined && ['true', 'false'].includes(argv[i + 1]))
+        flagValue = argv[++i];
+      if (
+        flagValue !== undefined &&
+        flagValue !== 'true' &&
+        flagValue !== 'false'
+      )
+        return undefined;
+      trust = option === '--no-skip-trust' ? false : flagValue !== 'false';
+    } else if (VALUE_OPTIONS.has(option)) {
+      if (
+        value === undefined &&
+        !(
+          ['--worktree', '-w', '--resume', '-r'].includes(option) &&
+          argv[i + 1]?.startsWith('-')
+        )
+      )
+        i++;
+    } else if (
+      BOOLEAN_OPTIONS.has(option) ||
+      ['--help', '-h', '--version', '-v', '--ignore-env'].includes(option)
+    ) {
+      if (value === undefined && ['true', 'false'].includes(argv[i + 1])) i++;
+    } else if (/^-[^-].+/.test(token)) {
+      // Short clusters may contain a prompt/value option. Its attached tail is
+      // data, even when it spells a long trust flag.
+      let known = true;
+      for (let j = 1; j < token.length; j++) {
+        const short = `-${token[j]}`;
+        if (VALUE_OPTIONS.has(short)) {
+          if (j === token.length - 1) i++;
+          break;
+        }
+        if (!BOOLEAN_OPTIONS.has(short) && short !== '-h' && short !== '-v') {
+          known = false;
+          break;
+        }
+      }
+      if (!known) return undefined;
+    } else if (token.startsWith('-')) {
+      return undefined;
+    } else if (commands.has(token)) {
+      return undefined;
+    }
+  }
+  return trust;
+}
+
+/**
  * Returns the index of the first positional token, skipping the leading
  * global options, or -1 when there is none or when an unknown option (or a
  * prompt option) comes first. Unknown options stop the scan because their

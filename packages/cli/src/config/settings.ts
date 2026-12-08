@@ -845,6 +845,9 @@ export function loadEnvironment(
 
       for (const key in parsedEnv) {
         if (Object.hasOwn(parsedEnv, key)) {
+          // Gemmo: dotenv is loaded after the launch trust decision. It cannot
+          // recreate a process-wide grant, even from an owner-controlled file.
+          if (key.toUpperCase() === 'GEMINI_CLI_TRUST_WORKSPACE') continue;
           // Gemmo: repository trust does not authorize changing the agent,
           // model endpoint, sandbox or Node loader through a project .env.
           if (

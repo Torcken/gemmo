@@ -29,6 +29,7 @@ import {
   resolveToRealPath,
 } from '@gemmo/core';
 import { spawnSandboxProcess } from './sandboxProcess.js';
+import { withSessionTrust } from '../config/sessionTrust.js';
 import { ConsolePatcher } from '../ui/utils/ConsolePatcher.js';
 import { randomBytes } from 'node:crypto';
 import stripJsonComments from 'strip-json-comments';
@@ -118,6 +119,8 @@ export async function start_sandbox(
   cliArgs: string[] = [],
   gemmo: GemmoSandboxOptions = {},
 ): Promise<number> {
+  // Gemmo: transfer an intentional launch grant as a CLI option, never env.
+  cliArgs = [...cliArgs.slice(0, 2), ...withSessionTrust(cliArgs.slice(2))];
   const patcher = new ConsolePatcher({
     debugMode: cliConfig?.getDebugMode() || !!process.env['DEBUG'],
     stderr: true,

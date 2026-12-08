@@ -21,6 +21,7 @@ export enum TrustLevel {
 }
 
 export type TrustResult =
+  | { isTrusted: true; source: 'session' }
   | { isTrusted: boolean; source: 'env' }
   | { isTrusted: boolean; source: 'ide' }
   | { isTrusted: boolean; source: 'file' }
@@ -30,6 +31,35 @@ export interface TrustOptions {
   path: string;
   isFolderTrustEnabled: boolean;
   isHeadless?: boolean;
+}
+
+// Gemmo: a launch override belongs to one workspace, never all ACP directories.
+let sessionTrustRoot: string | undefined;
+
+function canonicalTrustRoot(directory: string): string | undefined {
+  try {
+    const canonical = fs.realpathSync(directory);
+    // macOS may use a case-sensitive volume; realpath supplies canonical casing.
+    return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Gemmo: replace the process-local launch grant; undefined clears it. */
+export function setSessionTrustRoot(directory: string | undefined): void {
+  sessionTrustRoot =
+    directory === undefined ? undefined : canonicalTrustRoot(directory);
+}
+
+/** Gemmo: whether this exact canonical workspace has a live launch grant. */
+export function hasSessionTrust(directory: string): boolean {
+  return (
+    sessionTrustRoot !== undefined &&
+    process.env['GEMINI_RESTRICTED_MODE'] !== 'true' &&
+    process.env['GEMINI_CLI_TRUST_WORKSPACE'] !== 'false' &&
+    canonicalTrustRoot(directory) === sessionTrustRoot
+  );
 }
 
 export function isTrustLevel(value: unknown): value is TrustLevel {
@@ -53,6 +83,9 @@ export function checkPathTrust(options: TrustOptions): TrustResult {
   if (process.env['GEMINI_CLI_TRUST_WORKSPACE'] === 'true') {
     return { isTrusted: true, source: 'env' };
   }
+
+  if (hasSessionTrust(options.path))
+    return { isTrusted: true, source: 'session' };
 
   if (!options.isFolderTrustEnabled) {
     return { isTrusted: true, source: undefined };

@@ -558,9 +558,8 @@ export async function parseArguments(
       throw new Error('Failed to parse arguments');
     }
     result = parsed;
-    if (result['skip-trust']) {
-      process.env['GEMINI_CLI_TRUST_WORKSPACE'] = 'true';
-    }
+    // Gemmo: trust is established before settings load by the launch bootstrap.
+    // Argument parsing must not create a process-wide or inheritable grant.
   } catch (e) {
     const msg = getErrorMessage(e);
     const jsonCode = writeStartupError(e, rawArgv, 2);

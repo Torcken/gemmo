@@ -23,6 +23,24 @@ const EMPTY_OPTIONS = {
 };
 
 describe('sanitizeEnvironment', () => {
+  // Gemmo: a parent launch grant cannot authorize a different child workspace.
+  it.each([false, true])(
+    'strips trust even with redaction=%s and an explicit allowlist',
+    (redaction) => {
+      const env = {
+        GEMINI_CLI_TRUST_WORKSPACE: 'true',
+        gemini_cli_trust_workspace: 'true',
+        SAFE_VALUE: 'kept',
+      };
+      const result = sanitizeEnvironment(env, {
+        ...EMPTY_OPTIONS,
+        enableEnvironmentVariableRedaction: redaction,
+        allowedEnvironmentVariables: ['GEMINI_CLI_TRUST_WORKSPACE'],
+      });
+      expect(result).toEqual({ SAFE_VALUE: 'kept' });
+      expect(env.GEMINI_CLI_TRUST_WORKSPACE).toBe('true');
+    },
+  );
   it('should allow safe, common environment variables', () => {
     const env = {
       PATH: '/usr/bin',
