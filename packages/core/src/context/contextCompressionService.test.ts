@@ -19,6 +19,12 @@ import { ContextCompressionService } from './contextCompressionService.js';
 import type { Config } from '../config/config.js';
 import type { Content } from '@google/genai';
 import * as fsSync from 'node:fs';
+import { writePrivateFile } from '../utils/privateFiles.js';
+
+vi.mock('../utils/privateFiles.js', () => ({
+  writePrivateFile: vi.fn().mockResolvedValue(undefined),
+  restrictPrivateFile: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock('node:fs/promises', () => ({
   readFile: vi.fn(),
@@ -58,6 +64,23 @@ describe('ContextCompressionService', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('redacts cached summaries in persisted compression state', async () => {
+    service.setState({
+      'file.ts': {
+        level: 'SUMMARY',
+        cachedSummary: 'API_KEY=compression-canary',
+      },
+    });
+    await service.saveState();
+    expect(writePrivateFile).toHaveBeenCalledWith(
+      '/mock/temp/dir/compression_state.json',
+      expect.not.stringContaining('compression-canary'),
+    );
+    expect(service.getState()['file.ts'].cachedSummary).toContain(
+      'compression-canary',
+    );
   });
 
   describe('compressHistory', () => {

@@ -12,6 +12,10 @@ import { lock } from 'proper-lockfile';
 import { z } from 'zod';
 import { debugLogger } from '../utils/debugLogger.js';
 import { isNodeError } from '../utils/errors.js';
+import {
+  ensurePrivateDirectory,
+  restrictPrivateFile,
+} from '../utils/privateFiles.js';
 
 export interface RegistryData {
   projects: Record<string, string>;
@@ -61,6 +65,8 @@ export class ProjectRegistry {
 
   private async loadData(): Promise<RegistryData> {
     try {
+      // Gemmo: registry paths and ownership markers disclose local project names.
+      await restrictPrivateFile(this.registryPath);
       const content = await fs.promises.readFile(this.registryPath, 'utf8');
       const parsed: unknown = JSON.parse(content);
 
@@ -103,7 +109,7 @@ export class ProjectRegistry {
   private async save(data: RegistryData): Promise<void> {
     const dir = path.dirname(this.registryPath);
     if (!fs.existsSync(dir)) {
-      await fs.promises.mkdir(dir, { recursive: true });
+      await ensurePrivateDirectory(dir);
     }
     // Use a randomized tmp path to avoid ENOENT crashes when save() is called concurrently
     const tmpPath = this.registryPath + '.' + randomUUID() + '.tmp';
@@ -111,10 +117,14 @@ export class ProjectRegistry {
 
     try {
       // Unconditionally ensure the directory exists; recursive ignores EEXIST.
-      await fs.promises.mkdir(dir, { recursive: true });
+      await ensurePrivateDirectory(dir);
 
       const content = JSON.stringify(data, null, 2);
-      await fs.promises.writeFile(tmpPath, content, 'utf8');
+      await fs.promises.writeFile(tmpPath, content, {
+        encoding: 'utf8',
+        mode: 0o600,
+        flag: 'wx',
+      });
 
       // Exponential backoff for OS-level file locks (EBUSY/EPERM) during rename
       const maxRetries = 5;
@@ -170,7 +180,7 @@ export class ProjectRegistry {
     // Ensure directory exists so we can create a lock file
     const dir = path.dirname(this.registryPath);
     if (!fs.existsSync(dir)) {
-      await fs.promises.mkdir(dir, { recursive: true });
+      await ensurePrivateDirectory(dir);
     }
     // Ensure the registry file exists so proper-lockfile can lock it.
     // If it doesn't exist, we try to create it. If someone else creates it
@@ -376,11 +386,10 @@ export class ProjectRegistry {
     const normalizedProject = this.normalizePath(projectPath);
     for (const baseDir of this.baseDirs) {
       const slugDir = path.join(baseDir, slug);
-      if (!fs.existsSync(slugDir)) {
-        await fs.promises.mkdir(slugDir, { recursive: true });
-      }
+      await ensurePrivateDirectory(slugDir);
       const markerPath = path.join(slugDir, PROJECT_ROOT_FILE);
       if (fs.existsSync(markerPath)) {
+        await restrictPrivateFile(markerPath);
         const owner = (await fs.promises.readFile(markerPath, 'utf8')).trim();
         if (this.normalizePath(owner) === normalizedProject) {
           continue;
@@ -397,6 +406,7 @@ export class ProjectRegistry {
         await fs.promises.writeFile(markerPath, normalizedProject, {
           encoding: 'utf8',
           flag: 'wx',
+          mode: 0o600,
         });
       } catch (e: unknown) {
         if (isNodeError(e) && e.code === 'EEXIST') {

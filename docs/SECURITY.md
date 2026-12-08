@@ -68,6 +68,14 @@ bind the approved destination. Legacy saved prefix rules with broad redirection
 permission are downgraded to confirmation; explicitly authored policy rules
 retain their normal semantics.
 
+Owner YOLO restrictions are checked in core and ACP, including subsequent mode
+changes. Explicit tool/MCP exclusions override previously saved approvals within
+the user tier; administrator tiers retain precedence. Read/search/list tool
+responses carry repository provenance in the tracker even without wrapper
+markup. Closing-tag escaping is case-insensitive, matching the tracker parser.
+These checks supplement the policy boundary; they do not prove that repository
+instructions or model responses are safe.
+
 ## Trusted folders
 
 Project settings, MCP servers and `GEMMO.md` are only applied in folders you
@@ -274,19 +282,32 @@ under `~/.gemmo/tmp/<project>/chats/` (they contain your prompts, model replies
 and tool results). Delete a session with `gemmo sessions delete <id>`, or remove
 `~/.gemmo/tmp/` entirely.
 
-Transcripts are **plaintext**, including secrets returned by `read_file` or
-shell tools. The default retention is 30 days, swept when a project is opened;
-inactive projects are not currently swept globally. Chat directories are created
-with mode `0700` and transcript files with `0600`; existing transcript
-permissions are tightened before appending. These POSIX modes are not
+Transcripts are **plaintext**. New stored history uses best-effort secret
+redaction by default through user/system `security.redactTranscripts: true`.
+Repository settings cannot disable it. Credential fields, dotenv assignments,
+authorization values, private keys and known token formats are redacted during
+serialization, without modifying live tool results or model requests. Prompt
+logs, checkpoints, cached summaries and optional context traces share this
+setting. Resuming uses the redacted stored context. Unrecognized secrets may
+remain; tool/blob spill files intentionally retain their original contents.
+
+The default retention is 30 days, swept when a project is opened; inactive
+projects are not currently swept globally. Chat directories are created with
+mode `0700` and transcript files with `0600`. Runtime directories, tool/blob
+spills, prompt logs, checkpoints and registry state also use private modes
+independent of umask; old modes are tightened on access. Linked state files and
+symlink state directories are refused, and writes fail if storage cannot be made
+private. Prompt logs and checkpoints use private sibling files and atomic
+rename, preserving the last complete file on failure. These POSIX modes are not
 encryption.
 
-Set `GEMMO_REDACT_TRANSCRIPTS=1` in your shell to replace message/tool payloads,
-arguments and summaries before writing them to disk. This reduces resumable
-context: session IDs, model/tool names, timestamps and other structural metadata
-remain. It does not redact old transcripts, exported logs or already-made
-backups. `config get` recursively redacts secret-looking leaves and MCP
-env/header values.
+User/system settings can explicitly opt out of pattern redaction. Set
+`GEMMO_REDACT_TRANSCRIPTS=1` in your shell to replace whole message/tool
+payloads, arguments and summaries before writing them to disk. This reduces
+resumable context: session IDs, model/tool names, timestamps and other
+structural metadata remain. It does not redact old transcripts, exported logs or
+already-made backups. `config get` recursively redacts secret-looking leaves and
+MCP env/header values.
 
 ### Review dependency update (2026-12-01)
 

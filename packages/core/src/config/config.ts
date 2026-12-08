@@ -638,6 +638,8 @@ export interface ConfigParameters {
   allowedEnvironmentVariables?: string[];
   blockedEnvironmentVariables?: string[];
   enableEnvironmentVariableRedaction?: boolean;
+  /** Gemmo: best-effort secret redaction in persisted transcripts and history. */
+  redactTranscripts?: boolean;
   noBrowser?: boolean;
   summarizeToolOutput?: Record<string, SummarizeToolOutputSettings>;
   folderTrust?: boolean;
@@ -751,6 +753,7 @@ export class Config implements McpContext, AgentLoopContext {
   private allowedEnvironmentVariables: string[];
   private blockedEnvironmentVariables: string[];
   private readonly enableEnvironmentVariableRedaction: boolean;
+  private readonly redactTranscripts: boolean;
   private agentRegistry!: AgentRegistry;
   private readonly acknowledgedAgentsService: AcknowledgedAgentsService;
   private skillManager!: SkillManager;
@@ -983,6 +986,15 @@ export class Config implements McpContext, AgentLoopContext {
 
     this.targetDir = path.resolve(params.targetDir);
     this.folderTrust = params.folderTrust ?? false;
+    // Gemmo: the core boundary enforces owner restrictions for every caller,
+    // including ACP and direct construction, rather than relying on the TUI.
+    this.disableYoloMode = params.disableYoloMode ?? false;
+    if (
+      this.disableYoloMode &&
+      (params.approvalMode ?? params.policyEngineConfig?.approvalMode) ===
+        ApprovalMode.YOLO
+    )
+      throw new Error('YOLO approval mode is disabled by security settings.');
     this.workspaceContext = new WorkspaceContext(this.targetDir, []);
     this.pendingIncludeDirectories = params.includeDirectories ?? [];
     this.debugMode = params.debugMode;
@@ -1043,6 +1055,7 @@ export class Config implements McpContext, AgentLoopContext {
     this.enableEnvironmentVariableRedaction =
       // Gemmo: hooks and shell children should not inherit ambient secrets.
       params.enableEnvironmentVariableRedaction ?? true;
+    this.redactTranscripts = params.redactTranscripts ?? true;
     this.userMemory = params.userMemory ?? '';
     this.geminiMdFileCount = params.geminiMdFileCount ?? 0;
     this.geminiMdFilePaths = params.geminiMdFilePaths ?? [];
@@ -1352,7 +1365,6 @@ export class Config implements McpContext, AgentLoopContext {
       params.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
       DEFAULT_MAX_ATTEMPTS,
     );
-    this.disableYoloMode = params.disableYoloMode ?? false;
     this.rawOutput = params.rawOutput ?? false;
     this.acceptRawOutputRisk = params.acceptRawOutputRisk ?? false;
 
@@ -2491,6 +2503,11 @@ export class Config implements McpContext, AgentLoopContext {
       );
     }
 
+    // Gemmo: ACP and other programmatic callers must obey the same restriction.
+    if (mode === ApprovalMode.YOLO && this.isYoloModeDisabled()) {
+      throw new Error('YOLO approval mode is disabled by security settings.');
+    }
+
     const currentMode = this.getApprovalMode();
     if (currentMode !== mode) {
       this.logCurrentModeDuration(currentMode);
@@ -2540,6 +2557,11 @@ export class Config implements McpContext, AgentLoopContext {
 
   isYoloModeDisabled(): boolean {
     return this.disableYoloMode || !this.isTrustedFolder();
+  }
+
+  /** Gemmo: controls only persisted copies, never the active model context. */
+  getRedactTranscripts(): boolean {
+    return this.redactTranscripts;
   }
 
   getDisableAlwaysAllow(): boolean {

@@ -72,8 +72,10 @@ export const ADMIN_POLICY_TIER = 5;
 
 // Specific priority offsets and derived priorities for dynamic/settings rules.
 
-export const MCP_EXCLUDED_PRIORITY = USER_POLICY_TIER + 0.9;
-export const EXCLUDE_TOOLS_FLAG_PRIORITY = USER_POLICY_TIER + 0.4;
+// Gemmo: explicit blocks outrank saved/session approvals (4.950), while
+// administrator policies keep their higher tier.
+export const MCP_EXCLUDED_PRIORITY = USER_POLICY_TIER + 0.99;
+export const EXCLUDE_TOOLS_FLAG_PRIORITY = USER_POLICY_TIER + 0.98;
 export const CONFIRMATION_REQUIRED_PRIORITY = USER_POLICY_TIER + 0.35;
 export const ALLOWED_TOOLS_FLAG_PRIORITY = USER_POLICY_TIER + 0.3;
 export const CORE_TOOLS_FLAG_PRIORITY = USER_POLICY_TIER + 0.25;

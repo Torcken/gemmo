@@ -6,7 +6,11 @@
 import { deriveStableId } from '../../utils/cryptoUtils.js';
 import type { JSONSchemaType } from 'ajv';
 import type { ProcessArgs, ContextProcessor } from '../pipeline.js';
-import * as fs from 'node:fs/promises';
+// Gemmo: image and other binary spill data needs the same private boundary.
+import {
+  ensurePrivateDirectory,
+  writePrivateFile,
+} from '../../utils/privateFiles.js';
 import * as path from 'node:path';
 import type { ConcreteNode } from '../graph/types.js';
 import type { ContextEnvironment } from '../pipeline/environment.js';
@@ -46,7 +50,7 @@ export function createBlobDegradationProcessor(
 
       const ensureDir = async () => {
         if (!directoryCreated) {
-          await fs.mkdir(blobOutputsDir, { recursive: true });
+          await ensurePrivateDirectory(blobOutputsDir);
           directoryCreated = true;
         }
       };
@@ -67,7 +71,7 @@ export function createBlobDegradationProcessor(
           const filePath = path.join(blobOutputsDir, fileName);
 
           const buffer = Buffer.from(payload.inlineData.data, 'base64');
-          await fs.writeFile(filePath, buffer);
+          await writePrivateFile(filePath, buffer);
 
           const mb = (buffer.byteLength / 1024 / 1024).toFixed(2);
           newText = `[Multi-Modal Blob (${payload.inlineData.mimeType}, ${mb}MB) degraded to text to preserve context window. Saved to: ${filePath}]`;

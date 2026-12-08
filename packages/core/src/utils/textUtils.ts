@@ -180,8 +180,9 @@ export function sanitizeOutput(output: string): string {
  * When provided, `source` is recorded as a `source` attribute on the tag.
  */
 export function wrapUntrusted(text: string, source?: string): string {
-  const escaped = text.replaceAll(
-    '</untrusted_context>',
+  // Gemmo: the provenance tracker recognizes tag names case-insensitively.
+  const escaped = text.replace(
+    /<\/untrusted_context\s*>/gi,
     '&lt;/untrusted_context&gt;',
   );
   const normalizedSource = source ? source.replace(/[^\w-]/g, '') : '';

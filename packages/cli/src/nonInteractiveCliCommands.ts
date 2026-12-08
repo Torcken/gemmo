@@ -63,7 +63,12 @@ export const handleSlashCommand = async (
         promptCount: 1,
       };
 
-      const logger = new Logger(config?.getSessionId() || '', config?.storage);
+      // Gemmo: share the owner's persistence privacy setting with slash commands.
+      const logger = new Logger(
+        config?.getSessionId() || '',
+        config?.storage,
+        config?.getRedactTranscripts?.() ?? true,
+      );
 
       const commandContext: CommandContext = {
         services: {

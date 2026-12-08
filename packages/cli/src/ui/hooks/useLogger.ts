@@ -14,7 +14,12 @@ export const useLogger = (config: Config): Logger | null => {
   const [logger, setLogger] = useState<Logger | null>(null);
 
   useEffect(() => {
-    const newLogger = new Logger(config.getSessionId(), config.storage);
+    // Gemmo: only owner-controlled settings can opt out of stored-history redaction.
+    const newLogger = new Logger(
+      config.getSessionId(),
+      config.storage,
+      config.getRedactTranscripts?.() ?? true,
+    );
 
     /**
      * Start async initialization, no need to await. Using await slows down the

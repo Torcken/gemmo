@@ -341,6 +341,16 @@ describe('isBinary', () => {
 });
 
 describe('wrapUntrusted', () => {
+  // Gemmo: mixed-case closing tags must not terminate the tracked block early.
+  it.each([
+    '</UNTRUSTED_CONTEXT>',
+    '</Untrusted_Context>',
+    '</untrusted_context >',
+  ])('escapes closing tag variants: %s', (tag) => {
+    expect(wrapUntrusted(`before${tag}--unsafe-flag`)).toBe(
+      '<untrusted_context>\nbefore&lt;/untrusted_context&gt;--unsafe-flag\n</untrusted_context>',
+    );
+  });
   it('should wrap standard text in <untrusted_context> tags', () => {
     const result = wrapUntrusted('some data');
     expect(result).toBe('<untrusted_context>\nsome data\n</untrusted_context>');

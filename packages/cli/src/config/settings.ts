@@ -315,6 +315,7 @@ function withoutWorkspacePermissions(workspace: Settings): Settings {
   // the owner's child-process redaction and background-network controls.
   if (safe.advanced) delete safe.advanced.allowedProjectEnvVars;
   if (safe.security) delete safe.security.environmentVariableRedaction;
+  if (safe.security) delete safe.security.redactTranscripts;
   if (safe.extensions) delete safe.extensions.checkForUpdates;
   if (safe.tools) {
     delete safe.tools.allowed;

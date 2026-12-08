@@ -2189,6 +2189,33 @@ describe('setApprovalMode with folder trust', () => {
     cwd: '.',
   };
 
+  // Gemmo: permission enforcement belongs in core for ACP/direct callers too.
+  it('rejects disabled YOLO transitions without changing the current mode', () => {
+    const config = new Config({ ...baseParams, disableYoloMode: true });
+    vi.spyOn(config, 'isTrustedFolder').mockReturnValue(true);
+    expect(() => config.setApprovalMode(ApprovalMode.YOLO)).toThrow(/disabled/);
+    expect(config.getApprovalMode()).toBe(ApprovalMode.DEFAULT);
+  });
+
+  it('rejects initially configured YOLO when security disables it', () => {
+    expect(
+      () =>
+        new Config({
+          ...baseParams,
+          disableYoloMode: true,
+          approvalMode: ApprovalMode.YOLO,
+        }),
+    ).toThrow(/disabled/);
+    expect(
+      () =>
+        new Config({
+          ...baseParams,
+          disableYoloMode: true,
+          policyEngineConfig: { approvalMode: ApprovalMode.YOLO },
+        }),
+    ).toThrow(/disabled/);
+  });
+
   it('should throw an error when setting YOLO mode in an untrusted folder', () => {
     const config = new Config(baseParams);
     vi.spyOn(config, 'isTrustedFolder').mockReturnValue(false);

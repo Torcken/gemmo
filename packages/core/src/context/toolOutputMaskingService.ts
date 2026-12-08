@@ -6,7 +6,10 @@
 
 import type { Content, Part } from '@google/genai';
 import path from 'node:path';
-import * as fsPromises from 'node:fs/promises';
+import {
+  ensurePrivateDirectory,
+  writePrivateFile,
+} from '../utils/privateFiles.js';
 import { estimateTokenCountSync } from '../utils/tokenCalculation.js';
 import { debugLogger } from '../utils/debugLogger.js';
 import { sanitizeFilenamePart } from '../utils/fileUtils.js';
@@ -169,7 +172,8 @@ export class ToolOutputMaskingService {
       const safeSessionId = sanitizeFilenamePart(sessionId);
       toolOutputsDir = path.join(toolOutputsDir, `session-${safeSessionId}`);
     }
-    await fsPromises.mkdir(toolOutputsDir, { recursive: true });
+    // Gemmo: preserve original tool data in owner-only spill storage.
+    await ensurePrivateDirectory(toolOutputsDir);
 
     for (const item of prunableParts) {
       const { contentIndex, partIndex, content, tokens } = item;
@@ -187,7 +191,7 @@ export class ToolOutputMaskingService {
         .substring(7)}.txt`;
       const filePath = path.join(toolOutputsDir, fileName);
 
-      await fsPromises.writeFile(filePath, content, 'utf-8');
+      await writePrivateFile(filePath, content);
 
       const originalResponse =
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion

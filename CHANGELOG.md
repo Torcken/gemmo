@@ -14,6 +14,14 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Owner YOLO restrictions are enforced in core and ACP. Explicit tool/MCP
+  exclusions outrank saved approvals. Repository file output keeps untrusted
+  provenance even without wrapper tags, and mixed-case closing tags are escaped.
+- Runtime directories and spill files use private modes independent of umask;
+  prompt logs and checkpoints use atomic replacement. New stored history and
+  context summaries redact common secrets by default through the owner-only
+  `security.redactTranscripts` setting, without changing live tool results.
+
 - Shell safety checks inspect expansions before parsing, reject Git location
   overrides and escaping paths, and no longer save broad redirection grants.
   Redirected commands offer one-time approval; legacy saved prefix rules cannot

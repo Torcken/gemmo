@@ -1887,6 +1887,17 @@ const SETTINGS_SCHEMA = {
           },
         },
       },
+      // Gemmo: repository settings cannot weaken persistence privacy.
+      redactTranscripts: {
+        type: 'boolean',
+        label: 'Redact Stored History',
+        category: 'Security',
+        requiresRestart: true,
+        default: true,
+        description:
+          'User/system-scope best-effort secret redaction in stored transcripts, prompt logs and checkpoints. Does not redact live requests or private spill files.',
+        showInDialog: false,
+      },
       environmentVariableRedaction: {
         type: 'object',
         label: 'Environment Variable Redaction',

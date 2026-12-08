@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import fsPromises from 'node:fs/promises';
+import { writePrivateFile } from './privateFiles.js';
 import path from 'node:path';
 import type { PartUnion } from '@google/genai';
 import { isBinaryFile as isBinaryFileCheck } from 'isbinaryfile';
@@ -830,8 +831,8 @@ export async function saveTruncatedToolOutput(
   }
   const outputFile = path.join(toolOutputDir, fileName);
 
-  await fsPromises.mkdir(toolOutputDir, { recursive: true });
-  await fsPromises.writeFile(outputFile, content);
+  // Gemmo: spilled tool output can contain secrets even when transcripts redact.
+  await writePrivateFile(outputFile, content);
 
   return { outputFile };
 }

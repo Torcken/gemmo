@@ -76,6 +76,37 @@ describe('ChatRecordingService', () => {
   let mockConfig: Config;
   let testTempDir: string;
 
+  it('redacts secrets in stored messages by default while retaining their live content', async () => {
+    await chatRecordingService.initialize();
+    chatRecordingService.recordMessage({
+      type: 'user',
+      content: 'API_KEY=private-canary\nAPP_MODE=test',
+      model: 'gemma4:12b',
+    });
+    const disk = fs.readFileSync(
+      chatRecordingService.getConversationFilePath()!,
+      'utf8',
+    );
+    expect(disk).not.toContain('private-canary');
+    expect(disk).toContain('APP_MODE=test');
+    expect(JSON.stringify(chatRecordingService.getConversation())).toContain(
+      'private-canary',
+    );
+  });
+
+  it('honors an explicit owner opt-out for persisted messages', async () => {
+    mockConfig.getRedactTranscripts = () => false;
+    await chatRecordingService.initialize();
+    chatRecordingService.recordMessage({
+      type: 'user',
+      content: 'API_KEY=owner-kept-canary',
+      model: 'gemma4:12b',
+    });
+    expect(
+      fs.readFileSync(chatRecordingService.getConversationFilePath()!, 'utf8'),
+    ).toContain('owner-kept-canary');
+  });
+
   it('creates private transcripts and tightens legacy file permissions', async () => {
     await chatRecordingService.initialize();
     const file = chatRecordingService.getConversationFilePath()!;

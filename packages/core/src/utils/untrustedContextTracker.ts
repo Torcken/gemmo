@@ -9,6 +9,23 @@ import type { Content } from '@google/genai';
 import { parse as shellParse } from 'shell-quote';
 import { getCommandRoots, normalizeCommand } from './shell-utils.js';
 import { SHELL_TOOL_NAME } from '../tools/definitions/base-declarations.js';
+import {
+  READ_FILE_TOOL_NAME,
+  READ_MANY_FILES_TOOL_NAME,
+  GREP_TOOL_NAME,
+  LS_TOOL_NAME,
+  GLOB_TOOL_NAME,
+} from '../tools/tool-names.js';
+
+// Gemmo: repository data can contain instructions. Track its provenance from
+// the tool envelope, without adding markup that would change file contents.
+const REPOSITORY_OUTPUT_TOOLS = new Set([
+  READ_FILE_TOOL_NAME,
+  READ_MANY_FILES_TOOL_NAME,
+  GREP_TOOL_NAME,
+  LS_TOOL_NAME,
+  GLOB_TOOL_NAME,
+]);
 
 export interface UntrustedContextData {
   untrustedTexts: string[];
@@ -349,6 +366,9 @@ export function extractUntrustedContext(
       // Find untrusted content in either text parts or tool response parts
       let contentToSearch = '';
       const isShellOutput = part.functionResponse?.name === SHELL_TOOL_NAME;
+      const isRepositoryOutput = REPOSITORY_OUTPUT_TOOLS.has(
+        part.functionResponse?.name ?? '',
+      );
       if (part.text) {
         contentToSearch = part.text;
       } else if (
@@ -363,20 +383,30 @@ export function extractUntrustedContext(
           contentToSearch = output;
         } else if (typeof content === 'string') {
           contentToSearch = content;
+        } else if (isRepositoryOutput) {
+          contentToSearch = JSON.stringify(responseObj);
         }
       }
 
       if (!contentToSearch) continue;
 
-      for (const match of contentToSearch.matchAll(UNTRUSTED_CONTEXT_REGEX)) {
-        const untrustedContent = match[2]?.trim();
+      const blocks = isRepositoryOutput
+        ? [{ content: contentToSearch, external: true }]
+        : [...contentToSearch.matchAll(UNTRUSTED_CONTEXT_REGEX)].map(
+            (match) => ({
+              content: match[2],
+              external:
+                !isShellOutput ||
+                SOURCE_ATTRIBUTE_REGEX.exec(match[1] ?? '')?.[1] ===
+                  REMOTE_SHELL_OUTPUT_SOURCE,
+            }),
+          );
+      for (const block of blocks) {
+        const untrustedContent = block.content?.trim();
         if (untrustedContent) {
           // Local shell output is indexed for path and high-risk flag checks,
           // while unknown-flag matching only considers external content.
-          const isExternal =
-            !isShellOutput ||
-            SOURCE_ATTRIBUTE_REGEX.exec(match[1] ?? '')?.[1] ===
-              REMOTE_SHELL_OUTPUT_SOURCE;
+          const isExternal = block.external;
           const addToken = (token: string) => {
             untrustedTokens.add(token);
             if (isExternal) {

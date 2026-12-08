@@ -6,7 +6,11 @@
 import { deriveStableId } from '../../utils/cryptoUtils.js';
 import type { JSONSchemaType } from 'ajv';
 import type { ContextProcessor, ProcessArgs } from '../pipeline.js';
-import * as fs from 'node:fs/promises';
+// Gemmo: offloaded tool data stays intact in private storage.
+import {
+  ensurePrivateDirectory,
+  writePrivateFile,
+} from '../../utils/privateFiles.js';
 import * as path from 'node:path';
 import type { ConcreteNode } from '../graph/types.js';
 import type { ContextEnvironment } from '../pipeline/environment.js';
@@ -116,14 +120,14 @@ export function createToolMaskingProcessor(
         nodeType: string,
       ): Promise<string> => {
         if (!directoryCreated) {
-          await fs.mkdir(toolOutputsDir, { recursive: true });
+          await ensurePrivateDirectory(toolOutputsDir);
           directoryCreated = true;
         }
 
         const fileName = `${sanitizeFilenamePart(toolName).toLowerCase()}_${sanitizeFilenamePart(callId).toLowerCase()}_${nodeType}_${deriveStableId([content])}.txt`;
         const filePath = path.join(toolOutputsDir, fileName);
 
-        await fs.writeFile(filePath, content);
+        await writePrivateFile(filePath, content);
 
         const fileSizeMB = (
           Buffer.byteLength(content, 'utf8') /

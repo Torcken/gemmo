@@ -54,6 +54,6 @@ describe('useLogger', () => {
     });
 
     expect(result.current).not.toBeNull();
-    expect(Logger).toHaveBeenCalledWith('active-session-id', mockStorage);
+    expect(Logger).toHaveBeenCalledWith('active-session-id', mockStorage, true);
   });
 });

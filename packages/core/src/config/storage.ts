@@ -9,6 +9,10 @@ import * as os from 'node:os';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import {
+  ensurePrivateDirectory,
+  ensurePrivateDirectorySync,
+} from '../utils/privateFiles.js';
+import {
   GEMINI_DIR,
   homedir,
   GOOGLE_ACCOUNTS_FILENAME,
@@ -112,11 +116,8 @@ export class Storage {
    */
   static async ensureGlobalRuntimeDirExists(): Promise<string> {
     const runtimeDir = Storage.getGlobalRuntimeDir();
-    try {
-      await fs.promises.mkdir(runtimeDir, { recursive: true });
-    } catch {
-      // Silently ignore directory creation failures (e.g., read-only filesystems or permission denials)
-    }
+    // Gemmo: state must not be persisted if its directory cannot be made private.
+    await ensurePrivateDirectory(runtimeDir);
     return runtimeDir;
   }
 
@@ -250,7 +251,8 @@ export class Storage {
 
   ensureProjectTempDirExists(): void {
     // Gemmo: private state must not depend on the caller's umask.
-    fs.mkdirSync(this.getProjectTempDir(), { recursive: true, mode: 0o700 });
+    ensurePrivateDirectorySync(Storage.getGlobalTempDir());
+    ensurePrivateDirectorySync(this.getProjectTempDir());
   }
 
   static getOAuthCredsPath(): string {
@@ -299,6 +301,7 @@ export class Storage {
 
       this.projectIdentifier = await registry.getShortId(this.getProjectRoot());
       await this.performMigration();
+      this.ensureProjectTempDirExists();
     })();
 
     return this.initPromise;

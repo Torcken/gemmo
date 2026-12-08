@@ -25,6 +25,7 @@ import { Storage } from '../config/storage.js';
 import * as tomlLoader from './toml-loader.js';
 import { coreEvents } from '../utils/events.js';
 import { MCPServerConfig } from '../config/config.js';
+import { PolicyEngine } from './policy-engine.js';
 
 vi.unmock('../config/storage.js');
 
@@ -67,6 +68,44 @@ describe('createPolicyEngineConfig', () => {
     );
     vi.mocked(isDirectorySecure).mockResolvedValue({ secure: true });
   });
+
+  it.each(['user', 'workspace'])(
+    'keeps explicit tool and MCP exclusions above %s saved approvals',
+    async (scope) => {
+      // Gemmo: persisted priority-950 approvals must not undo new owner blocks.
+      vi.spyOn(tomlLoader, 'loadPoliciesFromToml').mockResolvedValue({
+        rules: ['run_shell_command', 'mcp_blocked_run'].map((toolName) => ({
+          toolName,
+          mcpName: toolName.startsWith('mcp_') ? 'blocked' : undefined,
+          decision: PolicyDecision.ALLOW,
+          priority: scope === 'user' ? 4.95 : 3.95,
+          source: 'Saved approval',
+        })),
+        checkers: [],
+        errors: [],
+      });
+      const config = await createPolicyEngineConfig(
+        {
+          tools: { exclude: ['run_shell_command'] },
+          mcp: { excluded: ['blocked'] },
+        },
+        ApprovalMode.YOLO,
+        MOCK_DEFAULT_DIR,
+      );
+      const engine = new PolicyEngine(config);
+      expect(
+        (
+          await engine.check(
+            { name: 'run_shell_command', args: { command: 'echo hello' } },
+            undefined,
+          )
+        ).decision,
+      ).toBe(PolicyDecision.DENY);
+      expect(
+        (await engine.check({ name: 'mcp_blocked_run' }, 'blocked')).decision,
+      ).toBe(PolicyDecision.DENY);
+    },
+  );
 
   /**
    * Helper to mock a policy file in the filesystem.
@@ -224,7 +263,7 @@ describe('createPolicyEngineConfig', () => {
         r.decision === PolicyDecision.DENY,
     );
     expect(rule).toBeDefined();
-    expect(rule?.priority).toBeCloseTo(4.4, 5); // Command line exclude
+    expect(rule?.priority).toBeCloseTo(4.98, 5); // Command line exclude
   });
 
   it('should allow tools from allowed MCP servers', async () => {
@@ -250,7 +289,7 @@ describe('createPolicyEngineConfig', () => {
       (r) => r.mcpName === 'my-server' && r.decision === PolicyDecision.DENY,
     );
     expect(rule).toBeDefined();
-    expect(rule?.priority).toBe(4.9); // MCP excluded server
+    expect(rule?.priority).toBe(4.99); // MCP excluded server
   });
 
   it('should allow tools from trusted MCP servers', async () => {
@@ -451,7 +490,7 @@ describe('createPolicyEngineConfig', () => {
         r.mcpName === 'excluded-server' && r.decision === PolicyDecision.DENY,
     );
     expect(excludedRule).toBeDefined();
-    expect(excludedRule?.priority).toBe(4.9); // MCP excluded server
+    expect(excludedRule?.priority).toBe(4.99); // MCP excluded server
   });
 
   it('should allow all tools in YOLO mode', async () => {
@@ -520,11 +559,11 @@ describe('createPolicyEngineConfig', () => {
     );
 
     expect(serverDenyRule).toBeDefined();
-    expect(serverDenyRule?.priority).toBe(4.9); // MCP excluded server
+    expect(serverDenyRule?.priority).toBe(4.99); // MCP excluded server
     expect(toolAllowRule).toBeDefined();
     expect(toolAllowRule?.priority).toBeCloseTo(4.3, 5); // Command line allow
 
-    // Server deny (4.9) has higher priority than tool allow (4.3),
+    // Server deny (4.99) has higher priority than tool allow (4.3),
     // so server deny wins (this is expected behavior - server-level blocks are security critical)
   });
 
@@ -556,7 +595,7 @@ describe('createPolicyEngineConfig', () => {
 
     expect(serverAllowRule).toBeDefined();
     expect(toolDenyRule).toBeDefined();
-    // Command line exclude (4.4) has higher priority than MCP server trust (4.2)
+    // Command line exclude (4.98) has higher priority than MCP server trust (4.2)
     // This is the correct behavior - specific exclusions should beat general server trust
     expect(toolDenyRule!.priority).toBeGreaterThan(serverAllowRule!.priority!);
   });
@@ -570,11 +609,11 @@ describe('createPolicyEngineConfig', () => {
     const settings: PolicySettings = {
       tools: {
         allowed: ['mcp_trusted-server_tool1', 'other-tool'], // Priority 4.3
-        exclude: ['mcp_trusted-server_tool2', 'glob'], // Priority 4.4
+        exclude: ['mcp_trusted-server_tool2', 'glob'], // Priority 4.98
       },
       mcp: {
         allowed: ['allowed-server'], // Priority 4.1
-        excluded: ['excluded-server'], // Priority 4.9
+        excluded: ['excluded-server'], // Priority 4.99
       },
       mcpServers: {
         'trusted-server': {
@@ -598,7 +637,7 @@ describe('createPolicyEngineConfig', () => {
     expect(globDenyRule).toBeDefined();
     expect(globAllowRule).toBeDefined();
     // Deny from settings (user tier)
-    expect(globDenyRule!.priority).toBeCloseTo(4.4, 5); // Command line exclude
+    expect(globDenyRule!.priority).toBeCloseTo(4.98, 5); // Command line exclude
     // Allow from default TOML: 1 + 50/1000 = 1.05
     expect(globAllowRule!.priority).toBeCloseTo(1.05, 5);
 
@@ -611,11 +650,11 @@ describe('createPolicyEngineConfig', () => {
       }))
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 
-    // Check that the highest priority items are the excludes (user tier: 4.4 and 4.9)
+    // Check that the highest priority items are the excludes (user tier: 4.98 and 4.99)
     const highestPriorityExcludes = priorities?.filter(
       (p) =>
-        Math.abs(p.priority! - 4.4) < 0.01 ||
-        Math.abs(p.priority! - 4.9) < 0.01,
+        Math.abs(p.priority! - 4.98) < 0.01 ||
+        Math.abs(p.priority! - 4.99) < 0.01,
     );
     expect(
       highestPriorityExcludes?.every((p) => p.decision === PolicyDecision.DENY),
@@ -674,7 +713,7 @@ describe('createPolicyEngineConfig', () => {
         r.toolName === 'dangerous-tool' && r.decision === PolicyDecision.DENY,
     );
     expect(excludeRule).toBeDefined();
-    expect(excludeRule?.priority).toBeCloseTo(4.4, 5); // Command line exclude
+    expect(excludeRule?.priority).toBeCloseTo(4.98, 5); // Command line exclude
   });
 
   it('should support argsPattern in policy rules', async () => {

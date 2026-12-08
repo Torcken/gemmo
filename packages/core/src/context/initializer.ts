@@ -84,6 +84,7 @@ export async function initializeContextManager(
     enabled: !!process.env['GEMINI_CONTEXT_TRACE_DIR'],
     targetDir: projectTempDir,
     sessionId: lastPromptId,
+    redactTranscripts: config.getRedactTranscripts?.() ?? true,
   });
 
   const eventBus = new ContextEventBus();

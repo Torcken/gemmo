@@ -63,6 +63,19 @@ vi.mock('node:fs', () => {
   const fsModule = {
     mkdirSync: vi.fn(),
     chmodSync: vi.fn(),
+    // Gemmo: the recording service validates directory/file ownership before IO.
+    lstatSync: vi.fn((path: string) => {
+      const file = /\.jsonl?$/.test(path);
+      if (file && !mockFileSystem.has(path)) {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      }
+      return {
+        isDirectory: () => !file,
+        isFile: () => file,
+        uid: process.getuid?.(),
+        nlink: 1,
+      };
+    }),
     writeFileSync: vi.fn((path: string, data: string) => {
       mockFileSystem.set(path, data);
     }),

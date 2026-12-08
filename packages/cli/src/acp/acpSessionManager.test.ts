@@ -80,6 +80,7 @@ describe('AcpSessionManager', () => {
       }),
       getApprovalMode: vi.fn().mockReturnValue('default'),
       isPlanEnabled: vi.fn().mockReturnValue(true),
+      isYoloModeDisabled: vi.fn().mockReturnValue(false),
       getGemini31LaunchedSync: vi.fn().mockReturnValue(false),
       getHasAccessToPreviewModel: vi.fn().mockReturnValue(false),
       getCheckpointingEnabled: vi.fn().mockReturnValue(false),
@@ -198,6 +199,20 @@ describe('AcpSessionManager', () => {
       ],
       currentModeId: 'default',
     });
+  });
+
+  it('does not advertise YOLO when security disables it', async () => {
+    mockConfig.isYoloModeDisabled.mockReturnValue(true);
+    const response = await manager.newSession(
+      { cwd: '/tmp', mcpServers: [] },
+      {},
+    );
+    expect(response.modes?.availableModes.map((mode) => mode.id)).not.toContain(
+      'yolo',
+    );
+    expect(response.modes?.availableModes.map((mode) => mode.id)).toContain(
+      'default',
+    );
   });
 
   it('should include preview models when user has access', async () => {

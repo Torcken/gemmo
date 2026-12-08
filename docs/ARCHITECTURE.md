@@ -168,3 +168,15 @@ Reservation happens before awaiting the previous send, and a single outer
 `finally` covers history preparation and iteration. Recording failures,
 cancellation and early stream closure release the queue; an unconsumed generator
 does not reserve it or modify history.
+
+Approval-mode restrictions are enforced at the core configuration boundary and
+in ACP mode discovery. Explicit tool/MCP exclusions sit above saved approval
+priorities within the user tier. Repository read/search/list responses are
+indexed as untrusted directly from their tool envelopes; file bytes do not need
+markup changes to participate in the shell provenance checks.
+
+Persistence uses private state directories/files and atomic replacement for
+prompt logs and checkpoints. Owner-controlled stored-history redaction runs
+during serialization, preserving the active messages and original private spill
+data. Redaction reduces the context available after resuming from disk; it is
+best effort and does not retroactively rewrite old records.

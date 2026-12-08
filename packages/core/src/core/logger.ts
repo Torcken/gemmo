@@ -11,6 +11,12 @@ import type { AuthType } from './contentGenerator.js';
 import type { Storage } from '../config/storage.js';
 import { debugLogger } from '../utils/debugLogger.js';
 import { coreEvents } from '../utils/events.js';
+import {
+  ensurePrivateDirectory,
+  restrictPrivateFile,
+  writePrivateFile,
+} from '../utils/privateFiles.js';
+import { serializeForStorage } from '../utils/transcriptRedaction.js';
 
 const LOG_FILE_NAME = 'logs.json';
 
@@ -78,6 +84,7 @@ export class Logger {
   constructor(
     sessionId: string,
     private readonly storage: Storage,
+    private readonly redactTranscripts = true,
   ) {
     this.sessionId = sessionId;
   }
@@ -87,6 +94,8 @@ export class Logger {
       throw new Error('Log file path not set during read attempt.');
     }
     try {
+      // Gemmo: repair legacy permissions before reading private history.
+      await restrictPrivateFile(this.logFilePath);
       const fileContent = await fs.readFile(this.logFilePath, 'utf-8');
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const parsedLogs = JSON.parse(fileContent);
@@ -149,7 +158,7 @@ export class Logger {
     this.logFilePath = path.join(this.geminiDir, LOG_FILE_NAME);
 
     try {
-      await fs.mkdir(this.geminiDir, { recursive: true });
+      await ensurePrivateDirectory(this.geminiDir);
       let fileExisted = true;
       try {
         await fs.access(this.logFilePath);
@@ -158,7 +167,7 @@ export class Logger {
       }
       this.logs = await this._readLogFile();
       if (!fileExisted && this.logs.length === 0) {
-        await fs.writeFile(this.logFilePath, '[]', 'utf-8');
+        await writePrivateFile(this.logFilePath, '[]');
       }
       const sessionLogs = this.logs.filter(
         (entry) => entry.sessionId === this.sessionId,
@@ -227,10 +236,9 @@ export class Logger {
     currentLogsOnDisk.push(entryToAppend);
 
     try {
-      await fs.writeFile(
+      await writePrivateFile(
         this.logFilePath,
-        JSON.stringify(currentLogsOnDisk, null, 2),
-        'utf-8',
+        serializeForStorage(currentLogsOnDisk, this.redactTranscripts, 2),
       );
       this.logs = currentLogsOnDisk;
       return entryToAppend; // Return the successfully appended entry
@@ -336,7 +344,11 @@ export class Logger {
     // Always save with the new encoded path.
     const path = this._checkpointPath(tag);
     try {
-      await fs.writeFile(path, JSON.stringify(checkpoint, null, 2), 'utf-8');
+      // Gemmo: checkpoints use the same private atomic storage and redaction.
+      await writePrivateFile(
+        path,
+        serializeForStorage(checkpoint, this.redactTranscripts, 2),
+      );
     } catch (error) {
       debugLogger.error('Error writing to checkpoint file:', error);
     }
@@ -352,6 +364,7 @@ export class Logger {
 
     const path = await this._getCheckpointPath(tag);
     try {
+      await restrictPrivateFile(path);
       const fileContent = await fs.readFile(path, 'utf-8');
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const parsedContent = JSON.parse(fileContent);

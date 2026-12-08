@@ -16,6 +16,11 @@ import {
 } from '../utils/sessionOperations.js';
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
+import { serializeForStorage } from '../utils/transcriptRedaction.js';
+import {
+  ensurePrivateDirectorySync,
+  restrictPrivateFileSync,
+} from '../utils/privateFiles.js';
 import type {
   PartListUnion,
   GenerateContentResponseUsageMetadata,
@@ -716,6 +721,9 @@ export class ChatRecordingService {
       this.kind = kind;
       if (resumedSessionData) {
         this.conversationFile = resumedSessionData.filePath;
+        // Gemmo: tighten resumed state before reading it, and refuse links.
+        ensurePrivateDirectorySync(path.dirname(this.conversationFile));
+        restrictPrivateFileSync(this.conversationFile);
         this.sessionId = resumedSessionData.conversation.sessionId;
         this.kind = resumedSessionData.conversation.kind;
 
@@ -946,14 +954,9 @@ export class ChatRecordingService {
     this.fullConversationCache = null;
     try {
       const line = this.serializeForDisk(record) + '\n';
-      fs.mkdirSync(path.dirname(this.conversationFile), {
-        recursive: true,
-        mode: 0o700,
-      });
-      // Gemmo: tighten legacy files as well as newly created transcripts.
-      fs.chmodSync(path.dirname(this.conversationFile), 0o700);
-      if (fs.existsSync(this.conversationFile))
-        fs.chmodSync(this.conversationFile, 0o600);
+      // Gemmo: every writer checks legacy modes and owner-controlled file types.
+      ensurePrivateDirectorySync(path.dirname(this.conversationFile));
+      restrictPrivateFileSync(this.conversationFile);
       fs.appendFileSync(this.conversationFile, line, { mode: 0o600 });
     } catch (error) {
       if (isNodeError(error) && error.code === 'ENOSPC') {
@@ -965,10 +968,13 @@ export class ChatRecordingService {
     }
   }
 
-  /** Gemmo: optional user-controlled payload redaction before any disk write. */
+  /** Gemmo: redact only the persisted copy; legacy full-payload redaction stays available. */
   private serializeForDisk(record: unknown): string {
     if (process.env['GEMMO_REDACT_TRANSCRIPTS'] !== '1')
-      return JSON.stringify(record);
+      return serializeForStorage(
+        record,
+        this.context.config.getRedactTranscripts?.() ?? true,
+      );
     return JSON.stringify(record, (key, value: unknown) => {
       if (key === 'args') return {};
       if (key === 'thoughts') return [];
@@ -1014,11 +1020,8 @@ export class ChatRecordingService {
     const content = lines.join('\n') + '\n';
 
     try {
-      fs.mkdirSync(path.dirname(this.conversationFile), {
-        recursive: true,
-        mode: 0o700,
-      });
-      fs.chmodSync(path.dirname(this.conversationFile), 0o700);
+      ensurePrivateDirectorySync(path.dirname(this.conversationFile));
+      restrictPrivateFileSync(this.conversationFile);
 
       // The existing file was unreadable, but it may have been only
       // transiently so (a lock or I/O blip) rather than truly corrupt. Keep

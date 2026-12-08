@@ -133,9 +133,11 @@ export const useSlashCommandProcessor = (
   }, [config]);
 
   const logger = useMemo(() => {
+    // Gemmo: checkpoint persistence follows owner-controlled redaction settings.
     const l = new Logger(
       config?.getSessionId() || '',
       config?.storage ?? new Storage(process.cwd()),
+      config?.getRedactTranscripts?.() ?? true,
     );
     // The logger's initialize is async, but we can create the instance
     // synchronously. Commands that use it will await its initialization.

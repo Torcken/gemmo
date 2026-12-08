@@ -161,7 +161,11 @@ export class AcpSessionManager {
       const response = {
         sessionId,
         modes: {
-          availableModes: buildAvailableModes(config.isPlanEnabled()),
+          // Gemmo: session discovery respects the core YOLO restriction.
+          availableModes: buildAvailableModes(
+            config.isPlanEnabled(),
+            config.isYoloModeDisabled(),
+          ),
           currentModeId: config.getApprovalMode(),
         },
         models: {
@@ -270,7 +274,11 @@ export class AcpSessionManager {
 
       const response = {
         modes: {
-          availableModes: buildAvailableModes(config.isPlanEnabled()),
+          // Gemmo: resumed sessions advertise the same restricted modes.
+          availableModes: buildAvailableModes(
+            config.isPlanEnabled(),
+            config.isYoloModeDisabled(),
+          ),
           currentModeId: config.getApprovalMode(),
         },
         models: {

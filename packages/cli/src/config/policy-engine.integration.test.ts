@@ -191,7 +191,7 @@ describe('Policy Engine Integration Tests', () => {
         (await engine.check({ name: 'mcp_my-server_safe-tool' }, undefined))
           .decision,
       ).toBe(PolicyDecision.ALLOW);
-      // But specific tool exclude (priority 4.4) wins over server allow
+      // But specific tool exclude (priority 4.98) wins over server allow
       expect(
         (
           await engine.check(
@@ -525,12 +525,12 @@ describe('Policy Engine Integration Tests', () => {
 
       // Find rules and verify their priorities
       const blockedToolRule = rules.find((r) => r.toolName === 'blocked-tool');
-      expect(blockedToolRule?.priority).toBe(4.4); // Command line exclude
+      expect(blockedToolRule?.priority).toBe(4.98); // Command line exclude
 
       const blockedServerRule = rules.find(
         (r) => r.toolName === 'mcp_blocked-server_*',
       );
-      expect(blockedServerRule?.priority).toBe(4.9); // MCP server exclude
+      expect(blockedServerRule?.priority).toBe(4.99); // MCP server exclude
 
       const specificToolRule = rules.find(
         (r) => r.toolName === 'specific-tool',
@@ -695,10 +695,10 @@ describe('Policy Engine Integration Tests', () => {
 
       // Verify each rule has the expected priority
       const tool3Rule = rules.find((r) => r.toolName === 'tool3');
-      expect(tool3Rule?.priority).toBe(4.4); // Excluded tools (user tier)
+      expect(tool3Rule?.priority).toBe(4.98); // Excluded tools (user tier)
 
       const server2Rule = rules.find((r) => r.toolName === 'mcp_server2_*');
-      expect(server2Rule?.priority).toBe(4.9); // Excluded servers (user tier)
+      expect(server2Rule?.priority).toBe(4.99); // Excluded servers (user tier)
 
       const tool1Rule = rules.find((r) => r.toolName === 'tool1');
       expect(tool1Rule?.priority).toBe(4.3); // Allowed tools (user tier)

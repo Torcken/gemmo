@@ -23,7 +23,7 @@ vi.mock('fs', async (importOriginal) => {
   });
   return {
     ...actual,
-    mkdirSync: vi.fn(),
+    mkdirSync: vi.fn(actual.mkdirSync),
     realpathSync: mockedRealpath,
   };
 });
@@ -33,6 +33,8 @@ import { GEMINI_DIR, homedir, resolveToRealPath } from '../utils/paths.js';
 import { ProjectRegistry } from './projectRegistry.js';
 import { StorageMigration } from './storageMigration.js';
 
+// Gemmo: keep all real filesystem operations inside the isolated unit-test home.
+const TEST_HOME = homedir();
 const PROJECT_SLUG = 'project-slug';
 
 vi.mock('./projectRegistry.js');
@@ -103,7 +105,7 @@ describe('Storage - Security', () => {
     // .agents returns empty to avoid insecure fallback WITHOUT throwing error
     expect(Storage.getGlobalAgentsDir()).toBe('');
 
-    vi.mocked(homedir).mockReturnValue(os.homedir());
+    vi.mocked(homedir).mockReturnValue(TEST_HOME);
   });
 });
 
@@ -123,7 +125,7 @@ describe('Storage – additional helpers', () => {
   });
 
   it('getUserCommandsDir returns ~/.gemini/commands', () => {
-    const expected = path.join(os.homedir(), GEMINI_DIR, 'commands');
+    const expected = path.join(homedir(), GEMINI_DIR, 'commands');
     expect(Storage.getUserCommandsDir()).toBe(expected);
   });
 
@@ -133,7 +135,7 @@ describe('Storage – additional helpers', () => {
   });
 
   it('getUserSkillsDir returns ~/.gemini/skills', () => {
-    const expected = path.join(os.homedir(), GEMINI_DIR, 'skills');
+    const expected = path.join(homedir(), GEMINI_DIR, 'skills');
     expect(Storage.getUserSkillsDir()).toBe(expected);
   });
 
@@ -143,7 +145,7 @@ describe('Storage – additional helpers', () => {
   });
 
   it('getUserAgentsDir returns ~/.gemini/agents', () => {
-    const expected = path.join(os.homedir(), GEMINI_DIR, 'agents');
+    const expected = path.join(homedir(), GEMINI_DIR, 'agents');
     expect(Storage.getUserAgentsDir()).toBe(expected);
   });
 
@@ -155,7 +157,7 @@ describe('Storage – additional helpers', () => {
   it('getProjectMemoryDir returns ~/.gemini/tmp/<identifier>/memory', async () => {
     await storage.initialize();
     const expected = path.join(
-      os.homedir(),
+      homedir(),
       GEMINI_DIR,
       'tmp',
       PROJECT_SLUG,
@@ -165,16 +167,12 @@ describe('Storage – additional helpers', () => {
   });
 
   it('getMcpOAuthTokensPath returns ~/.gemini/mcp-oauth-tokens.json', () => {
-    const expected = path.join(
-      os.homedir(),
-      GEMINI_DIR,
-      'mcp-oauth-tokens.json',
-    );
+    const expected = path.join(homedir(), GEMINI_DIR, 'mcp-oauth-tokens.json');
     expect(Storage.getMcpOAuthTokensPath()).toBe(expected);
   });
 
   it('getGlobalBinDir returns ~/.gemini/tmp/bin', () => {
-    const expected = path.join(os.homedir(), GEMINI_DIR, 'tmp', 'bin');
+    const expected = path.join(homedir(), GEMINI_DIR, 'tmp', 'bin');
     expect(Storage.getGlobalBinDir()).toBe(expected);
   });
 
@@ -515,7 +513,7 @@ describe('Storage - System Paths', () => {
     it('routes getGlobalRuntimeDir to ~/.cache/.gemini under macOS Seatbelt (sandbox-exec)', () => {
       vi.stubEnv('SANDBOX', 'sandbox-exec');
 
-      const expectedDir = path.join(os.homedir(), '.cache', GEMINI_DIR);
+      const expectedDir = path.join(homedir(), '.cache', GEMINI_DIR);
       expect(Storage.getGlobalRuntimeDir()).toBe(expectedDir);
       expect(Storage.getGoogleAccountsPath()).toBe(
         path.join(expectedDir, 'google_accounts.json'),
@@ -540,41 +538,40 @@ describe('Storage - System Paths', () => {
 
       expect(Storage.getGlobalRuntimeDir()).toBe(Storage.getGlobalGeminiDir());
 
-      vi.mocked(homedir).mockReturnValue(os.homedir());
+      vi.mocked(homedir).mockReturnValue(TEST_HOME);
     });
 
     it('asynchronously creates runtime directory recursively in ensureGlobalRuntimeDirExists', async () => {
       vi.stubEnv('SANDBOX', 'sandbox-exec');
-      const expectedDir = path.join(os.homedir(), '.cache', GEMINI_DIR);
-      const mkdirSpy = vi
-        .spyOn(fs.promises, 'mkdir')
-        .mockResolvedValue(undefined);
+      const expectedDir = path.join(homedir(), '.cache', GEMINI_DIR);
+      const mkdirSpy = vi.spyOn(fs.promises, 'mkdir');
 
       const result = await Storage.ensureGlobalRuntimeDirExists();
 
       expect(result).toBe(expectedDir);
       expect(mkdirSpy).toHaveBeenCalledWith(expectedDir, {
         recursive: true,
+        mode: 0o700,
       });
+      expect((await fs.promises.stat(expectedDir)).mode & 0o777).toBe(0o700);
       mkdirSpy.mockRestore();
     });
 
-    it('silently ignores directory creation errors in ensureGlobalRuntimeDirExists', async () => {
+    it('refuses persistence when the runtime directory cannot be secured', async () => {
       vi.stubEnv('SANDBOX', 'sandbox-exec');
-      const expectedDir = path.join(os.homedir(), '.cache', GEMINI_DIR);
       const mkdirSpy = vi
         .spyOn(fs.promises, 'mkdir')
         .mockRejectedValue(new Error('EACCES: permission denied'));
 
-      await expect(Storage.ensureGlobalRuntimeDirExists()).resolves.toBe(
-        expectedDir,
+      await expect(Storage.ensureGlobalRuntimeDirExists()).rejects.toThrow(
+        'EACCES',
       );
       mkdirSpy.mockRestore();
     });
 
     it('does not perform synchronous filesystem operations in getGlobalRuntimeDir', () => {
       vi.stubEnv('SANDBOX', 'sandbox-exec');
-      const expectedDir = path.join(os.homedir(), '.cache', GEMINI_DIR);
+      const expectedDir = path.join(homedir(), '.cache', GEMINI_DIR);
       const existsSyncSpy = vi.spyOn(fs, 'existsSync');
       const mkdirSyncSpy = vi.spyOn(fs, 'mkdirSync');
 
@@ -593,25 +590,25 @@ describe('Storage - System Paths', () => {
       vi.mocked(homedir).mockReturnValue('');
       const storage = new Storage('/some/workspace');
       expect(storage.isWorkspaceHomeDir()).toBe(false);
-      vi.mocked(homedir).mockReturnValue(os.homedir());
+      vi.mocked(homedir).mockReturnValue(TEST_HOME);
     });
 
     it('returns true when targetDir is the home directory', () => {
-      vi.mocked(homedir).mockReturnValue(os.homedir());
-      const storage = new Storage(os.homedir());
+      vi.mocked(homedir).mockReturnValue(TEST_HOME);
+      const storage = new Storage(homedir());
       expect(storage.isWorkspaceHomeDir()).toBe(true);
     });
 
     it('returns false when targetDir is not the home directory', () => {
-      vi.mocked(homedir).mockReturnValue(os.homedir());
+      vi.mocked(homedir).mockReturnValue(TEST_HOME);
       const storage = new Storage(
-        path.join(os.homedir(), 'projects', 'my-project'),
+        path.join(homedir(), 'projects', 'my-project'),
       );
       expect(storage.isWorkspaceHomeDir()).toBe(false);
     });
 
     it('returns false when targetDir is empty', () => {
-      vi.mocked(homedir).mockReturnValue(os.homedir());
+      vi.mocked(homedir).mockReturnValue(TEST_HOME);
       const storage = new Storage('');
       expect(storage.isWorkspaceHomeDir()).toBe(false);
     });

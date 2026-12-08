@@ -3236,6 +3236,13 @@
           },
           "additionalProperties": false
         },
+        "redactTranscripts": {
+          "title": "Redact Stored History",
+          "description": "User/system-scope best-effort secret redaction in stored transcripts, prompt logs and checkpoints. Does not redact live requests or private spill files.",
+          "markdownDescription": "User/system-scope best-effort secret redaction in stored transcripts, prompt logs and checkpoints. Does not redact live requests or private spill files.\n\n- Category: `Security`\n- Requires restart: `yes`\n- Default: `true`",
+          "default": true,
+          "type": "boolean"
+        },
         "environmentVariableRedaction": {
           "title": "Environment Variable Redaction",
           "description": "Settings for environment variable redaction.",

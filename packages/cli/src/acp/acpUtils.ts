@@ -224,7 +224,11 @@ export function toAcpToolKind(kind: Kind): acp.ToolKind {
   }
 }
 
-export function buildAvailableModes(isPlanEnabled: boolean): acp.SessionMode[] {
+/** Gemmo: advertises only approval modes permitted by owner security settings. */
+export function buildAvailableModes(
+  isPlanEnabled: boolean,
+  isYoloDisabled = false,
+): acp.SessionMode[] {
   const modes: acp.SessionMode[] = [
     {
       id: ApprovalMode.DEFAULT,
@@ -236,11 +240,15 @@ export function buildAvailableModes(isPlanEnabled: boolean): acp.SessionMode[] {
       name: 'Auto Edit',
       description: 'Auto-approves edit tools',
     },
-    {
-      id: ApprovalMode.YOLO,
-      name: 'YOLO',
-      description: 'Auto-approves all tools',
-    },
+    ...(isYoloDisabled
+      ? []
+      : [
+          {
+            id: ApprovalMode.YOLO,
+            name: 'YOLO',
+            description: 'Auto-approves all tools',
+          },
+        ]),
   ];
 
   if (isPlanEnabled) {

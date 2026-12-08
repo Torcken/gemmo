@@ -140,6 +140,7 @@ describe('Session', () => {
       setApprovalMode: vi.fn(),
       setModel: vi.fn(),
       isPlanEnabled: vi.fn().mockReturnValue(true),
+      isYoloModeDisabled: vi.fn().mockReturnValue(false),
       getCheckpointingEnabled: vi.fn().mockReturnValue(false),
       getGitService: vi.fn().mockResolvedValue({}),
       getPolicyEngine: vi.fn().mockReturnValue({
@@ -196,6 +197,13 @@ describe('Session', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  // Gemmo: a protocol client cannot bypass owner security by requesting YOLO.
+  it('rejects disabled YOLO without forwarding a core mode change', () => {
+    mockConfig.isYoloModeDisabled.mockReturnValue(true);
+    expect(() => session.setMode('yolo')).toThrow(/unavailable/);
+    expect(mockConfig.setApprovalMode).not.toHaveBeenCalled();
   });
 
   it('should send available commands', async () => {

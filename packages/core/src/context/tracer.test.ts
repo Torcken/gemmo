@@ -98,4 +98,28 @@ describe('ContextTracer (Real FS & Mock ID Gen)', () => {
     const traceDir = path.join(tmpDir, '.gemini');
     expect(existsSync(traceDir)).toBe(false);
   });
+
+  it('stores private redacted traces and assets', async () => {
+    const tracer = new ContextTracer({
+      enabled: true,
+      targetDir: tmpDir,
+      sessionId: 'private',
+    });
+    tracer.logEvent('Test', 'PASSWORD=trace-canary', {
+      details: 'API_KEY=asset-canary\n' + 'x'.repeat(2000),
+    });
+    const traceDir = path.join(tmpDir, 'context_trace', 'private');
+    const trace = path.join(traceDir, 'trace.log');
+    expect(await fs.readFile(trace, 'utf8')).not.toContain('trace-canary');
+    for (const asset of await fs.readdir(path.join(traceDir, 'assets'))) {
+      const file = path.join(traceDir, 'assets', asset);
+      expect(await fs.readFile(file, 'utf8')).not.toContain('asset-canary');
+      if (process.platform !== 'win32')
+        expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+    }
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(traceDir)).mode & 0o777).toBe(0o700);
+      expect((await fs.stat(trace)).mode & 0o777).toBe(0o600);
+    }
+  });
 });

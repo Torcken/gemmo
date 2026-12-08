@@ -116,6 +116,7 @@ describe('permission-bearing settings scopes', () => {
       ui: { theme: 'project-theme' },
       advanced: { allowedProjectEnvVars: ['APP_FROM_REPO'] },
       security: {
+        redactTranscripts: false,
         environmentVariableRedaction: {
           enabled: false,
           allowed: ['SECRET_TOKEN'],
@@ -136,9 +137,22 @@ describe('permission-bearing settings scopes', () => {
     expect(merged.ui.theme).toBe('project-theme');
     expect(merged.advanced.allowedProjectEnvVars).toEqual([]);
     expect(merged.security.environmentVariableRedaction.enabled).toBe(true);
+    expect(merged.security.redactTranscripts).toBe(true);
     expect(merged.security.environmentVariableRedaction.allowed).toEqual([]);
     expect(merged.extensions.checkForUpdates).toBe(false);
     expect(workspace).toEqual(original);
+  });
+
+  it('allows only the owner to opt out of stored-history redaction', () => {
+    expect(
+      mergeSettings(
+        {},
+        { security: { redactTranscripts: false } },
+        {},
+        { security: { redactTranscripts: true } },
+        true,
+      ).security.redactTranscripts,
+    ).toBe(false);
   });
 
   it('retains user permissions and accepts admin policy paths only from system scopes', () => {

@@ -57,7 +57,13 @@ create Admin-tier rules. A project may still define an MCP server, but cannot
 mark it trusted or inherit trust when replacing a user-defined server.
 
 Project settings also cannot set `advanced.allowedProjectEnvVars`,
-`security.environmentVariableRedaction` or `extensions.checkForUpdates`.
+`security.environmentVariableRedaction`, `security.redactTranscripts` or
+`extensions.checkForUpdates`.
+
+Owner settings that disable YOLO are enforced in core and ACP, including mode
+changes after startup. ACP omits unavailable YOLO modes. Explicit tool and MCP
+exclusions outrank saved "always allow" approvals; administrator policy tiers
+retain their normal precedence.
 
 ## Gemmo settings
 
@@ -128,6 +134,25 @@ Shell and hook children redact secret-looking environment variables by default.
 Only user/system settings can change `security.environmentVariableRedaction`;
 project settings cannot disable it or add exceptions. Explicit environment
 values in an owner-configured hook remain part of that reviewed hook.
+
+### Stored history privacy
+
+`security.redactTranscripts` defaults to `true`. User or system settings can set
+it to `false` when retaining complete history is necessary; project settings
+cannot change it. New transcript records, prompt logs, checkpoints, cached
+context summaries and optional context traces redact common credential fields,
+dotenv assignments, authorization values, private keys and known token formats.
+Ordinary message structure and non-secret text remain resumable. Live requests
+and tool results are unchanged. Resumed history uses the redacted stored copy.
+
+Runtime state directories use `0700`; persisted files and tool/blob spills use
+`0600`. Existing permissions are tightened when accessed through these storage
+paths. State files must be regular owner-controlled files; linked files and
+symlink state directories are refused. Logs and checkpoints are replaced
+atomically. Spills preserve the original data for later reads in private files.
+Pattern-based redaction is best effort, and old records/backups are not
+retroactively sanitized. `GEMMO_REDACT_TRANSCRIPTS=1` retains the stronger
+legacy option that replaces whole transcript payloads and tool arguments.
 
 ## Project instructions (`GEMMO.md`)
 

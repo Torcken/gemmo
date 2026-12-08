@@ -86,6 +86,34 @@ describe('Logger', () => {
     await logger.initialize();
   });
 
+  it('persists private redacted prompt logs and checkpoints', async () => {
+    await fs.chmod(TEST_LOG_FILE_PATH, 0o644);
+    await logger.logMessage(MessageSenderType.USER, 'API_KEY=log-canary');
+    await logger.saveCheckpoint(
+      {
+        history: [
+          { role: 'user', parts: [{ text: 'PASSWORD=checkpoint-canary' }] },
+        ],
+      },
+      'private',
+    );
+    const checkpointPath = path.join(
+      TEST_GEMINI_DIR,
+      'checkpoint-private.json',
+    );
+    expect(await fs.readFile(TEST_LOG_FILE_PATH, 'utf8')).not.toContain(
+      'log-canary',
+    );
+    expect(await fs.readFile(checkpointPath, 'utf8')).not.toContain(
+      'checkpoint-canary',
+    );
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(TEST_GEMINI_DIR)).mode & 0o777).toBe(0o700);
+      expect((await fs.stat(TEST_LOG_FILE_PATH)).mode & 0o777).toBe(0o600);
+      expect((await fs.stat(checkpointPath)).mode & 0o777).toBe(0o600);
+    }
+  });
+
   afterEach(async () => {
     if (logger) {
       logger.close();

@@ -213,8 +213,10 @@ export class Session {
   }
 
   setMode(modeId: acp.SessionModeId): acp.SetSessionModeResponse {
+    // Gemmo: protocol clients must not select owner-disabled approval modes.
     const availableModes = buildAvailableModes(
       this.context.config.isPlanEnabled(),
+      this.context.config.isYoloModeDisabled(),
     );
     const mode = availableModes.find((m) => m.id === modeId);
     if (!mode) {
