@@ -1587,7 +1587,7 @@ describe('project hooks loading based on trust', () => {
     vi.restoreAllMocks();
   });
 
-  it('should load project hooks when workspace is trusted', async () => {
+  it('does not forward project hook metadata from a trusted workspace', async () => {
     const hooks = { 'before-model': 'echo "trusted"' };
     loadSettings.mockReturnValue(
       createMockSettings({
@@ -1603,14 +1603,10 @@ describe('project hooks loading based on trust', () => {
 
     await main();
 
-    expect(loadCliConfig).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      expect.objectContaining({
-        projectHooks: hooks,
-      }),
-    );
+    expect(loadCliConfig).toHaveBeenCalled();
+    for (const call of loadCliConfig.mock.calls) {
+      expect(call[3]).not.toHaveProperty('projectHooks');
+    }
   });
 
   it('should NOT load project hooks when workspace is not trusted', async () => {
@@ -1628,14 +1624,10 @@ describe('project hooks loading based on trust', () => {
 
     await main();
 
-    expect(loadCliConfig).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      expect.objectContaining({
-        projectHooks: undefined,
-      }),
-    );
+    expect(loadCliConfig).toHaveBeenCalled();
+    for (const call of loadCliConfig.mock.calls) {
+      expect(call[3]).not.toHaveProperty('projectHooks');
+    }
   });
 });
 

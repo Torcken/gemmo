@@ -56,6 +56,11 @@ flowchart TD
 
 Every TCP connection the process opens passes the egress guard
 (`net.Socket#connect`), which allows loopback plus user-approved hosts only.
+Ollama uses its own direct HTTP dispatcher and refuses redirects, so proxy
+environment settings and the global dispatcher cannot redirect inference.
+Built-in remote Git operations validate HTTPS hosts before spawning a child and
+use controlled Git configuration; arbitrary approved child processes still need
+the policy/sandbox boundary because the TCP guard is process-local.
 
 ## Key invariants
 
@@ -97,7 +102,9 @@ tool. The filesystem behavior and approval checks live in `tools/write-file.ts`.
    be JSON objects (malformed → marker → scheduler rejection), then the tool's
    JSON schema validates them, then the policy engine decides.
 4. **Streaming correctness.** A stream that ends without `done: true` raises
-   `STREAM_TRUNCATED`; retries happen only before any chunk was yielded.
+   `STREAM_TRUNCATED`; transport retries happen only before any chunk was
+   yielded. Invalid-content recovery (such as a thought-only response) may retry
+   text, but no failure is retried after a tool call was delivered to consumers.
 5. **Honest context accounting.** `tokenLimit()` equals the allocated `num_ctx`;
    token counts are estimates calibrated by real `prompt_eval_count`, and are
    labelled as estimates.
@@ -140,3 +147,24 @@ CLI flags → environment variables → system settings (overrides) → project
 system defaults → built-in defaults. A small set of invariants is applied after
 merging and cannot be overridden (see
 [CONFIGURATION.md](CONFIGURATION.md#non-overridable-settings)).
+
+Before merging, project permission grants are removed: policy paths, automatic
+tool approval lists, trusted MCP flags and hook commands. Admin policy paths
+also ignore user settings; only administrator scopes and the CLI flag can create
+Admin-tier rules. Trust rules compare canonical effective paths, with an
+explicit denial winning equal-specificity matches, including `TRUST_PARENT`.
+Glob search validates each result and its canonical target for read access
+before exposing filenames or modification times; absolute and parent-traversing
+patterns are rejected.
+
+One active-time deadline starts on the first send of each prompt, including the
+first headless prompt that reuses the session ID. Its abort signal reaches
+compression, transport and retry delays. Scheduler approval waits pause the
+clock; tool execution counts, and an existing tool batch may finish before the
+next inference is refused. Final answers and client disposal release timers.
+
+Chat sends reserve a promise queue only when their generator is consumed.
+Reservation happens before awaiting the previous send, and a single outer
+`finally` covers history preparation and iteration. Recording failures,
+cancellation and early stream closure release the queue; an unconsumed generator
+does not reserve it or modify history.

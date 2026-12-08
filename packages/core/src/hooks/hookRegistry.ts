@@ -9,6 +9,7 @@ import {
   HookEventName,
   ConfigSource,
   HOOKS_CONFIG_FIELDS,
+  getHookKey,
   type HookDefinition,
   type HookConfig,
 } from './types.js';
@@ -133,49 +134,66 @@ export class HookRegistry {
     return entry.config.name || 'unknown-hook';
   }
 
-  /**
-   * Check for untrusted project hooks and warn the user
-   */
-  private checkProjectHooksTrust(): void {
-    const projectHooks = this.config.getProjectHooks();
-    if (!projectHooks) return;
-
+  /** Gemmo: project hooks require an explicit, execution-context-pinned approval. */
+  private approvedConfigHooks(): ReturnType<Config['getHooks']> {
+    const configured = this.config.getHooks();
+    const project = this.config.getProjectHooks();
+    if (!configured || !project) return configured;
+    const result = { ...configured };
+    let manager: TrustedHooksManager | undefined;
     try {
-      const trustedHooksManager = new TrustedHooksManager();
-      const untrusted = trustedHooksManager.getUntrustedHooks(
+      manager = new TrustedHooksManager();
+      const untrusted = manager.getUntrustedHooks(
         this.config.getProjectRoot(),
-        projectHooks,
+        project,
       );
-
-      if (untrusted.length > 0) {
-        const message = `WARNING: The following project-level hooks have been detected in this workspace:
-${untrusted.map((h) => `  - ${h}`).join('\n')}
-
-These hooks will be executed. If you did not configure these hooks or do not trust this project,
-please review the project settings (.gemmo/settings.json) and remove them.`;
-        coreEvents.emitFeedback('warning', message);
-
-        // Trust them so we don't warn again
-        trustedHooksManager.trustHooks(
-          this.config.getProjectRoot(),
-          projectHooks,
+      if (untrusted.length)
+        coreEvents.emitFeedback(
+          'warning',
+          `Project hooks require explicit approval and will not run: ${untrusted.join(', ')}. Configure reviewed hooks in user settings.`,
         );
-      }
     } catch (error) {
-      debugLogger.warn('Failed to check project hooks trust', error);
+      debugLogger.warn(
+        'Failed to check project hooks trust; project hooks disabled.',
+        error,
+      );
+      manager = undefined;
     }
+    for (const event of Object.values(HookEventName)) {
+      const projectKeys = new Set(
+        (project[event] ?? []).flatMap((definition) =>
+          definition.hooks.map(getHookKey),
+        ),
+      );
+      const definitions = configured[event];
+      if (!Array.isArray(definitions) || !projectKeys.size) continue;
+      result[event] = definitions
+        .map((definition) => ({
+          ...definition,
+          hooks: definition.hooks.filter((hook) => {
+            if (!projectKeys.has(getHookKey(hook))) return true;
+            if (!manager) return false;
+            try {
+              return (
+                manager.getUntrustedHooks(this.config.getProjectRoot(), {
+                  [event]: [{ ...definition, hooks: [hook] }],
+                }).length === 0
+              );
+            } catch {
+              return false;
+            }
+          }),
+        }))
+        .filter((definition) => definition.hooks.length > 0);
+    }
+    return result;
   }
 
-  /**
-   * Process hooks from the config that was already loaded by the CLI
-   */
+  /** Process owner-configured hooks and explicitly approved project hooks. */
   private processHooksFromConfig(): void {
-    if (this.config.isTrustedFolder()) {
-      this.checkProjectHooksTrust();
-    }
-
-    // Get hooks from the main config (this comes from the merged settings)
-    const configHooks = this.config.getHooks();
+    const configHooks = this.config.isTrustedFolder()
+      ? this.approvedConfigHooks()
+      : this.config.getHooks();
     if (configHooks) {
       if (this.config.isTrustedFolder()) {
         this.processHooksConfiguration(configHooks, ConfigSource.Project);

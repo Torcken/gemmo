@@ -24,6 +24,7 @@
  */
 
 import { z } from 'zod';
+import { Agent } from 'undici';
 import {
   OllamaError,
   OllamaErrorKind,
@@ -50,6 +51,15 @@ import {
 /** Signature of the `fetch` implementation the client uses. */
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+// Inference must not inherit the global proxy dispatcher. Per-request abort
+// signals own the deadlines, including cold model loads longer than 60 seconds.
+const inferenceDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+
+const directFetch: FetchLike = (input, init) => {
+  const options = { ...init, dispatcher: inferenceDispatcher };
+  return globalThis.fetch(input, options);
+};
+
 /** Construction options for {@link OllamaClient}. */
 export interface OllamaClientOptions {
   /** Endpoint text (`OLLAMA_HOST` style). Defaults to `http://127.0.0.1:11434`. */
@@ -68,7 +78,7 @@ export interface OllamaClientOptions {
    * stalled runner otherwise hangs the agent forever.
    */
   streamIdleTimeoutMs?: number;
-  /** Injected fetch for tests; defaults to the global `fetch`. */
+  /** Injected fetch for tests; defaults to direct HTTP with no proxy. */
   fetch?: FetchLike;
 }
 
@@ -106,8 +116,10 @@ export class OllamaClient {
     );
     this.baseUrl = resolved.baseUrl;
     this.isLoopback = resolved.isLoopback;
-    this.fetchImpl =
-      options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+    const fetchImpl = options.fetch ?? directFetch;
+    // A redirect must never resend prompts to another local service or host.
+    this.fetchImpl = (input, init) =>
+      fetchImpl(input, { ...init, redirect: 'error' });
     this.metadataTimeoutMs =
       options.metadataTimeoutMs ?? OLLAMA_CLIENT_DEFAULTS.metadataTimeoutMs;
     this.chatTimeoutMs =
@@ -255,11 +267,11 @@ export class OllamaClient {
       }
 
       let sawDone = false;
-      arm(this.streamIdleTimeoutMs);
       try {
         for await (const raw of parseNdjsonStream(response.body)) {
-          // Each frame resets the idle watchdog.
-          arm(this.streamIdleTimeoutMs);
+          // Keep the cold-load deadline until the first frame; headers alone
+          // are not model output. Consumer backpressure is not network silence.
+          clearTimeout(timer);
           const frame = parseOrThrow(
             ollamaChatResponseSchema,
             raw,
@@ -277,6 +289,7 @@ export class OllamaClient {
             // Ignore anything after the terminal frame; there should be none.
             break;
           }
+          arm(this.streamIdleTimeoutMs);
         }
       } catch (e) {
         throw this.wrapAbort(e, context, signal, timedOut);
@@ -333,7 +346,7 @@ export class OllamaClient {
         );
       }
       for await (const raw of parseNdjsonStream(response.body)) {
-        arm();
+        clearTimeout(timer);
         const frame = parseOrThrow(ollamaPullProgressSchema, raw, 'pull frame');
         if (frame.error) {
           throw new OllamaError(
@@ -342,6 +355,7 @@ export class OllamaClient {
           );
         }
         yield frame;
+        arm();
       }
     } catch (e) {
       throw this.wrapAbort(e, context, signal, timedOut);

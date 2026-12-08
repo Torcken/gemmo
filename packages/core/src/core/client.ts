@@ -100,6 +100,12 @@ import {
 import { ApprovalMode } from '../policy/types.js';
 // Gemmo: task-aware navigation to nested project boundaries, without file contents.
 import { getTaskProjectContext } from '../utils/taskProjectContext.js';
+import { PromptBudget } from './promptBudget.js';
+import {
+  MessageBusType,
+  type ToolCallsUpdateMessage,
+} from '../confirmation-bus/types.js';
+import { CoreToolCallStatus } from '../scheduler/types.js';
 
 const MAX_TURNS = 100;
 
@@ -126,7 +132,7 @@ export class GeminiClient {
   private contextManager?: ContextManager;
   private lastPromptId: string;
   /** Gemmo: start time of the current user prompt (time budget). */
-  private promptStartedAt = Date.now();
+  private promptBudget?: PromptBudget;
   /**
    * Gemmo: per-prompt state for the cited-but-unopened files check
    * (see citedFiles.ts): files opened so far, the user's prompt text, and
@@ -162,6 +168,10 @@ export class GeminiClient {
     );
     this.toolOutputMaskingService = new ToolOutputMaskingService();
     this.lastPromptId = this.config.getSessionId();
+    this.context.messageBus?.subscribe?.(
+      MessageBusType.TOOL_CALLS_UPDATE,
+      this.handleToolCallsUpdate,
+    );
 
     coreEvents.on(CoreEvent.ModelChanged, this.handleModelChanged);
     coreEvents.on(CoreEvent.MemoryChanged, this.handleMemoryChanged);
@@ -174,6 +184,19 @@ export class GeminiClient {
   private get config(): Config {
     return this.context.config;
   }
+
+  // Gemmo: approval UI waiting is not model/tool execution time. Scheduler
+  // snapshots also handle parallel approvals and legacy confirmation flows.
+  private handleToolCallsUpdate = (message: ToolCallsUpdateMessage): void => {
+    this.promptBudget?.setWaiting(
+      message.schedulerId,
+      message.toolCalls.some(
+        (call) =>
+          call.request.prompt_id === this.citedFilesPromptId &&
+          call.status === CoreToolCallStatus.AwaitingApproval,
+      ),
+    );
+  };
 
   private handleModelChanged = () => {
     this.currentSequenceModel = null;
@@ -386,6 +409,11 @@ export class GeminiClient {
   }
 
   dispose() {
+    this.promptBudget?.dispose();
+    this.context.messageBus?.unsubscribe?.(
+      MessageBusType.TOOL_CALLS_UPDATE,
+      this.handleToolCallsUpdate,
+    );
     coreEvents.off(CoreEvent.ModelChanged, this.handleModelChanged);
     coreEvents.off(CoreEvent.MemoryChanged, this.handleMemoryChanged);
     coreEvents.off(
@@ -544,8 +572,7 @@ export class GeminiClient {
     // finishes but no new inference starts once the budget is spent.
     const budgetMs = this.config.getMaxPromptDurationMs?.() ?? 0;
     const timeLimitEvent = (): ServerGeminiStreamEvent | undefined => {
-      if (!(budgetMs > 0 && Date.now() - this.promptStartedAt > budgetMs))
-        return undefined;
+      if (!(budgetMs > 0 && this.promptBudget?.expired)) return undefined;
       return {
         type: GeminiEventType.AgentExecutionStopped,
         value: {
@@ -621,7 +648,9 @@ export class GeminiClient {
     // Gemmo: compression may have consumed the remaining time or been cancelled.
     // A fail-soft summary must never start new inference past these limits.
     if (signal.aborted) {
-      yield { type: GeminiEventType.UserCancelled };
+      const stopped = timeLimitEvent();
+      if (stopped) yield stopped;
+      else yield { type: GeminiEventType.UserCancelled };
       return turn;
     }
     const postCompressionTimeLimit = timeLimitEvent();
@@ -814,6 +843,11 @@ export class GeminiClient {
     let loopDetectedAbort = false;
     let loopRecoverResult: { detail?: string } | undefined;
     for await (const event of resultStream) {
+      const stopped = timeLimitEvent();
+      if (stopped) {
+        yield stopped;
+        return turn;
+      }
       const loopResult = this.loopDetector.addAndCheck(event);
       if (loopResult.count > 1) {
         yield { type: GeminiEventType.LoopDetected };
@@ -1096,6 +1130,10 @@ export class GeminiClient {
     // headless prompt reuses.
     const isNewPrompt = this.citedFilesPromptId !== prompt_id;
     if (isNewPrompt) {
+      this.promptBudget?.dispose();
+      this.promptBudget = new PromptBudget(
+        this.config.getMaxPromptDurationMs?.() ?? 0,
+      );
       this.citedFilesPromptId = prompt_id;
       this.promptOpenedFiles = new OpenedFiles(this.config.getTargetDir());
       this.promptUserText = partListUnionToString(request);
@@ -1110,11 +1148,13 @@ export class GeminiClient {
         blocked: false,
       };
     }
+    // Gemmo: retries see the same deadline signal as the main model request.
+    const callerSignal = signal;
+    if (this.promptBudget)
+      signal = AbortSignal.any([signal, this.promptBudget.signal]);
     this.recordSearchResults(request);
 
     if (this.lastPromptId !== prompt_id) {
-      // Gemmo: a new user prompt starts a new time budget.
-      this.promptStartedAt = Date.now();
       this.loopDetector.reset(prompt_id, partListUnionToString(request));
       this.hookStateMap.delete(this.lastPromptId);
       this.lastPromptId = prompt_id;
@@ -1257,12 +1297,24 @@ export class GeminiClient {
         }
       }
     } catch (error) {
+      if (this.promptBudget?.expired && !callerSignal.aborted) {
+        yield {
+          type: GeminiEventType.AgentExecutionStopped,
+          value: {
+            reason:
+              'Stopped: this task exceeded its time budget (setting model.maxRunMinutes).',
+          },
+        };
+        return turn;
+      }
       if (signal?.aborted || isAbortError(error)) {
         yield { type: GeminiEventType.UserCancelled };
         return turn;
       }
       throw error;
     } finally {
+      if (!continuationHandled && !turn.pendingToolCalls.length)
+        this.promptBudget?.dispose();
       if (!continuationHandled) {
         const hookState = this.hookStateMap.get(prompt_id);
         if (hookState) {

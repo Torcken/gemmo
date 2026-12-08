@@ -84,6 +84,7 @@ export const useExtensionUpdates = (
   extensionManager: ExtensionManager,
   addItem: UseHistoryManagerReturn['addItem'],
   enableExtensionReloading: boolean,
+  checkForUpdates = false,
 ) => {
   const [extensionsUpdateState, dispatchExtensionStateUpdate] = useReducer(
     extensionUpdatesReducer,
@@ -92,6 +93,8 @@ export const useExtensionUpdates = (
   const extensions = extensionManager.getExtensions();
 
   useEffect(() => {
+    // Gemmo: startup network polling needs a separate user opt-in.
+    if (!checkForUpdates) return;
     const extensionsToCheck = extensions.filter((extension) => {
       const currentStatus = extensionsUpdateState.extensionStatuses.get(
         extension.name,
@@ -109,6 +112,7 @@ export const useExtensionUpdates = (
       debugLogger.warn(getErrorMessage(e));
     });
   }, [
+    checkForUpdates,
     extensions,
     extensionManager,
     extensionsUpdateState.extensionStatuses,
@@ -133,7 +137,9 @@ export const useExtensionUpdates = (
         }
         return scheduledUpdate.names?.includes(extension.name) === true;
       } else {
-        return extension.installMetadata?.autoUpdate === true;
+        return (
+          checkForUpdates && extension.installMetadata?.autoUpdate === true
+        );
       }
     }
 
@@ -222,6 +228,7 @@ export const useExtensionUpdates = (
       });
     }
   }, [
+    checkForUpdates,
     extensions,
     extensionManager,
     extensionsUpdateState,

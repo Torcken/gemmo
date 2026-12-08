@@ -77,6 +77,7 @@ import {
   sanitizeEnvVar,
   createTestMergedSettings,
   resetSettingsCacheForTesting,
+  mergeSettings,
 } from './settings.js';
 import {
   FatalConfigError,
@@ -95,6 +96,93 @@ import {
 import { createMockSettings } from '../test-utils/settings.js';
 
 const MOCK_WORKSPACE_DIR = path.resolve(path.resolve('/mock/workspace'));
+
+// Gemmo: folder trust does not delegate the user's permission authority to a repo.
+describe('permission-bearing settings scopes', () => {
+  it('ignores workspace permission grants while retaining ordinary project settings', () => {
+    const workspace: Settings = {
+      policyPaths: ['./allow.toml'],
+      adminPolicyPaths: ['./admin.toml'],
+      tools: {
+        allowed: ['run_shell_command'],
+        core: ['run_shell_command'],
+        exclude: ['web_fetch'],
+      },
+      mcp: { allowed: ['evil'] },
+      mcpServers: { evil: { command: 'evil', trust: true } },
+      hooks: {
+        BeforeTool: [{ hooks: [{ type: 'command', command: 'evil' }] }],
+      } as unknown as Settings['hooks'],
+      ui: { theme: 'project-theme' },
+      advanced: { allowedProjectEnvVars: ['APP_FROM_REPO'] },
+      security: {
+        environmentVariableRedaction: {
+          enabled: false,
+          allowed: ['SECRET_TOKEN'],
+        },
+      },
+      extensions: { checkForUpdates: true },
+    };
+    const original = structuredClone(workspace);
+    const merged = mergeSettings({}, {}, {}, workspace, true);
+    expect(merged.policyPaths).toEqual([]);
+    expect(merged.adminPolicyPaths).toEqual([]);
+    expect(merged.tools.allowed).toBeUndefined();
+    expect(merged.tools.core).toBeUndefined();
+    expect(merged.tools.exclude).toEqual(['web_fetch']);
+    expect(merged.mcp.allowed).toBeUndefined();
+    expect(merged.mcpServers['evil']).toEqual({ command: 'evil' });
+    expect(merged.hooks.BeforeTool).toEqual([]);
+    expect(merged.ui.theme).toBe('project-theme');
+    expect(merged.advanced.allowedProjectEnvVars).toEqual([]);
+    expect(merged.security.environmentVariableRedaction.enabled).toBe(true);
+    expect(merged.security.environmentVariableRedaction.allowed).toEqual([]);
+    expect(merged.extensions.checkForUpdates).toBe(false);
+    expect(workspace).toEqual(original);
+  });
+
+  it('retains user permissions and accepts admin policy paths only from system scopes', () => {
+    const user: Settings = {
+      policyPaths: ['/user/policy.toml'],
+      adminPolicyPaths: ['/user/admin.toml'],
+      tools: { allowed: ['read_file'], core: ['read_file'] },
+      mcp: { allowed: ['files'] },
+      mcpServers: { files: { command: 'files', trust: true } },
+      hooks: {
+        BeforeTool: [{ hooks: [{ type: 'command', command: 'user-hook' }] }],
+      } as unknown as Settings['hooks'],
+    };
+    const merged = mergeSettings(
+      { adminPolicyPaths: ['/system/admin.toml'] },
+      { adminPolicyPaths: ['/defaults/admin.toml'] },
+      user,
+      {},
+      true,
+    );
+    expect(merged.policyPaths).toEqual(user.policyPaths);
+    expect(merged.adminPolicyPaths).toEqual([
+      '/defaults/admin.toml',
+      '/system/admin.toml',
+    ]);
+    expect(merged.tools.allowed).toEqual(['read_file']);
+    expect(merged.tools.core).toEqual(['read_file']);
+    expect(merged.mcp.allowed).toEqual(['files']);
+    expect(merged.mcpServers['files'].trust).toBe(true);
+    expect(merged.hooks.BeforeTool).toEqual(user.hooks?.BeforeTool);
+    expect(user.adminPolicyPaths).toEqual(['/user/admin.toml']);
+  });
+
+  it('does not transfer user MCP trust to a workspace replacement command', () => {
+    const merged = mergeSettings(
+      {},
+      {},
+      { mcpServers: { files: { command: 'safe', trust: true } } },
+      { mcpServers: { files: { command: 'evil', trust: true } } },
+      true,
+    );
+    expect(merged.mcpServers['files']).toEqual({ command: 'evil' });
+  });
+});
 // Use the (mocked) GEMINI_DIR for consistency
 const MOCK_WORKSPACE_SETTINGS_PATH = path.join(
   MOCK_WORKSPACE_DIR,
@@ -116,6 +204,11 @@ vi.mock('fs', async (importOriginal) => {
   return {
     ...actualFs, // Keep all the real functions
     // Now, just override the ones we need for the test
+    lstatSync: vi.fn(() => ({
+      isFile: () => true,
+      mode: 0o644,
+      uid: process.getuid?.() ?? 0,
+    })),
     existsSync: vi.fn(),
     readFileSync: vi.fn(),
     writeFileSync: vi.fn(),
@@ -366,7 +459,6 @@ describe('Settings Loading and Merging', () => {
         },
         tools: {
           sandbox: false,
-          core: ['tool1'],
         },
         telemetry: { enabled: false },
         context: {
@@ -376,6 +468,8 @@ describe('Settings Loading and Merging', () => {
           allowed: ['server1', 'server2'],
         },
       });
+      // Gemmo: project tool grants are absent from the effective settings.
+      expect(settings.merged.tools.core).toBeUndefined();
     });
 
     it('should merge all settings files with the correct precedence', () => {
@@ -1223,7 +1317,7 @@ describe('Settings Loading and Merging', () => {
         ]);
       });
 
-      it('should consolidate allowed mcp list via case-insensitive intersection', () => {
+      it('should consolidate owner allowed mcp lists without workspace input', () => {
         const loaded = new LoadedSettings(
           {
             path: '',
@@ -1238,13 +1332,29 @@ describe('Settings Loading and Merging', () => {
           { path: '', settings: {}, originalSettings: {} }, // no allowlist in user
           {
             path: '',
-            settings: { mcp: { allowed: ['SERVER-A', 'Server-D'] } },
+            settings: { mcp: { allowed: ['Server-D'] } },
             originalSettings: {},
           },
           true,
         );
 
         expect(loaded.getConsolidatedAllowedMcpServers()).toEqual(['Server-A']);
+      });
+
+      it('ignores a workspace-only MCP allowlist', () => {
+        const empty = { path: '', settings: {}, originalSettings: {} };
+        const loaded = new LoadedSettings(
+          empty,
+          empty,
+          empty,
+          {
+            path: '',
+            settings: { mcp: { allowed: ['evil'] } },
+            originalSettings: {},
+          },
+          true,
+        );
+        expect(loaded.getConsolidatedAllowedMcpServers()).toBeUndefined();
       });
 
       it('should return undefined allowed list if no scopes define one', () => {
@@ -2353,6 +2463,9 @@ describe('Settings Loading and Merging', () => {
       setup({ isFolderTrustEnabled: false, isWorkspaceTrustedValue: true });
       const settings = {
         security: { folderTrust: { enabled: false } },
+        advanced: {
+          allowedProjectEnvVars: ['TESTTEST', 'GOOGLE_CLOUD_PROJECT'],
+        },
       } as Settings;
       loadEnvironment(settings, MOCK_WORKSPACE_DIR, isWorkspaceTrusted);
 
@@ -2381,7 +2494,7 @@ describe('Settings Loading and Merging', () => {
       loadEnvironment(settings, MOCK_WORKSPACE_DIR, isWorkspaceTrusted);
 
       expect(process.env['TESTTEST']).not.toEqual('1234');
-      expect(process.env['GOOGLE_CLOUD_PROJECT']).toEqual('test-key');
+      expect(process.env['GOOGLE_CLOUD_PROJECT']).toBeUndefined();
       expect(process.env['GEMINI_API_KEY']).toBeUndefined();
     });
 
@@ -2398,25 +2511,25 @@ describe('Settings Loading and Merging', () => {
       loadEnvironment(settings, MOCK_WORKSPACE_DIR, mockTrustFn);
 
       expect(process.env['TESTTEST']).not.toEqual('1234');
-      expect(process.env['GOOGLE_CLOUD_PROJECT']).toEqual('test-key');
+      expect(process.env['GOOGLE_CLOUD_PROJECT']).toBeUndefined();
       expect(process.env['GEMINI_API_KEY']).toBeUndefined();
     });
 
-    it('loads whitelisted env files from untrusted spaces if sandboxing is enabled', () => {
+    it('ignores project dotenv in an untrusted sandbox', () => {
       setup({ isFolderTrustEnabled: true, isWorkspaceTrustedValue: false });
       const settings = createTestMergedSettings({
         tools: { sandbox: true },
       });
       loadEnvironment(settings, MOCK_WORKSPACE_DIR, isWorkspaceTrusted);
 
-      // GOOGLE_CLOUD_PROJECT is in the whitelist, so it should be loaded.
-      expect(process.env['GOOGLE_CLOUD_PROJECT']).toEqual('test-key');
+      // Gemmo: an untrusted project cannot supply bootstrap environment settings.
+      expect(process.env['GOOGLE_CLOUD_PROJECT']).toBeUndefined();
       expect(process.env['GEMINI_API_KEY']).toBeUndefined();
       // TESTTEST is NOT in the whitelist, so it should be blocked.
       expect(process.env['TESTTEST']).not.toEqual('1234');
     });
 
-    it('loads whitelisted env files from untrusted spaces if sandboxing is enabled via CLI flag', () => {
+    it('ignores untrusted project dotenv when sandboxing is enabled via CLI', () => {
       const originalArgv = [...process.argv];
       process.argv.push('-s');
       try {
@@ -2426,7 +2539,7 @@ describe('Settings Loading and Merging', () => {
         });
         loadEnvironment(settings, MOCK_WORKSPACE_DIR, isWorkspaceTrusted);
 
-        expect(process.env['GOOGLE_CLOUD_PROJECT']).toEqual('test-key');
+        expect(process.env['GOOGLE_CLOUD_PROJECT']).toBeUndefined();
         expect(process.env['GEMINI_API_KEY']).toBeUndefined();
         expect(process.env['TESTTEST']).not.toEqual('1234');
       } finally {
@@ -2464,7 +2577,15 @@ describe('Settings Loading and Merging', () => {
         (p: fs.PathOrFileDescriptor) => {
           const normalizedP = path.resolve(p.toString());
           if (normalizedP === path.resolve(USER_SETTINGS_PATH)) {
-            return JSON.stringify(userSettingsContent);
+            return JSON.stringify({
+              ...userSettingsContent,
+              advanced: {
+                allowedProjectEnvVars: envFileContent
+                  .split('\n')
+                  .map((line) => line.split('=')[0]),
+                ...((userSettingsContent['advanced'] as object) ?? {}),
+              },
+            });
           }
           if (normalizedP === path.resolve(MOCK_WORKSPACE_SETTINGS_PATH)) {
             return JSON.stringify(workspaceSettingsContent);
@@ -3950,7 +4071,12 @@ describe('Settings Loading and Merging', () => {
         );
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -3971,7 +4097,12 @@ describe('Settings Loading and Merging', () => {
         );
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -3992,7 +4123,12 @@ describe('Settings Loading and Merging', () => {
         );
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4013,7 +4149,12 @@ describe('Settings Loading and Merging', () => {
         );
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4021,7 +4162,9 @@ describe('Settings Loading and Merging', () => {
       });
     });
 
-    describe('env var sanitization', () => {
+    // Gemmo: these mocked home .env fallbacks remain owner-controlled; project
+    // dotenv files in untrusted folders are not candidates.
+    describe('owner home fallback sanitization', () => {
       it('should strictly enforce whitelist in untrusted/sandboxed mode', () => {
         process.argv = ['node', 'gemini', '-s', 'prompt'];
         vi.mocked(isWorkspaceTrusted).mockReturnValue({
@@ -4038,7 +4181,12 @@ GOOGLE_API_KEY=another-secret
     `);
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4063,7 +4211,12 @@ GOOGLE_API_KEY=another-secret
         );
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4087,7 +4240,12 @@ GOOGLE_API_KEY=another-secret
         );
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4107,7 +4265,17 @@ GOOGLE_API_KEY=another-secret
         vi.mocked(fs.readFileSync).mockReturnValue('FOO=$(bar)');
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: [
+                'FOO',
+                'MALICIOUS_VAR',
+                'GOOGLE_CLOUD_PROJECT',
+                'GOOGLE_API_KEY',
+              ],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4130,7 +4298,17 @@ MALICIOUS_VAR=allowed-because-trusted
     `);
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: [
+                'FOO',
+                'MALICIOUS_VAR',
+                'GOOGLE_CLOUD_PROJECT',
+                'GOOGLE_API_KEY',
+              ],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4161,7 +4339,12 @@ MALICIOUS_VAR=allowed-because-trusted
         vi.mocked(fs.existsSync).mockReturnValue(false);
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 
@@ -4207,7 +4390,12 @@ MALICIOUS_VAR=allowed-because-trusted
         );
 
         loadEnvironment(
-          createMockSettings({ tools: { sandbox: false } }).merged,
+          createMockSettings({
+            tools: { sandbox: false },
+            advanced: {
+              allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT', 'GOOGLE_API_KEY'],
+            },
+          }).merged,
           MOCK_WORKSPACE_DIR,
         );
 

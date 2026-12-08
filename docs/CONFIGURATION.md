@@ -45,12 +45,26 @@ repository must not be able to change them:
 - remote MCP server hosts (a remote server declared in project settings is
   blocked until its host is in your user allowlist)
 
+### Permission settings scopes
+
+Folder trust allows project customization; it does not let repository settings
+grant tool permissions. The following keys are ignored in project settings:
+`policyPaths`, `adminPolicyPaths`, `tools.allowed`, `tools.core`, `mcp.allowed`,
+`mcpServers.*.trust`, and `hooks`. Set permissions in user or system settings,
+or use the corresponding CLI flags. `adminPolicyPaths` is accepted only from
+system settings, system defaults or `--admin-policy`; user settings cannot
+create Admin-tier rules. A project may still define an MCP server, but cannot
+mark it trusted or inherit trust when replacing a user-defined server.
+
+Project settings also cannot set `advanced.allowedProjectEnvVars`,
+`security.environmentVariableRedaction` or `extensions.checkForUpdates`.
+
 ## Gemmo settings
 
 | Key                             | Default                  | Description                                                                                                                                                                                                                                                                            |
 | ------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `model.name`                    | `gemma4:12b`             | Ollama tag of the default model. Must be installed and verified as Gemma 4. Upstream Gemini names (`auto`, `gemini-*`) resolve to the default.                                                                                                                                         |
-| `model.maxRunMinutes`           | `30`                     | Wall-clock budget for one prompt, including all model turns and tool calls. `0` disables. Fractions allowed.                                                                                                                                                                           |
+| `model.maxRunMinutes`           | `30`                     | Active-time budget for one prompt, including model requests, retries and tool execution. Starts with the request and excludes approval waits. `0` disables. Fractions allowed.                                                                                                         |
 | `model.checkCitedFiles`         | `true`                   | If a final answer cites 1–3 existing workspace files that were not opened (read, written, edited, or shown with matching lines by `grep_search`) during the request, ask the model once to open them and correct the answer. Files named in your prompt are exempt.                    |
 | `model.maxSessionTurns`         | `-1`                     | Maximum turns per session (`-1` = unlimited).                                                                                                                                                                                                                                          |
 | `ollama.endpoint`               | `http://127.0.0.1:11434` | Ollama URL, `OLLAMA_HOST` style (`host`, `host:port` or URL). Must be loopback unless `allowRemoteHost`.                                                                                                                                                                               |
@@ -89,6 +103,32 @@ and the settings dialog (`/settings`) documents each one.
 `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT` and other Google
 variables are ignored for inference.
 
+### Project environment files
+
+In a trusted workspace, Gemmo checks `<workspace>/.gemmo/.env`, then
+`<workspace>/.env`. It does not search parent directories. Home `.env` locations
+remain owner-controlled fallbacks. Files must be regular files owned by the
+current user, without group/other write permission; symlink files and canonical
+targets outside their selected root are refused.
+
+Trusted project files load only application keys listed in user or system
+settings, for example:
+
+```json
+{ "advanced": { "allowedProjectEnvVars": ["APP_MODE", "APP_DATA_DIR"] } }
+```
+
+The default list is empty. Untrusted project files are ignored. Agent, sandbox,
+loader, proxy, Git, executable-search and temporary-directory controls remain
+blocked even if listed. Existing shell variables take precedence, and
+`advanced.excludedEnvVars` still excludes selected keys. Review an existing
+project `.env` before opting in to its keys.
+
+Shell and hook children redact secret-looking environment variables by default.
+Only user/system settings can change `security.environmentVariableRedaction`;
+project settings cannot disable it or add exceptions. Explicit environment
+values in an owner-configured hook remain part of that reviewed hook.
+
 ## Project instructions (`GEMMO.md`)
 
 Markdown with project conventions, build/test commands and constraints. Gemmo
@@ -125,8 +165,31 @@ approval flow as built-in tools; MCP output is treated as untrusted.
 ## Hooks
 
 Hooks (`hooks` setting) run commands at agent lifecycle events. They execute
-with your privileges; project hooks only run in trusted folders. See the
-`/hooks` dialog for configured hooks.
+with your privileges. Configure them in user or system settings; hook commands
+from project settings are ignored even in trusted folders. Installed extension
+hooks have their own extension trust flow. See the `/hooks` dialog for
+configured hooks.
+
+Core callers supplying project-hook metadata must explicitly approve the hook
+configuration. Approvals bind the event, matcher, command, environment and
+timeout to a versioned fingerprint. Legacy automatically trusted name/command
+records do not authorize execution. These fingerprints cover hook configuration,
+not every file a hook command might read or execute.
+
+## Extension and skill Git traffic
+
+Startup extension checks are off by default. To enable them, set
+`extensions.checkForUpdates: true` in user settings. Each remote host must also
+be in the user `security.network.allowedHosts` list. Per-extension `autoUpdate`
+applies only with this startup opt-in. Explicit update commands still work,
+subject to the same network policy.
+
+Remote extension/skill installs and Git update probes accept HTTPS only.
+Embedded URL credentials, SSH and alternate Git transports are refused. Existing
+SSH-installed extensions need an HTTPS source to update. Git children cannot
+inherit proxies or global URL rewrites, and remote probes run outside extension
+Git configuration. Redirects are disabled. Optional GitHub credentials are
+passed as transient host-scoped headers rather than saved clone URLs.
 
 ## Skills
 

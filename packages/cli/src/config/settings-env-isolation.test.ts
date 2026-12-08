@@ -44,6 +44,13 @@ describe('Environment Isolation', () => {
     vi.mocked(coreHomedir).mockReturnValue(mockHome);
     // Default to no files existing
     vi.mocked(fs.existsSync).mockReturnValue(false);
+    // Gemmo: dotenv fixtures represent owner-controlled regular files.
+    vi.mocked(fs.lstatSync).mockReturnValue({
+      isFile: () => true,
+      mode: 0o100600,
+      uid: process.getuid?.(),
+    } as fs.Stats);
+    vi.mocked(fs.realpathSync).mockImplementation((p) => p.toString());
     process.argv = ['node', 'gemini'];
 
     // Clear env vars that might leak from the host environment
@@ -56,14 +63,19 @@ describe('Environment Isolation', () => {
     process.env = { ...originalEnv };
   });
 
-  it('should load local .env by default', () => {
+  it('loads explicitly owner-allowed local .env keys', () => {
     const workspaceEnv = path.join(mockWorkspace, '.env');
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === workspaceEnv,
     );
     vi.mocked(fs.readFileSync).mockReturnValue('GOOGLE_CLOUD_PROJECT=local');
 
-    const settings = { advanced: { ignoreLocalEnv: false } } as Settings;
+    const settings = {
+      advanced: {
+        ignoreLocalEnv: false,
+        allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT'],
+      },
+    } as Settings;
     loadEnvironment(settings, mockWorkspace, () => ({
       isTrusted: true,
       source: 'file',
@@ -99,7 +111,7 @@ describe('Environment Isolation', () => {
     delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
-  it('should still load .gemini/.env even if ignoreLocalEnv is true', () => {
+  it('loads allowed .gemmo/.env keys even if ignoreLocalEnv is true', () => {
     const workspaceGeminiEnv = path.join(mockWorkspace, GEMINI_DIR, '.env');
     vi.mocked(fs.existsSync).mockImplementation(
       (p) => p.toString() === workspaceGeminiEnv,
@@ -108,7 +120,12 @@ describe('Environment Isolation', () => {
       'GOOGLE_CLOUD_PROJECT=gemini-local',
     );
 
-    const settings = { advanced: { ignoreLocalEnv: true } } as Settings;
+    const settings = {
+      advanced: {
+        ignoreLocalEnv: true,
+        allowedProjectEnvVars: ['GOOGLE_CLOUD_PROJECT'],
+      },
+    } as Settings;
     loadEnvironment(settings, mockWorkspace, () => ({
       isTrusted: true,
       source: 'file',
@@ -153,7 +170,7 @@ describe('Environment Isolation', () => {
     delete process.env['GOOGLE_CLOUD_PROJECT'];
   });
 
-  it('should skip local .env and its parents until home when ignoreLocalEnv is true', () => {
+  it('falls back to home without searching parents when ignoreLocalEnv is true', () => {
     const deepProject = path.join(mockWorkspace, 'deep', 'dir');
     const deepEnv = path.join(deepProject, '.env');
     const parentEnv = path.join(mockWorkspace, '.env');

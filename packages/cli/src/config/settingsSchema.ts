@@ -1922,7 +1922,7 @@ const SETTINGS_SCHEMA = {
             label: 'Enable Environment Variable Redaction',
             category: 'Security',
             requiresRestart: true,
-            default: false,
+            default: true,
             description:
               'Enable redaction of environment variables that may contain secrets.',
             showInDialog: true,
@@ -2016,6 +2016,18 @@ const SETTINGS_SCHEMA = {
         requiresRestart: false,
         default: ['DEBUG', 'DEBUG_MODE'] as string[],
         description: 'Environment variables to exclude from project context.',
+        showInDialog: false,
+        items: { type: 'string' },
+        mergeStrategy: MergeStrategy.UNION,
+      },
+      allowedProjectEnvVars: {
+        type: 'array',
+        label: 'Allowed Project Environment Variables',
+        category: 'Advanced',
+        requiresRestart: true,
+        default: [] as string[],
+        description:
+          'User/system-scope allowlist of application keys loaded from a trusted project .env. Agent, sandbox, proxy and execution controls remain blocked.',
         showInDialog: false,
         items: { type: 'string' },
         mergeStrategy: MergeStrategy.UNION,
@@ -2443,6 +2455,16 @@ const SETTINGS_SCHEMA = {
     description: 'Settings for extensions.',
     showInDialog: false,
     properties: {
+      checkForUpdates: {
+        type: 'boolean',
+        label: 'Check for Extension Updates',
+        category: 'Extensions',
+        requiresRestart: true,
+        default: false,
+        description:
+          'User-scope opt-in to startup extension update checks. Remote hosts must also be allowlisted.',
+        showInDialog: false,
+      },
       disabled: {
         type: 'array',
         label: 'Disabled Extensions',

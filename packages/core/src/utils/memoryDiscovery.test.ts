@@ -254,8 +254,11 @@ describe('memoryDiscovery', () => {
       expect(result).toContain(srcFile);
     });
 
-    it('should fall back to trusted root as ceiling when no .git exists', async () => {
-      // Setup: /homedir/docs/notes (no .git anywhere)
+    it('should fall back to trusted root as ceiling when no boundary marker exists', async () => {
+      // Gemmo: a fixture-specific marker makes this independent of /tmp/.git
+      // or any other repository boundary in the host's ancestor directories.
+      const markers = [`.${path.basename(testRootDir)}-missing-root`];
+      // Setup: /homedir/docs/notes (no boundary marker anywhere)
       const docsDir = await createEmptyDir(path.join(homedir, 'docs'));
       const notesDir = await createEmptyDir(path.join(docsDir, 'notes'));
 
@@ -270,11 +273,11 @@ describe('memoryDiscovery', () => {
 
       // No .git, so ceiling falls back to the trusted root itself.
       // notesDir has no GEMINI.md and won't traverse up to docsDir.
-      const resultNotes = await getEnvironmentMemoryPaths([notesDir]);
+      const resultNotes = await getEnvironmentMemoryPaths([notesDir], markers);
       expect(resultNotes).toHaveLength(0);
 
       // docsDir has a GEMINI.md at the trusted root itself, so it's found.
-      const resultDocs = await getEnvironmentMemoryPaths([docsDir]);
+      const resultDocs = await getEnvironmentMemoryPaths([docsDir], markers);
       expect(resultDocs).toHaveLength(1);
       expect(resultDocs[0]).toBe(docsFile);
     });

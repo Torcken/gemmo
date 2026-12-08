@@ -35,6 +35,7 @@ vi.mock('@gemmo/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@gemmo/core')>();
   return {
     ...actual,
+    isAllowed: vi.fn(() => true),
     Storage: {
       getGlobalSettingsPath: vi.fn().mockReturnValue('/mock/settings.json'),
       getGlobalGeminiDir: vi.fn().mockReturnValue('/mock/.gemini'),
@@ -65,6 +66,7 @@ vi.mock('../settings.js', () => ({
 describe('github.ts', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(os.tmpdir).mockReturnValue('/tmp');
   });
 
   describe('cloneFromGit', () => {
@@ -108,7 +110,10 @@ describe('github.ts', () => {
         './',
         ['--depth', '1'],
       );
-      expect(mockGit.fetch).toHaveBeenCalledWith('origin', 'v1.0.0');
+      expect(mockGit.fetch).toHaveBeenCalledWith(
+        'https://github.com/owner/repo.git',
+        'v1.0.0',
+      );
       expect(mockGit.checkout).toHaveBeenCalledWith('FETCH_HEAD');
     });
 
@@ -116,7 +121,10 @@ describe('github.ts', () => {
       mockGit.getRemotes.mockResolvedValue([]);
 
       await expect(
-        cloneFromGit({ type: 'git', source: 'src' }, '/dest'),
+        cloneFromGit(
+          { type: 'git', source: 'https://github.com/owner/repo.git' },
+          '/dest',
+        ),
       ).rejects.toThrow('Unable to find any remotes');
     });
 
@@ -124,7 +132,10 @@ describe('github.ts', () => {
       mockGit.clone.mockRejectedValue(new Error('Clone failed'));
 
       await expect(
-        cloneFromGit({ type: 'git', source: 'src' }, '/dest'),
+        cloneFromGit(
+          { type: 'git', source: 'https://github.com/owner/repo.git' },
+          '/dest',
+        ),
       ).rejects.toThrow('Failed to clone Git repository');
     });
   });
@@ -241,14 +252,20 @@ describe('github.ts', () => {
 
     it('should return UPDATE_AVAILABLE if git remote hash differs', async () => {
       mockGit.getRemotes.mockResolvedValue([
-        { name: 'origin', refs: { fetch: 'url' } },
+        {
+          name: 'origin',
+          refs: { fetch: 'https://github.com/owner/repo.git' },
+        },
       ]);
       mockGit.listRemote.mockResolvedValue('remote-hash\tHEAD');
       mockGit.revparse.mockResolvedValue('local-hash');
 
       const ext = {
         path: '/path',
-        installMetadata: { type: 'git', source: 'url' },
+        installMetadata: {
+          type: 'git',
+          source: 'https://github.com/owner/repo.git',
+        },
       } as unknown as GeminiCLIExtension;
       expect(await checkForExtensionUpdate(ext, mockExtensionManager)).toBe(
         ExtensionUpdateState.UPDATE_AVAILABLE,
@@ -304,14 +321,20 @@ describe('github.ts', () => {
 
     it('should return UP_TO_DATE if git remote hash matches', async () => {
       mockGit.getRemotes.mockResolvedValue([
-        { name: 'origin', refs: { fetch: 'url' } },
+        {
+          name: 'origin',
+          refs: { fetch: 'https://github.com/owner/repo.git' },
+        },
       ]);
       mockGit.listRemote.mockResolvedValue('hash\tHEAD');
       mockGit.revparse.mockResolvedValue('hash');
 
       const ext = {
         path: '/path',
-        installMetadata: { type: 'git', source: 'url' },
+        installMetadata: {
+          type: 'git',
+          source: 'https://github.com/owner/repo.git',
+        },
       } as unknown as GeminiCLIExtension;
       expect(await checkForExtensionUpdate(ext, mockExtensionManager)).toBe(
         ExtensionUpdateState.UP_TO_DATE,
@@ -339,15 +362,18 @@ describe('github.ts', () => {
 
     it('should check migratedTo source if present and return UPDATE_AVAILABLE', async () => {
       mockGit.getRemotes.mockResolvedValue([
-        { name: 'origin', refs: { fetch: 'new-url' } },
+        { name: 'origin', refs: { fetch: 'https://github.com/new/repo.git' } },
       ]);
       mockGit.listRemote.mockResolvedValue('hash\tHEAD');
       mockGit.revparse.mockResolvedValue('hash');
 
       const ext = {
         path: '/path',
-        migratedTo: 'new-url',
-        installMetadata: { type: 'git', source: 'old-url' },
+        migratedTo: 'https://github.com/new/repo.git',
+        installMetadata: {
+          type: 'git',
+          source: 'https://github.com/old/repo.git',
+        },
       } as unknown as GeminiCLIExtension;
       expect(await checkForExtensionUpdate(ext, mockExtensionManager)).toBe(
         ExtensionUpdateState.UPDATE_AVAILABLE,
@@ -571,7 +597,7 @@ describe('github.ts', () => {
         new EventEmitter() as unknown as import('node:http').IncomingMessage;
       Object.assign(mockResRedirect, {
         statusCode: 302,
-        headers: { location: 'new-url' },
+        headers: { location: 'https://github.com/new/repo.git' },
       });
 
       const mockResSuccess =
@@ -601,7 +627,7 @@ describe('github.ts', () => {
       await expect(promise).resolves.toBeUndefined();
       expect(https.get).toHaveBeenCalledTimes(2);
       expect(https.get).toHaveBeenLastCalledWith(
-        'new-url',
+        'https://github.com/new/repo.git',
         expect.anything(),
         expect.anything(),
       );
@@ -613,7 +639,7 @@ describe('github.ts', () => {
         new EventEmitter() as unknown as import('node:http').IncomingMessage;
       Object.assign(mockResRedirect, {
         statusCode: 302,
-        headers: { location: 'new-url' },
+        headers: { location: 'https://github.com/new/repo.git' },
       });
 
       vi.mocked(https.get).mockImplementation((url, options, cb) => {

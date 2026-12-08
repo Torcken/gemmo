@@ -1488,6 +1488,55 @@ describe('PolicyEngine', () => {
       ).toBe(PolicyDecision.ALLOW);
     });
 
+    it('does not honor broad redirection permissions in legacy saved prefix grants', async () => {
+      engine = new PolicyEngine({
+        rules: [
+          {
+            toolName: 'run_shell_command',
+            argsPattern: /"command":"cat a/,
+            decision: PolicyDecision.ALLOW,
+            allowRedirection: true,
+            priority: 4 + ALWAYS_ALLOW_PRIORITY_FRACTION / 1000,
+          },
+        ],
+      });
+      const result = await engine.check(
+        {
+          name: 'run_shell_command',
+          args: {
+            command: 'cat a /etc/x > ~/.bashrc',
+          },
+        },
+        undefined,
+      );
+      expect(result.decision).toBe(PolicyDecision.ASK_USER);
+    });
+
+    it.each(['cat $KUBECONFIG', 'ls $HOME', 'cat `pwd`/secret'])(
+      'does not upgrade expansions after shell parsing: %s',
+      async (command) => {
+        const sandbox = {
+          enabled: true,
+          getWorkspace: () => '/workspace',
+          isDangerousCommand: () => false,
+          isKnownSafeCommand: vi.fn(() => true),
+        } as unknown as SandboxManager;
+        engine = new PolicyEngine({
+          sandboxManager: sandbox,
+          defaultDecision: PolicyDecision.ASK_USER,
+        });
+        expect(
+          (
+            await engine.check(
+              { name: 'run_shell_command', args: { command } },
+              undefined,
+            )
+          ).decision,
+        ).toBe(PolicyDecision.ASK_USER);
+        expect(sandbox.isKnownSafeCommand).not.toHaveBeenCalled();
+      },
+    );
+
     it('should NOT automatically DENY redirected shell commands in non-interactive mode if rules permit it', async () => {
       const toolName = 'run_shell_command';
       const command = 'ls > out.txt';

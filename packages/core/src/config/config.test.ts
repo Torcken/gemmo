@@ -326,6 +326,13 @@ describe('Server Config (config.ts)', () => {
   };
 
   describe('maxAttempts', () => {
+    it('enables child environment redaction by default', () => {
+      // Gemmo: defaults protect both hook and shell children from ambient secrets.
+      expect(
+        new Config(baseParams).sanitizationConfig
+          .enableEnvironmentVariableRedaction,
+      ).toBe(true);
+    });
     it('should default to DEFAULT_MAX_ATTEMPTS', () => {
       const config = new Config(baseParams);
       expect(config.getMaxAttempts()).toBe(DEFAULT_MAX_ATTEMPTS);

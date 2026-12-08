@@ -143,7 +143,7 @@ describe('GeminiChat Network Retries', () => {
     vi.restoreAllMocks();
   });
 
-  it('should retry when a 503 ApiError occurs during stream iteration', async () => {
+  it('does not retry a 503 after delivering a chunk', async () => {
     // 1. Mock the API to yield one chunk, then throw a 503 error.
     const error503 = new ApiError({
       message: 'Service Unavailable',
@@ -181,42 +181,21 @@ describe('GeminiChat Network Retries', () => {
       LlmRole.MAIN,
     );
 
+    // Gemmo: output already reached the consumer; transport retries cannot
+    // retract it and must not replay it, even with a successful replay queued.
     const events: StreamEvent[] = [];
-    for await (const event of stream) {
-      events.push(event);
-    }
-
-    // 3. Assertions
-    // Expected sequence: CHUNK('First part') -> RETRY -> CHUNK('Retry success')
-    expect(events.length).toBeGreaterThanOrEqual(3);
-
-    const firstChunk = events.find(
-      (e) =>
-        e.type === StreamEventType.CHUNK &&
-        e.value.candidates?.[0]?.content?.parts?.[0]?.text === 'First part',
-    );
-    expect(firstChunk).toBeDefined();
-
-    const retryEvent = events.find((e) => e.type === StreamEventType.RETRY);
-    expect(retryEvent).toBeDefined();
-
-    const successChunk = events.find(
-      (e) =>
-        e.type === StreamEventType.CHUNK &&
-        e.value.candidates?.[0]?.content?.parts?.[0]?.text === 'Retry success',
-    );
-    expect(successChunk).toBeDefined();
-
-    // Verify retry logging
-    expect(mockLogNetworkRetryAttempt).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        error_type: 'SERVER_ERROR',
-      }),
-    );
+    await expect(
+      (async () => {
+        for await (const event of stream) events.push(event);
+      })(),
+    ).rejects.toBe(error503);
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe(StreamEventType.CHUNK);
+    expect(mockLogNetworkRetryAttempt).not.toHaveBeenCalled();
   });
 
-  it('should retry on generic network error if retryFetchErrors is true', async () => {
+  it('does not retry a delivered chunk even when retryFetchErrors is true', async () => {
     vi.mocked(mockConfig.getRetryFetchErrors).mockReturnValue(true);
 
     const fetchError = new Error('fetch failed: socket hang up');
@@ -251,20 +230,18 @@ describe('GeminiChat Network Retries', () => {
       LlmRole.MAIN,
     );
 
+    // Gemmo: output already reached the consumer; transport retries cannot
+    // retract it and must not replay it, even with a successful replay queued.
     const events: StreamEvent[] = [];
-    for await (const event of stream) {
-      events.push(event);
-    }
-
-    const retryEvent = events.find((e) => e.type === StreamEventType.RETRY);
-    expect(retryEvent).toBeDefined();
-
-    const successChunk = events.find(
-      (e) =>
-        e.type === StreamEventType.CHUNK &&
-        e.value.candidates?.[0]?.content?.parts?.[0]?.text === 'Success',
-    );
-    expect(successChunk).toBeDefined();
+    await expect(
+      (async () => {
+        for await (const event of stream) events.push(event);
+      })(),
+    ).rejects.toBe(fetchError);
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe(StreamEventType.CHUNK);
+    expect(mockLogNetworkRetryAttempt).not.toHaveBeenCalled();
   });
 
   it('should NOT retry on 400 ApiError', async () => {
@@ -444,7 +421,7 @@ describe('GeminiChat Network Retries', () => {
     expect(mockLogContentRetryFailure).not.toHaveBeenCalled();
   });
 
-  it('should retry on SSL error during stream iteration (mid-stream failure)', async () => {
+  it('does not retry an SSL error after delivering a chunk', async () => {
     // This simulates the exact scenario from issue #17318 where the error
     // occurs during a long session while streaming content
     const sslError = new Error(
@@ -489,41 +466,21 @@ describe('GeminiChat Network Retries', () => {
       LlmRole.MAIN,
     );
 
+    // Gemmo: output already reached the consumer; transport retries cannot
+    // retract it and must not replay it, even with a successful replay queued.
     const events: StreamEvent[] = [];
-    for await (const event of stream) {
-      events.push(event);
-    }
-
-    // Should have received partial content, then retry, then success
-    const partialChunk = events.find(
-      (e) =>
-        e.type === StreamEventType.CHUNK &&
-        e.value.candidates?.[0]?.content?.parts?.[0]?.text ===
-          'Partial response...',
-    );
-    expect(partialChunk).toBeDefined();
-
-    const retryEvent = events.find((e) => e.type === StreamEventType.RETRY);
-    expect(retryEvent).toBeDefined();
-
-    const successChunk = events.find(
-      (e) =>
-        e.type === StreamEventType.CHUNK &&
-        e.value.candidates?.[0]?.content?.parts?.[0]?.text ===
-          'Complete response after retry',
-    );
-    expect(successChunk).toBeDefined();
-
-    // Verify retry logging was called with network error type
-    expect(mockLogNetworkRetryAttempt).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        error_type: 'ERR_SSL_SSLV3_ALERT_BAD_RECORD_MAC',
-      }),
-    );
+    await expect(
+      (async () => {
+        for await (const event of stream) events.push(event);
+      })(),
+    ).rejects.toBe(sslError);
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe(StreamEventType.CHUNK);
+    expect(mockLogNetworkRetryAttempt).not.toHaveBeenCalled();
   });
 
-  it('should retry on OpenSSL 3.x SSL error during stream iteration (ERR_SSL_SSL/TLS_ALERT_BAD_RECORD_MAC)', async () => {
+  it('does not retry an OpenSSL 3.x error after delivering a chunk', async () => {
     // OpenSSL 3.x produces a different error code format than OpenSSL 1.x
     const sslError = new Error(
       'request to https://cloudcode-pa.googleapis.com/v1internal:streamGenerateContent failed',
@@ -565,31 +522,21 @@ describe('GeminiChat Network Retries', () => {
       LlmRole.MAIN,
     );
 
+    // Gemmo: output already reached the consumer; transport retries cannot
+    // retract it and must not replay it, even with a successful replay queued.
     const events: StreamEvent[] = [];
-    for await (const event of stream) {
-      events.push(event);
-    }
-
-    const retryEvent = events.find((e) => e.type === StreamEventType.RETRY);
-    expect(retryEvent).toBeDefined();
-
-    const successChunk = events.find(
-      (e) =>
-        e.type === StreamEventType.CHUNK &&
-        e.value.candidates?.[0]?.content?.parts?.[0]?.text ===
-          'Complete response after retry',
-    );
-    expect(successChunk).toBeDefined();
-
-    expect(mockLogNetworkRetryAttempt).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        error_type: 'ERR_SSL_SSL/TLS_ALERT_BAD_RECORD_MAC',
-      }),
-    );
+    await expect(
+      (async () => {
+        for await (const event of stream) events.push(event);
+      })(),
+    ).rejects.toBe(sslError);
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe(StreamEventType.CHUNK);
+    expect(mockLogNetworkRetryAttempt).not.toHaveBeenCalled();
   });
 
-  it('should retry on premature stream closure (ERR_STREAM_PREMATURE_CLOSE)', async () => {
+  it('does not retry premature closure after delivering a chunk', async () => {
     mockConfig.getRetryFetchErrors = vi.fn().mockReturnValue(true);
 
     const prematureCloseError = new Error('Premature close');
@@ -627,27 +574,17 @@ describe('GeminiChat Network Retries', () => {
       LlmRole.MAIN,
     );
 
+    // Gemmo: output already reached the consumer; transport retries cannot
+    // retract it and must not replay it, even with a successful replay queued.
     const events: StreamEvent[] = [];
-    for await (const event of stream) {
-      events.push(event);
-    }
-
-    const retryEvent = events.find((e) => e.type === StreamEventType.RETRY);
-    expect(retryEvent).toBeDefined();
-
-    const successChunk = events.find(
-      (e) =>
-        e.type === StreamEventType.CHUNK &&
-        e.value.candidates?.[0]?.content?.parts?.[0]?.text ===
-          'Complete response after retry',
-    );
-    expect(successChunk).toBeDefined();
-
-    expect(mockLogNetworkRetryAttempt).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        error_type: 'ERR_STREAM_PREMATURE_CLOSE',
-      }),
-    );
+    await expect(
+      (async () => {
+        for await (const event of stream) events.push(event);
+      })(),
+    ).rejects.toBe(prematureCloseError);
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe(StreamEventType.CHUNK);
+    expect(mockLogNetworkRetryAttempt).not.toHaveBeenCalled();
   });
 });

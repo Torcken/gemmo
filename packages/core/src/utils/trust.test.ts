@@ -103,6 +103,34 @@ describe('Trust Utility (Core)', () => {
     ).toBe(true);
   });
 
+  // Gemmo: a parent grant must not override an explicit, more specific denial.
+  it('compares effective paths when a TRUST_PARENT grant overlaps a denial', () => {
+    const folders = loadTrustedFolders();
+    expect(
+      folders.isPathTrusted(path.resolve('/w/evil/file'), {
+        [path.resolve('/w/long-project-name')]: TrustLevel.TRUST_PARENT,
+        [path.resolve('/w/evil')]: TrustLevel.DO_NOT_TRUST,
+      }),
+    ).toBe(false);
+  });
+
+  it.each([false, true])(
+    'denies equal effective paths in either order (%s)',
+    (reverse) => {
+      const rules: Array<[string, TrustLevel]> = [
+        [path.resolve('/w/project/child'), TrustLevel.TRUST_PARENT],
+        [path.resolve('/w/project'), TrustLevel.DO_NOT_TRUST],
+      ];
+      const folders = loadTrustedFolders();
+      expect(
+        folders.isPathTrusted(
+          path.resolve('/w/project/file'),
+          Object.fromEntries(reverse ? rules.reverse() : rules),
+        ),
+      ).toBe(false);
+    },
+  );
+
   it('should save config correctly', async () => {
     const folders = loadTrustedFolders();
     const testPath = path.resolve('/new/trusted/path');

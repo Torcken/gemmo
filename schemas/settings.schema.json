@@ -3266,8 +3266,8 @@
             "enabled": {
               "title": "Enable Environment Variable Redaction",
               "description": "Enable redaction of environment variables that may contain secrets.",
-              "markdownDescription": "Enable redaction of environment variables that may contain secrets.\n\n- Category: `Security`\n- Requires restart: `yes`\n- Default: `false`",
-              "default": false,
+              "markdownDescription": "Enable redaction of environment variables that may contain secrets.\n\n- Category: `Security`\n- Requires restart: `yes`\n- Default: `true`",
+              "default": true,
               "type": "boolean"
             }
           },
@@ -3336,6 +3336,16 @@
           "description": "Environment variables to exclude from project context.",
           "markdownDescription": "Environment variables to exclude from project context.\n\n- Category: `Advanced`\n- Requires restart: `no`\n- Default: `[\n  \"DEBUG\",\n  \"DEBUG_MODE\"\n]`",
           "default": ["DEBUG", "DEBUG_MODE"],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowedProjectEnvVars": {
+          "title": "Allowed Project Environment Variables",
+          "description": "User/system-scope allowlist of application keys loaded from a trusted project .env. Agent, sandbox, proxy and execution controls remain blocked.",
+          "markdownDescription": "User/system-scope allowlist of application keys loaded from a trusted project .env. Agent, sandbox, proxy and execution controls remain blocked.\n\n- Category: `Advanced`\n- Requires restart: `yes`\n- Default: `[]`",
+          "default": [],
           "type": "array",
           "items": {
             "type": "string"
@@ -3646,6 +3656,13 @@
       "default": {},
       "type": "object",
       "properties": {
+        "checkForUpdates": {
+          "title": "Check for Extension Updates",
+          "description": "User-scope opt-in to startup extension update checks. Remote hosts must also be allowlisted.",
+          "markdownDescription": "User-scope opt-in to startup extension update checks. Remote hosts must also be allowlisted.\n\n- Category: `Extensions`\n- Requires restart: `yes`\n- Default: `false`",
+          "default": false,
+          "type": "boolean"
+        },
         "disabled": {
           "title": "Disabled Extensions",
           "description": "List of disabled extensions.",

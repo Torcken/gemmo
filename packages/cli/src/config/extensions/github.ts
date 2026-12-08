@@ -24,6 +24,11 @@ import { fetchJson, getGitHubToken } from './github_fetch.js';
 import type { ExtensionConfig } from '../extension.js';
 import type { ExtensionManager } from '../extension-manager.js';
 import { findExtensionConfigFile } from './variables.js';
+import {
+  assertAllowedGitRemote,
+  remoteGitEnvironment,
+  listRemoteSafely,
+} from './gitRemotePolicy.js';
 
 /**
  * Clones a Git repository to a specified local path.
@@ -35,26 +40,11 @@ export async function cloneFromGit(
   destination: string,
 ): Promise<void> {
   try {
-    const git = simpleGit(destination).env(getSafeGitEnv());
-    let sourceUrl = installMetadata.source;
-    const token = getGitHubToken();
-    if (token) {
-      try {
-        const parsedUrl = new URL(sourceUrl);
-        if (
-          parsedUrl.protocol === 'https:' &&
-          parsedUrl.hostname === 'github.com'
-        ) {
-          if (!parsedUrl.username) {
-            parsedUrl.username = token;
-          }
-          sourceUrl = parsedUrl.toString();
-        }
-      } catch {
-        // If source is not a valid URL, we don't inject the token.
-        // We let git handle the source as is.
-      }
-    }
+    // Gemmo: a Git subprocess is outside the in-process TCP guard.
+    const sourceUrl = assertAllowedGitRemote(installMetadata.source).toString();
+    const git = simpleGit(destination).env(
+      remoteGitEnvironment(sourceUrl, destination),
+    );
     await git.clone(sourceUrl, './', ['--depth', '1']);
 
     const remotes = await git.getRemotes(true);
@@ -65,15 +55,17 @@ export async function cloneFromGit(
     }
 
     const refToFetch = installMetadata.ref || 'HEAD';
+    if (refToFetch.startsWith('-') || /[\0\r\n]/.test(refToFetch))
+      throw new Error('Invalid Git ref.');
 
-    await git.fetch(remotes[0].name, refToFetch);
+    await git.fetch(sourceUrl, refToFetch);
 
     // After fetching, checkout FETCH_HEAD to get the content of the fetched ref.
     // This results in a detached HEAD state, which is fine for this purpose.
     await git.checkout('FETCH_HEAD');
   } catch (error) {
     throw new Error(
-      `Failed to clone Git repository from ${installMetadata.source} ${getErrorMessage(error)}`,
+      `Failed to clone Git repository: ${getErrorMessage(error)}`,
       {
         cause: error,
       },
@@ -242,7 +234,8 @@ export async function checkForExtensionUpdate(
       // Determine the ref to check on the remote.
       const refToCheck = installMetadata.ref || 'HEAD';
 
-      const lsRemoteOutput = await git.listRemote([remoteUrl, refToCheck]);
+      // Gemmo: do not inherit URL rewrites or proxies from extension .git/config.
+      const lsRemoteOutput = await listRemoteSafely(remoteUrl, refToCheck);
 
       if (typeof lsRemoteOutput !== 'string' || lsRemoteOutput.trim() === '') {
         debugLogger.error(`Git ref ${refToCheck} not found.`);

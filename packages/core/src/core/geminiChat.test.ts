@@ -54,6 +54,7 @@ import type { HookSystem } from '../hooks/hookSystem.js';
 import { LlmRole } from '../telemetry/types.js';
 import { BINARY_INJECTION_KEY } from '../utils/generateContentResponseUtilities.js';
 import type { ResumedSessionData } from '../services/chatRecordingTypes.js';
+import { OllamaError, OllamaErrorKind } from '../providers/ollama/errors.js';
 
 // Mock fs module to prevent actual file system operations during tests
 const mockFileSystem = new Map<string, string>();
@@ -939,11 +940,8 @@ describe('GeminiChat', () => {
         LlmRole.MAIN,
       );
 
-      // Verify the user turn WAS added during sendMessageStream
-      expect(chat.agentHistory.length).toBe(initialHistoryLength + 1);
-      expect(chat.getHistory()[initialHistoryLength].parts?.[0]?.text).toBe(
-        'test message to roll back',
-      );
+      // Gemmo: unconsumed streams do not mutate history or reserve the queue.
+      expect(chat.agentHistory.length).toBe(initialHistoryLength);
 
       await expect(
         (async () => {
@@ -1007,8 +1005,8 @@ describe('GeminiChat', () => {
         LlmRole.MAIN,
       );
 
-      // Verify the function response was added
-      expect(chat.agentHistory.length).toBe(initialHistoryLength + 1);
+      // Gemmo: history preparation is lazy until the stream is consumed.
+      expect(chat.agentHistory.length).toBe(initialHistoryLength);
 
       await expect(
         (async () => {
@@ -1297,8 +1295,8 @@ describe('GeminiChat', () => {
         LlmRole.MAIN,
       );
 
-      // Verify the function response was added
-      expect(chat.agentHistory.length).toBe(initialHistoryLength + 1);
+      // Gemmo: history preparation is lazy until the stream is consumed.
+      expect(chat.agentHistory.length).toBe(initialHistoryLength);
 
       await expect(
         (async () => {
@@ -1693,8 +1691,8 @@ describe('GeminiChat', () => {
         LlmRole.MAIN,
       );
 
-      // Verify the user turn WAS added during sendMessageStream
-      expect(chat.agentHistory.length).toBe(initialHistoryLength + 1);
+      // Gemmo: preparation starts with iteration.
+      expect(chat.agentHistory.length).toBe(initialHistoryLength);
 
       // Consume only the first chunk and break out of the loop early!
       for await (const chunk of stream) {
@@ -3435,6 +3433,79 @@ describe('GeminiChat', () => {
     expect(turn4.parts[0].text).toBe('second response');
   });
 
+  it('releases the send queue after a recording preamble error', async () => {
+    const error = new Error('EIO: recording failed');
+    vi.spyOn(
+      chat.getChatRecordingService(),
+      'recordMessage',
+    ).mockImplementationOnce(() => {
+      throw error;
+    });
+    const failed = await chat.sendMessageStream(
+      { model: 'gemma4:12b' },
+      'first',
+      'disk-failure',
+      new AbortController().signal,
+      LlmRole.MAIN,
+    );
+    await expect(failed.next()).rejects.toBe(error);
+    vi.mocked(mockContentGenerator.generateContentStream).mockResolvedValue(
+      (async function* () {
+        yield {
+          candidates: [
+            {
+              content: { parts: [{ text: 'Recovered' }] },
+              finishReason: 'STOP',
+            },
+          ],
+        } as unknown as GenerateContentResponse;
+      })(),
+    );
+    const recovered = await chat.sendMessageStream(
+      { model: 'gemma4:12b' },
+      'second',
+      'disk-recovery',
+      new AbortController().signal,
+      LlmRole.MAIN,
+    );
+    for await (const _event of recovered) {
+      /* consume */
+    }
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reserve the queue or write history for an unconsumed stream', async () => {
+    const unused = await chat.sendMessageStream(
+      { model: 'gemma4:12b' },
+      'unused',
+      'unused',
+      new AbortController().signal,
+      LlmRole.MAIN,
+    );
+    expect(chat.getHistory()).toHaveLength(0);
+    vi.mocked(mockContentGenerator.generateContentStream).mockResolvedValue(
+      (async function* () {
+        yield {
+          candidates: [
+            { content: { parts: [{ text: 'Used' }] }, finishReason: 'STOP' },
+          ],
+        } as unknown as GenerateContentResponse;
+      })(),
+    );
+    const used = await chat.sendMessageStream(
+      { model: 'gemma4:12b' },
+      'used',
+      'used',
+      new AbortController().signal,
+      LlmRole.MAIN,
+    );
+    for await (const _event of used) {
+      /* consume */
+    }
+    expect(chat.getHistory()[0].parts?.[0]?.text).toBe('used');
+    await unused.return(undefined);
+  });
+
   describe('Fallback Integration (Retries)', () => {
     const error429 = new ApiError({
       message: 'API Error 429: Quota exceeded',
@@ -3527,6 +3598,101 @@ describe('GeminiChat', () => {
       const modelTurn = history[1];
       expect(modelTurn.parts![0].text).toBe('Success on retry');
     });
+  });
+
+  // Gemmo: consumers have already received these chunks; replaying can repeat tools.
+  it.each([
+    OllamaErrorKind.STREAM_TRUNCATED,
+    OllamaErrorKind.TIMEOUT,
+    OllamaErrorKind.INVALID_RESPONSE,
+    'invalid_content',
+  ])('does not replay a delivered tool call after %s', async (kind) => {
+    const error =
+      kind === 'invalid_content'
+        ? new InvalidStreamError(
+            'Invalid content after a tool call',
+            'MALFORMED_FUNCTION_CALL',
+          )
+        : new OllamaError(kind as OllamaErrorKind, 'Interrupted response');
+    vi.mocked(mockContentGenerator.generateContentStream).mockResolvedValue(
+      (async function* () {
+        yield {
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [
+                  {
+                    functionCall: {
+                      id: 'one-call',
+                      name: 'write_file',
+                      args: { file_path: 'file.txt', content: 'hello' },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        } as unknown as GenerateContentResponse;
+        throw error;
+      })(),
+    );
+    const events: StreamEvent[] = [];
+    const stream = await chat.sendMessageStream(
+      { model: 'gemma4:12b' },
+      'Create file.txt',
+      'replay-regression',
+      new AbortController().signal,
+      LlmRole.MAIN,
+    );
+    await expect(
+      (async () => {
+        for await (const event of stream) events.push(event);
+      })(),
+    ).rejects.toBe(error);
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(1);
+    expect(
+      events.filter((event) => event.type === StreamEventType.CHUNK),
+    ).toHaveLength(1);
+    expect(events.some((event) => event.type === StreamEventType.RETRY)).toBe(
+      false,
+    );
+  });
+
+  it('retries a lazy transport failure before any output was delivered', async () => {
+    vi.mocked(mockContentGenerator.generateContentStream)
+      .mockResolvedValueOnce(
+        (async function* () {
+          yield await Promise.reject(
+            new OllamaError(OllamaErrorKind.TIMEOUT, 'No output received'),
+          );
+        })(),
+      )
+      .mockResolvedValueOnce(
+        (async function* () {
+          yield {
+            candidates: [
+              {
+                content: { role: 'model', parts: [{ text: 'Recovered' }] },
+                finishReason: 'STOP',
+              },
+            ],
+          } as unknown as GenerateContentResponse;
+        })(),
+      );
+    const stream = await chat.sendMessageStream(
+      { model: 'gemma4:12b' },
+      'hello',
+      'pre-output-retry',
+      new AbortController().signal,
+      LlmRole.MAIN,
+    );
+    const events: StreamEvent[] = [];
+    for await (const event of stream) events.push(event);
+    expect(mockContentGenerator.generateContentStream).toHaveBeenCalledTimes(2);
+    expect(events.some((event) => event.type === StreamEventType.RETRY)).toBe(
+      true,
+    );
   });
 
   it('should discard valid partial content from a failed attempt upon retry', async () => {

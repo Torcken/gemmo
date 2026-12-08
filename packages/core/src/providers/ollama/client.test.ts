@@ -16,6 +16,9 @@ import {
   type MockOllama,
 } from './testing/mockOllamaServer.js';
 import type { OllamaChatResponse } from './wireTypes.js';
+import http from 'node:http';
+import { getGlobalDispatcher, setGlobalDispatcher, MockAgent } from 'undici';
+import type { AddressInfo } from 'node:net';
 
 let mock: MockOllama;
 let client: OllamaClient;
@@ -42,6 +45,38 @@ const req = {
 };
 
 describe('OllamaClient metadata', () => {
+  it('bypasses a global dispatcher that would proxy or block inference', async () => {
+    const original = getGlobalDispatcher();
+    const globalProxy = new MockAgent();
+    globalProxy.disableNetConnect();
+    setGlobalDispatcher(globalProxy);
+    try {
+      expect(await client.version()).toBe('0.30.11');
+    } finally {
+      setGlobalDispatcher(original);
+      await globalProxy.close();
+    }
+  });
+
+  it('does not redirect a prompt-bearing POST to another local service', async () => {
+    const redirector = http.createServer((_request, response) => {
+      response.writeHead(307, { location: `${mock.url}/api/chat` });
+      response.end();
+    });
+    await new Promise<void>((resolve) =>
+      redirector.listen(0, '127.0.0.1', resolve),
+    );
+    try {
+      const port = (redirector.address() as AddressInfo).port;
+      const redirected = new OllamaClient({
+        endpoint: `http://127.0.0.1:${port}`,
+      });
+      await expect(redirected.chat(req)).rejects.toThrow();
+      expect(mock.chatRequests()).toHaveLength(0);
+    } finally {
+      await new Promise<void>((resolve) => redirector.close(() => resolve()));
+    }
+  });
   it('reads version, tags and show', async () => {
     expect(await client.version()).toBe('0.30.11');
     expect((await client.listModels()).map((m) => m.name)).toContain(
@@ -168,6 +203,22 @@ describe('OllamaClient.chatStream', () => {
     await expect(drain(client.chatStream(req))).rejects.toMatchObject({
       kind: OllamaErrorKind.TIMEOUT,
     });
+  });
+
+  it('does not count a suspended consumer as daemon silence', async () => {
+    mock.enqueueChat({
+      frames: [textFrame('first'), doneFrame()],
+      delayMs: 500,
+    });
+    const paced = new OllamaClient({
+      endpoint: mock.url,
+      streamIdleTimeoutMs: 200,
+    });
+    const stream = paced.chatStream(req);
+    expect((await stream.next()).value?.message?.content).toBe('first');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect((await stream.next()).value?.done).toBe(true);
+    await stream.return();
   });
 
   it('reports user cancellation as CANCELLED, not TIMEOUT', async () => {

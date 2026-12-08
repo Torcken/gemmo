@@ -326,13 +326,15 @@ export class ShellToolInvocation extends BaseToolInvocation<
       if (this.hasTaintedOrBuildFileRisk()) {
         return undefined;
       }
+      // Gemmo: a prefix cannot bind the approved redirection target. Allow the
+      // current invocation only; subsequent redirected commands need approval.
+      if (hasRedirection(command)) return undefined;
       // Gemmo: persist only the approved command segments. Saving "git" for
       // "git status" would also authorize destructive git subcommands.
       const commandPrefixes = [...new Set(splitCommands(command))];
-      const allowRedirection = hasRedirection(command) ? true : undefined;
 
       if (commandPrefixes.length > 0) {
-        return { commandPrefix: commandPrefixes, allowRedirection };
+        return { commandPrefix: commandPrefixes };
       }
       return undefined;
     }
@@ -544,7 +546,8 @@ export class ShellToolInvocation extends BaseToolInvocation<
       command: this.params.command,
       rootCommand: rootCommandDisplay,
       rootCommands,
-      approvalPrefixes: splitCommands(command),
+      // Gemmo: an empty prefix list offers only one-time approval in the UI.
+      approvalPrefixes: hasRedirection(command) ? [] : splitCommands(command),
       untrustedFlags: untrustedFlags.length > 0 ? untrustedFlags : undefined,
       modifiedBuildFiles:
         isBuildCmd && modifiedBuildFiles.length > 0

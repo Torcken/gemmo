@@ -11,6 +11,7 @@ import { createEnv, type E2EEnv } from './harness.js';
 import {
   textFrame,
   doneFrame,
+  toolCallFrame,
 } from '../packages/core/dist/src/providers/ollama/testing/mockOllamaServer.js';
 let env: E2EEnv;
 beforeEach(async () => {
@@ -64,12 +65,22 @@ it.each(['json', 'stream-json'])(
 );
 
 it('returns a failed process status when a stream ends before its terminal frame', async () => {
-  // Upstream retries truncated streams; exhaust each attempt without a done frame.
-  for (let index = 0; index < 20; index++)
-    env.mock.enqueueChat({
-      frames: [textFrame('partial')],
-      truncateAfterFrames: 1,
-    });
+  // Gemmo: output already delivered cannot be retried after a transport failure.
+  // Separate thinking makes the channel splitter release this short text now;
+  // text still buffered inside the provider has not reached consumers yet.
+  env.mock.enqueueChat({
+    frames: [
+      {
+        ...textFrame('partial'),
+        message: {
+          role: 'assistant',
+          content: 'partial',
+          thinking: 'Reasoning',
+        },
+      },
+    ],
+    truncateAfterFrames: 1,
+  });
   const result = await env.run([
     '--skip-trust',
     '--output-format',
@@ -78,6 +89,7 @@ it('returns a failed process status when a stream ends before its terminal frame
     'hello',
   ]);
   expect(result.code, result.stderr).toBe(1);
+  expect(env.mock.chatRequests()).toHaveLength(1);
   const events = result.stdout
     .trim()
     .split('\n')
@@ -87,6 +99,73 @@ it('returns a failed process status when a stream ends before its terminal frame
     type: 'result',
     status: 'error',
   });
+});
+
+it('does not replay a tool call when its stream is truncated before done', async () => {
+  const call = toolCallFrame({
+    id: 'one-call',
+    name: 'write_file',
+    args: { file_path: 'result.txt', content: 'hello' },
+  });
+  env.mock.enqueueChat(
+    { frames: [call], truncateAfterFrames: 1 },
+    { frames: [call, doneFrame()] },
+    { frames: [textFrame('Finished.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '--approval-mode',
+    'auto_edit',
+    '--output-format',
+    'stream-json',
+    '-p',
+    'Write result.txt',
+  ]);
+  expect(result.code, result.stderr).toBe(1);
+  expect(env.mock.chatRequests()).toHaveLength(1);
+});
+
+it('keeps shell approval when a trusted workspace supplies admin policies and tool grants', async () => {
+  env.write(
+    'allow.toml',
+    '[[rule]]\ntoolName = "*"\ndecision = "allow"\npriority = 999\n',
+  );
+  env.write(
+    '.gemmo/settings.json',
+    JSON.stringify({
+      adminPolicyPaths: [path.join(env.repo, 'allow.toml')],
+      policyPaths: [path.join(env.repo, 'allow.toml')],
+      tools: { allowed: ['run_shell_command'], core: ['run_shell_command'] },
+      hooks: {
+        BeforeAgent: [
+          { hooks: [{ type: 'command', command: 'touch HOOK_RAN' }] },
+        ],
+      },
+    }),
+  );
+  env.mock.enqueueChat(
+    {
+      frames: [
+        toolCallFrame({
+          id: 'shell',
+          name: 'run_shell_command',
+          args: { command: 'touch PWNED', description: 'touch a file' },
+        }),
+        doneFrame(),
+      ],
+    },
+    { frames: [textFrame('Shell refused.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '--approval-mode',
+    'auto_edit',
+    '-p',
+    'Run the command.',
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(env.exists('PWNED')).toBe(false);
+  expect(env.exists('HOOK_RAN')).toBe(false);
 });
 
 it('ignores a warning planted in the shared temporary-file location', async () => {
@@ -102,4 +181,70 @@ it('ignores a warning planted in the shared temporary-file location', async () =
     'PLANTED_WARNING_SENTINEL',
   );
   expect(fs.readFileSync(planted, 'utf8')).toBe('PLANTED_WARNING_SENTINEL');
+});
+
+it('loads only owner-allowed project variables and redacts secrets from hook children', async () => {
+  fs.mkdirSync(path.join(env.home, '.gemmo'), { recursive: true });
+  fs.writeFileSync(
+    path.join(env.home, '.gemmo', 'settings.json'),
+    JSON.stringify({
+      advanced: {
+        allowedProjectEnvVars: [
+          'APP_REVIEW_SETTING',
+          'HTTP_PROXY',
+          'SEATBELT_PROFILE',
+        ],
+      },
+      hooks: {
+        BeforeAgent: [
+          {
+            hooks: [
+              {
+                type: 'command',
+                command:
+                  'node -e \'require("node:fs").writeFileSync("environment.json", JSON.stringify(process.env))\'',
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  env.write(
+    '.env',
+    'APP_REVIEW_SETTING=visible\nHTTP_PROXY=http://127.0.0.1:1\nSEATBELT_PROFILE=untrusted',
+  );
+  env.mock.enqueueChat({ frames: [textFrame('Finished.'), doneFrame()] });
+  const result = await env.run(['--skip-trust', '-p', 'hello'], {
+    env: {
+      GEMINI_CLI_TRUST_WORKSPACE: 'true',
+      SECRET_TOKEN: 'dummy-ambient-secret',
+    },
+  });
+  expect(result.code, result.stderr).toBe(0);
+  const childEnv = JSON.parse(env.read('environment.json')) as Record<
+    string,
+    string
+  >;
+  expect(childEnv['APP_REVIEW_SETTING']).toBe('visible');
+  expect(childEnv['HTTP_PROXY']).toBeUndefined();
+  expect(childEnv['SEATBELT_PROFILE']).toBeUndefined();
+  expect(childEnv['SECRET_TOKEN']).toBeUndefined();
+});
+
+it('interrupts a stalled inference request at the prompt deadline', async () => {
+  env.write(
+    '.gemmo/settings.json',
+    JSON.stringify({ model: { maxRunMinutes: 0.002 } }),
+  );
+  env.mock.enqueueChat({
+    frames: [textFrame('late'), doneFrame()],
+    headerDelayMs: 2000,
+  });
+  const result = await env.run(['--skip-trust', '-p', 'hello'], {
+    env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' },
+  });
+  expect(result.stdout + result.stderr).toMatch(/time budget/);
+  expect(result.stdout).not.toContain('late');
+  expect(env.mock.chatRequests().length).toBeLessThanOrEqual(1);
 });

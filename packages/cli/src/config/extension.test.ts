@@ -116,6 +116,9 @@ vi.mock('@gemmo/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@gemmo/core')>();
   return {
     ...actual,
+    // Gemmo: this suite mocks Git transport; host-policy denial is exercised
+    // with the real guard in extensions/gitRemotePolicy.test.ts.
+    isAllowed: vi.fn(() => true),
     logExtensionEnable: mockLogExtensionEnable,
     logExtensionInstallEvent: mockLogExtensionInstallEvent,
     logExtensionUninstall: mockLogExtensionUninstall,

@@ -313,7 +313,7 @@ describe('ShellToolInvocation Policy Update', () => {
     expect(shellUtils.splitCommands).toHaveBeenCalledWith('ls -la /tmp');
   });
 
-  it('should include allowRedirection if command has redirection', () => {
+  it('does not persist prefix approval for redirected commands', () => {
     vi.mocked(shellUtils.splitCommands).mockReturnValue(['echo "hello"']);
     vi.mocked(shellUtils.hasRedirection).mockReturnValue(true);
 
@@ -328,8 +328,7 @@ describe('ShellToolInvocation Policy Update', () => {
     const options = (
       invocation as unknown as TestableShellToolInvocation
     ).getPolicyUpdateOptions(ToolConfirmationOutcome.ProceedAlways);
-    expect(options!.commandPrefix).toEqual(['echo "hello"']);
-    expect(options!.allowRedirection).toBe(true);
+    expect(options).toBeUndefined();
     expect(shellUtils.hasRedirection).toHaveBeenCalledWith(
       'echo "hello" > file.txt',
     );

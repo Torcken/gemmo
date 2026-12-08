@@ -359,7 +359,13 @@ export const ToolConfirmationMessage: React.FC<
       const scope = confirmationDetails.approvalPrefixes
         ?.map((prefix) => sanitizeForDisplay(prefix))
         .join(', ');
-      if (isTrustedFolder && !hasUntrustedFlags && !hasModifiedBuildFiles) {
+      if (
+        isTrustedFolder &&
+        !hasUntrustedFlags &&
+        !hasModifiedBuildFiles &&
+        // Gemmo: redirected commands have no prefix that safely binds targets.
+        confirmationDetails.approvalPrefixes?.length !== 0
+      ) {
         options.push({
           label: scope
             ? `Allow prefixes for this session: ${scope}`

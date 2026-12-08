@@ -61,17 +61,60 @@ Pre-approve narrowly instead of using YOLO, e.g.
 `--allowed-tools "run_shell_command(npm test)"` (prefix match) or a policy file
 (see the upstream-compatible policy format under `~/.gemmo/policies/`).
 
+Shell safe-command checks inspect variable/backtick expansion before parsing,
+and do not auto-approve Git location overrides, no-index diffs or escaping file
+operands. Redirected commands offer one-time approval: a command prefix cannot
+bind the approved destination. Legacy saved prefix rules with broad redirection
+permission are downgraded to confirmation; explicitly authored policy rules
+retain their normal semantics.
+
 ## Trusted folders
 
-Project settings, project hooks, MCP servers and `GEMMO.md` are only applied in
-folders you have trusted (interactive prompt, `/permissions`, or `--skip-trust`
-/ `GEMINI_CLI_TRUST_WORKSPACE=true` for automation in a repository you control).
+Project settings, MCP servers and `GEMMO.md` are only applied in folders you
+have trusted (interactive prompt, `/permissions`, or `--skip-trust` /
+`GEMINI_CLI_TRUST_WORKSPACE=true` for automation in a repository you control).
 Headless runs in an untrusted folder stop with an explanation.
 
-Project `.env` and `.gemmo/.env` files cannot set Gemmo/Ollama/sandbox controls,
-Node loader options, executable search paths or loader-injection variables, even
-in a trusted folder. Set agent controls in your shell or user settings.
-`tools.webFetch.*` is user-scope only; workspace writes are refused.
+Even in trusted folders, workspace settings cannot supply policy paths,
+automatic tool approval lists (`tools.allowed`/`tools.core`, `mcp.allowed`),
+trusted MCP flags or hook commands. Configure these in user or system settings.
+Admin-tier policy paths require system scope or the explicit CLI flag. Trust
+precedence uses canonical effective paths; explicit denials win ties.
+
+Trusted project `.env` and `.gemmo/.env` files load only application keys in the
+user/system `advanced.allowedProjectEnvVars` allowlist (empty by default).
+Untrusted project dotenv files are ignored. Discovery stops at the selected
+workspace; it never walks into parent projects. Files must be regular,
+current-user-owned and not group/other writable, with canonical targets inside
+their selected root. Agent, sandbox, loader, proxy, Git, executable-search and
+temporary-directory controls remain blocked even if listed. Set those controls
+in your shell or user settings. `tools.webFetch.*` is user-scope only; workspace
+writes are refused.
+
+Hook and shell children redact secret-looking environment variables by default;
+repository settings cannot disable redaction or add exceptions. Workspace hook
+settings remain ignored by the CLI. Core callers supplying project-hook metadata
+must explicitly approve configuration fingerprints covering the event, matcher,
+command, environment and timeout. Configuration changes invalidate approval;
+legacy automatic name/command trust records do not authorize execution. This
+does not attest every file a hook command might execute.
+
+Ollama has a dedicated direct HTTP dispatcher, ignores global proxy
+configuration and refuses redirects. Caller/prompt abort signals control request
+deadlines; stream-idle time is counted while waiting for daemon frames, not
+while the consumer is suspended. The TCP guard recognizes Node's non-decimal
+string ports, and pre-checks do not allow external hosts before the guard is
+installed.
+
+Extension startup polling is disabled unless user settings opt in through
+`extensions.checkForUpdates`. Built-in extension and skill Git traffic requires
+an HTTPS URL with a user-allowlisted host. Subprocesses use controlled Git
+configuration with proxies and redirects disabled; remote probes run outside
+extension repositories so local URL rewrites cannot redirect them. GitHub
+credentials are transient host-scoped headers rather than saved clone URLs. This
+adds no runtime endpoints. User-approved arbitrary child processes remain
+outside the in-process TCP guard and rely on approvals and optional OS
+isolation.
 
 ## Sandbox
 
@@ -149,11 +192,12 @@ isolation boundary.
   group/other users (read, write or execute bits).
 - **Sandbox coverage varies by platform**; see above. No universal OS isolation
   is claimed.
-- **Dependency audit (2026-11-28).** The alpha.2 dependency update removes
-  `extract-zip` and upgrades affected runtime, test and build dependencies. Both
-  the full audit and `--omit=dev` audit report zero known vulnerabilities at
-  review time. This is a point-in-time registry result, not a guarantee that
-  dependencies have no undiscovered defects. See the audit summary below.
+- **Dependency audit (2026-12-07).** The review reproduced eight affected
+  packages (seven high, one low). Patched `cross-spawn` 7.1.2, `tar` 8.1.4 and
+  `minimatch` 11.0.10 resolve those findings. Both the full audit and
+  `--omit=dev` audit report zero known vulnerabilities after the lockfile
+  update. This is a point-in-time registry result, not a guarantee that
+  dependencies have no undiscovered defects. See the audit summaries below.
 - **`@github/keytar` is deprecated but kept on purpose.** `npm install` warns
   that this optional native module is no longer maintained. It stores MCP server
   OAuth tokens and extension integrity records in the OS keychain (macOS
@@ -189,9 +233,22 @@ installation, including development dependencies:
   needed. Removed unused `depcheck` and Google Artifact Registry auth tooling.
 
 Verification commands: `npm audit --json` and `npm audit --omit=dev --json`.
-Both report **0 vulnerabilities**. Re-run these checks after any lockfile change
-and before publishing; do not use `npm audit fix --force` without reviewing
-compatibility changes.
+Both reported **0 vulnerabilities on 2026-11-28**. Re-run these checks after any
+lockfile change and before publishing; do not use `npm audit fix --force`
+without reviewing compatibility changes.
+
+### Review remediation (2026-12-07)
+
+The December review found new advisories in the previously audited versions. The
+lockfile now resolves `cross-spawn` 7.1.2, `tar` 8.1.4 and `minimatch` 11.0.10.
+Their overrides use compatible ranges with patched minimums. The unused
+`prebuild-install` override was removed. Tar 8 requires Node 22, matching the
+runtime engine requirement; ordinary extraction and crafted symlink archives are
+tested through the extension extraction entry point.
+
+`npm audit --json` and `npm audit --omit=dev --json` report **0 vulnerabilities
+on 2026-12-07**. CI and release retain their failing audit gate; no advisory is
+waived by these changes.
 
 ## Privacy
 

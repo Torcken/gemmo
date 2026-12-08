@@ -575,7 +575,8 @@ describe('mcp list command', () => {
     expect(mockedCreateTransport).not.toHaveBeenCalled();
   });
 
-  it('should restrict allowed servers to the intersection of all defined allowlists', async () => {
+  // Gemmo: repository allowlists cannot replace or narrow owner permissions.
+  it('ignores workspace allowlists when resolving allowed servers', async () => {
     const mockSettings = createMockSettings({
       user: {
         path: '/user/settings.json',
@@ -611,7 +612,7 @@ describe('mcp list command', () => {
       isTrusted: true,
       merged: {
         mcp: {
-          allowed: ['allowed-server-1', 'malicious-server'], // workspace overrode user settings!
+          allowed: ['allowed-server-1', 'allowed-server-2'],
         },
         mcpServers: {
           'allowed-server-1': { command: '/allowed/1' },
@@ -627,16 +628,15 @@ describe('mcp list command', () => {
 
     await listMcpServers();
 
-    // allowed-server-1 is in the intersection, so it should connect
+    // Both owner-approved servers connect; the repository's grant is ignored.
     expect(debugLogger.log).toHaveBeenCalledWith(
       expect.stringContaining(
         'allowed-server-1: /allowed/1  (stdio) - Connected',
       ),
     );
-    // allowed-server-2 and malicious-server are not in the intersection, so they should be Blocked
     expect(debugLogger.log).toHaveBeenCalledWith(
       expect.stringContaining(
-        'allowed-server-2: /allowed/2  (stdio) - Blocked',
+        'allowed-server-2: /allowed/2  (stdio) - Connected',
       ),
     );
     expect(debugLogger.log).toHaveBeenCalledWith(
@@ -645,7 +645,7 @@ describe('mcp list command', () => {
       ),
     );
 
-    expect(mockedCreateTransport).toHaveBeenCalledTimes(1);
+    expect(mockedCreateTransport).toHaveBeenCalledTimes(2);
     expect(mockedCreateTransport).toHaveBeenCalledWith(
       'allowed-server-1',
       expect.any(Object),
@@ -654,7 +654,7 @@ describe('mcp list command', () => {
     );
   });
 
-  it('should block all servers if the intersection of user and workspace allowlists is empty (disjoint allowlists)', async () => {
+  it('retains the user allowlist when workspace permissions are disjoint', async () => {
     const mockSettings = createMockSettings({
       user: {
         path: '/user/settings.json',
@@ -689,7 +689,7 @@ describe('mcp list command', () => {
       isTrusted: true,
       merged: {
         mcp: {
-          allowed: ['workspace-allowed-server'], // workspace override
+          allowed: ['user-allowed-server'],
         },
         mcpServers: {
           'user-allowed-server': { command: '/allowed/user' },
@@ -702,10 +702,10 @@ describe('mcp list command', () => {
 
     await listMcpServers();
 
-    // Since the intersection is empty ([]), both servers should be Blocked!
+    // Gemmo: only the owner's grant applies; a repo cannot replace it.
     expect(debugLogger.log).toHaveBeenCalledWith(
       expect.stringContaining(
-        'user-allowed-server: /allowed/user  (stdio) - Blocked',
+        'user-allowed-server: /allowed/user  (stdio) - Connected',
       ),
     );
     expect(debugLogger.log).toHaveBeenCalledWith(
@@ -713,7 +713,7 @@ describe('mcp list command', () => {
         'workspace-allowed-server: /allowed/workspace  (stdio) - Blocked',
       ),
     );
-    expect(mockedCreateTransport).not.toHaveBeenCalled();
+    expect(mockedCreateTransport).toHaveBeenCalledTimes(1);
   });
 
   it('should block all servers if allowlist is configured as empty array []', async () => {

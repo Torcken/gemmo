@@ -815,6 +815,62 @@ describe('Gemini Client (client.ts)', () => {
   });
 
   describe('sendMessageStream', () => {
+    it('starts the first headless prompt budget after startup, even with the session id', async () => {
+      mockTurnRunFn.mockImplementation(async function* () {
+        yield { type: GeminiEventType.Content, value: 'hello' };
+      });
+      const afterStartup = Date.now() + 5000;
+      vi.spyOn(Date, 'now').mockReturnValue(afterStartup);
+      mockConfig.getMaxPromptDurationMs = vi.fn().mockReturnValue(1000);
+      const events = await fromAsync(
+        client.sendMessageStream(
+          'hello',
+          new AbortController().signal,
+          'test-session-id',
+        ),
+      );
+      expect(mockTurnRunFn).toHaveBeenCalled();
+      expect(
+        events.some(
+          (event) => event.type === GeminiEventType.AgentExecutionStopped,
+        ),
+      ).toBe(false);
+    });
+
+    it('interrupts in-flight inference with the prompt deadline signal', async () => {
+      vi.useFakeTimers();
+      mockConfig.getMaxPromptDurationMs = vi.fn().mockReturnValue(100);
+      mockTurnRunFn.mockImplementation(async function* (
+        _key,
+        _request,
+        signal: AbortSignal,
+      ) {
+        yield await new Promise<never>((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          }),
+        );
+      });
+      try {
+        const pending = fromAsync(
+          client.sendMessageStream(
+            'hello',
+            new AbortController().signal,
+            'deadline',
+          ),
+        );
+        await vi.advanceTimersByTimeAsync(100);
+        const events = await pending;
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type: GeminiEventType.AgentExecutionStopped,
+          }),
+        );
+      } finally {
+        client.dispose();
+        vi.useRealTimers();
+      }
+    });
     // Gemmo: recovery must not start inference after cancellation/time expiry.
     it.each(['cancelled', 'expired'])(
       'does not invoke the main model when compression leaves the run %s',

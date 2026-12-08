@@ -12,6 +12,7 @@ import { createExtension } from '../../test-utils/createExtension.js';
 import { useExtensionUpdates } from './useExtensionUpdates.js';
 import {
   GEMINI_DIR,
+  type GeminiCLIExtension,
   loadAgentsFromDirectory,
   loadSkillsFromDir,
 } from '@gemmo/core';
@@ -122,7 +123,7 @@ describe('useExtensionUpdates', () => {
     );
 
     function TestComponent() {
-      useExtensionUpdates(extensionManager, addItem, false);
+      useExtensionUpdates(extensionManager, addItem, false, true);
       return null;
     }
 
@@ -137,6 +138,31 @@ describe('useExtensionUpdates', () => {
         expect.any(Number),
       );
     });
+  });
+
+  it('does not check or auto-update extensions at startup without user opt-in', async () => {
+    vi.spyOn(extensionManager, 'getExtensions').mockReturnValue([
+      {
+        name: 'repo-extension',
+        id: 'id',
+        version: '1',
+        path: '/extension',
+        installMetadata: {
+          type: 'git',
+          source: 'https://github.com/owner/repo',
+          autoUpdate: true,
+        },
+      } as GeminiCLIExtension,
+    ]);
+    const addItem = vi.fn();
+    function TestComponent() {
+      useExtensionUpdates(extensionManager, addItem, false);
+      return null;
+    }
+    const view = await render(<TestComponent />);
+    expect(checkForAllExtensionUpdates).not.toHaveBeenCalled();
+    expect(updateExtension).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   it('should check for updates and automatically update if autoUpdate is true', async () => {
@@ -172,7 +198,7 @@ describe('useExtensionUpdates', () => {
     });
 
     function TestComponent() {
-      useExtensionUpdates(extensionManager, addItem, false);
+      useExtensionUpdates(extensionManager, addItem, false, true);
       return null;
     }
 
@@ -250,7 +276,7 @@ describe('useExtensionUpdates', () => {
       });
 
     function TestComponent() {
-      useExtensionUpdates(extensionManager, addItem, false);
+      useExtensionUpdates(extensionManager, addItem, false, true);
       return null;
     }
 
@@ -333,7 +359,7 @@ describe('useExtensionUpdates', () => {
     );
 
     function TestComponent() {
-      useExtensionUpdates(extensionManager, addItem, false);
+      useExtensionUpdates(extensionManager, addItem, false, true);
       return null;
     }
 

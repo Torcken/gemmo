@@ -1040,7 +1040,7 @@ export interface ToolExecuteConfirmationDetails {
   command: string;
   rootCommand: string;
   rootCommands: string[];
-  /** Gemmo: prefixes saved by an always-allow decision; shown in the dialog. */
+  /** Gemmo: prefixes saved by an always-allow decision; empty disables persistence. */
   approvalPrefixes?: string[];
   commands?: string[];
   untrustedFlags?: string[];

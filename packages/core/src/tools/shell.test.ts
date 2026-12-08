@@ -1008,6 +1008,17 @@ EOF`;
   });
 
   describe('shouldConfirmExecute', () => {
+    it.each(['cat a > b', 'cat a /etc/x > ~/.bashrc', 'cat < a'])(
+      'does not persist prefix permission for redirection: %s',
+      (command) => {
+        const invocation = shellTool.build({ command });
+        expect(
+          invocation.getPolicyUpdateOptions?.(
+            ToolConfirmationOutcome.ProceedAlwaysAndSave,
+          ),
+        ).toBeUndefined();
+      },
+    );
     it('saves reviewed command prefixes instead of authorizing every root subcommand', async () => {
       const invocation = shellTool.build({ command: 'git status && npm test' });
       const result = invocation.getPolicyUpdateOptions?.(

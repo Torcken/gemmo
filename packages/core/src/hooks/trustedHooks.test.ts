@@ -28,7 +28,7 @@ describe('TrustedHooksManager', () => {
   });
 
   describe('initialization', () => {
-    it('should load existing trusted hooks', () => {
+    it('does not accept legacy auto-trusted name/command entries', () => {
       const existingData = {
         '/project/a': ['hook1:cmd1'],
       };
@@ -44,7 +44,7 @@ describe('TrustedHooksManager', () => {
         ],
       });
 
-      expect(untrusted).toHaveLength(0);
+      expect(untrusted).toEqual(['hook1']);
     });
 
     it('should handle missing config file', () => {
@@ -64,6 +64,37 @@ describe('TrustedHooksManager', () => {
   });
 
   describe('getUntrustedHooks', () => {
+    it.each(['env', 'matcher', 'event', 'timeout'])(
+      'invalidates approval when execution context changes: %s',
+      (field) => {
+        const manager = new TrustedHooksManager();
+        const definition: HookDefinition = {
+          matcher: 'read_file',
+          hooks: [
+            {
+              type: HookType.Command,
+              name: 'reviewed',
+              command: 'echo reviewed',
+              env: { APP_MODE: 'safe' },
+              timeout: 100,
+            },
+          ],
+        };
+        manager.trustHooks('/project', { BeforeTool: [definition] });
+        const changed = structuredClone(definition);
+        if (field === 'env' && changed.hooks[0].type === HookType.Command)
+          changed.hooks[0].env = { APP_MODE: 'changed' };
+        if (field === 'matcher') changed.matcher = '*';
+        if (field === 'timeout') changed.hooks[0].timeout = 1000;
+        const hooks =
+          field === 'event'
+            ? { AfterTool: [changed] }
+            : { BeforeTool: [changed] };
+        expect(manager.getUntrustedHooks('/project', hooks)).toEqual([
+          'reviewed',
+        ]);
+      },
+    );
     it('should return names of untrusted hooks', () => {
       vi.mocked(fs.existsSync).mockReturnValue(false);
       const manager = new TrustedHooksManager();
@@ -186,7 +217,8 @@ describe('TrustedHooksManager', () => {
 
       expect(fs.writeFileSync).toHaveBeenCalledWith(
         expect.stringContaining('trusted_hooks.json'),
-        expect.stringContaining('hook1:cmd1'),
+        expect.stringContaining('sha256:'),
+        { mode: 0o600, flag: 'wx' },
       );
     });
 
@@ -198,6 +230,7 @@ describe('TrustedHooksManager', () => {
 
       expect(fs.mkdirSync).toHaveBeenCalledWith(expect.any(String), {
         recursive: true,
+        mode: 0o700,
       });
     });
   });

@@ -870,6 +870,31 @@ describe('ToolConfirmationMessage', () => {
       unmount();
     });
 
+    it('offers only one-time approval when redirection has no safe prefix grant', async () => {
+      const { lastFrame, unmount } = await renderWithProviders(
+        <ToolConfirmationMessage
+          callId="redirected"
+          confirmationDetails={{
+            type: 'exec',
+            title: 'Confirm Shell Command',
+            command: 'cat a > b',
+            rootCommand: 'cat',
+            rootCommands: ['cat'],
+            approvalPrefixes: [],
+          }}
+          config={mockConfig}
+          getPreferredEditor={vi.fn()}
+          availableTerminalHeight={30}
+          terminalWidth={80}
+          toolName="run_shell_command"
+        />,
+      );
+      expect(lastFrame()).toContain('Allow once');
+      expect(lastFrame()).not.toContain('Allow for this session');
+      expect(lastFrame()).not.toContain('future sessions');
+      unmount();
+    });
+
     it('should display caution warning when build files were modified earlier in session', async () => {
       const confirmationDetails: SerializableConfirmationDetails = {
         type: 'exec',

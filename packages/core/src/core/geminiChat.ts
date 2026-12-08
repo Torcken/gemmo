@@ -23,6 +23,7 @@ export { AgentChatHistory, type HistoryTurn } from './agentChatHistory.js';
 import { AgentChatHistory, type HistoryTurn } from './agentChatHistory.js';
 
 import { randomUUID } from 'node:crypto';
+import { delay } from '../utils/delay.js';
 import { toParts } from '../code_assist/converter.js';
 import {
   retryWithBackoff,
@@ -501,83 +502,89 @@ export class GeminiChat {
     apiHistoryOverride?: Content[],
   ): Promise<AsyncGenerator<StreamEvent>> {
     await this.sendPromise;
+    return this.streamMessage(
+      modelConfigKey,
+      message,
+      prompt_id,
+      signal,
+      role,
+      displayContent,
+      apiHistoryOverride,
+    );
+  }
 
-    const historyLengthBefore = this.agentHistory.length;
-    const baselinePromptTokenCount = this.lastPromptTokenCount;
-
-    if (this.lastPromptId && this.lastPromptId !== prompt_id) {
-      this.promptOriginalHistoryLength = undefined;
-      this.promptOriginalTokenCount = undefined;
-    }
-    this.lastPromptId = prompt_id;
-
-    if (this.promptOriginalHistoryLength === undefined) {
-      this.promptOriginalHistoryLength = historyLengthBefore;
-      this.promptOriginalTokenCount = baselinePromptTokenCount;
-    }
-
-    let streamDoneResolver: () => void;
-    const streamDonePromise = new Promise<void>((resolve) => {
-      streamDoneResolver = resolve;
+  /** Gemmo: claim the send queue only when the returned generator is consumed. */
+  private async *streamMessage(
+    modelConfigKey: ModelConfigKey,
+    message: PartListUnion,
+    prompt_id: string,
+    signal: AbortSignal,
+    role: LlmRole,
+    displayContent?: PartListUnion,
+    apiHistoryOverride?: Content[],
+  ): AsyncGenerator<StreamEvent> {
+    // Reserve synchronously before awaiting the previous send, so simultaneous
+    // waiters serialize too. Every preparation/iteration failure releases it.
+    const previous = this.sendPromise;
+    let release!: () => void;
+    this.sendPromise = new Promise<void>((resolve) => {
+      release = resolve;
     });
-    this.sendPromise = streamDonePromise;
+    try {
+      await previous;
+      const historyLengthBefore = this.agentHistory.length;
+      const baselinePromptTokenCount = this.lastPromptTokenCount;
 
-    let userContent = createUserContent(message);
-    const isOriginalFunctionResponse = isFunctionResponse(userContent);
+      if (this.lastPromptId && this.lastPromptId !== prompt_id) {
+        this.promptOriginalHistoryLength = undefined;
+        this.promptOriginalTokenCount = undefined;
+      }
+      this.lastPromptId = prompt_id;
 
-    // If history ended on an unanswered model tool call or an unanswered tool response
-    // (e.g. cancelled tool call, interrupted stream, or user follow-up prompt), close it
-    // with dedicated synthetic turns before recording a genuinely new user message, so
-    // tool call pairing and role alternation are maintained and the user's prompt stays
-    // a turn of its own.
-    if (!isOriginalFunctionResponse) {
-      this.closeUnansweredToolCallsTurn();
-      this.closeUnansweredToolResponseTurn();
-    }
-
-    const { model } =
-      this.context.config.modelConfigService.getResolvedConfig(modelConfigKey);
-
-    const isContextManagementEnabled =
-      this.context.config.isContextManagementEnabled();
-
-    // Record user input - capture complete message with all parts (text, files, images, etc.)
-    // but skip recording function responses (tool call results) as they should be stored in tool call records
-    if (!isOriginalFunctionResponse) {
-      const userMessageParts = userContent.parts || [];
-      const userMessageContent = partListUnionToString(userMessageParts);
-
-      let finalDisplayContent: Part[] | undefined = undefined;
-      if (displayContent !== undefined) {
-        const displayParts = toParts(
-          Array.isArray(displayContent) ? displayContent : [displayContent],
-        );
-        const displayContentString = partListUnionToString(displayParts);
-        if (displayContentString !== userMessageContent) {
-          finalDisplayContent = displayParts;
-        }
+      if (this.promptOriginalHistoryLength === undefined) {
+        this.promptOriginalHistoryLength = historyLengthBefore;
+        this.promptOriginalTokenCount = baselinePromptTokenCount;
       }
 
-      if (!isContextManagementEnabled) {
-        const id = this.chatRecordingService.recordMessage({
-          model,
-          type: 'user',
-          content: userMessageParts,
-          displayContent: finalDisplayContent,
-        });
-        this.agentHistory.push({ id, content: userContent });
-      } else {
-        // With Context Management, the client has already recorded the user message
-        // and called setHistory to ensure the graph is in sync.
-        // We just verify it's there.
-        const history = this.agentHistory.get();
-        const lastTurn = history[history.length - 1];
-        if (
-          !lastTurn ||
-          lastTurn.content.role !== 'user' ||
-          partListUnionToString(lastTurn.content.parts || []) !==
-            userMessageContent
-        ) {
+      let userContent = createUserContent(message);
+      const isOriginalFunctionResponse = isFunctionResponse(userContent);
+
+      // If history ended on an unanswered model tool call or an unanswered tool response
+      // (e.g. cancelled tool call, interrupted stream, or user follow-up prompt), close it
+      // with dedicated synthetic turns before recording a genuinely new user message, so
+      // tool call pairing and role alternation are maintained and the user's prompt stays
+      // a turn of its own.
+      if (!isOriginalFunctionResponse) {
+        this.closeUnansweredToolCallsTurn();
+        this.closeUnansweredToolResponseTurn();
+      }
+
+      const { model } =
+        this.context.config.modelConfigService.getResolvedConfig(
+          modelConfigKey,
+        );
+
+      const isContextManagementEnabled =
+        this.context.config.isContextManagementEnabled();
+
+      // Record user input - capture complete message with all parts (text, files, images, etc.)
+      // but skip recording function responses (tool call results) as they should be stored in tool call records
+      if (!isOriginalFunctionResponse) {
+        const userMessageParts = userContent.parts || [];
+        const userMessageContent = partListUnionToString(userMessageParts);
+
+        let finalDisplayContent: Part[] | undefined = undefined;
+        if (displayContent !== undefined) {
+          const displayParts = toParts(
+            Array.isArray(displayContent) ? displayContent : [displayContent],
+          );
+          const displayContentString = partListUnionToString(displayParts);
+          if (displayContentString !== userMessageContent) {
+            finalDisplayContent = displayParts;
+          }
+        }
+
+        if (!isContextManagementEnabled) {
           const id = this.chatRecordingService.recordMessage({
             model,
             type: 'user',
@@ -585,264 +592,301 @@ export class GeminiChat {
             displayContent: finalDisplayContent,
           });
           this.agentHistory.push({ id, content: userContent });
+        } else {
+          // With Context Management, the client has already recorded the user message
+          // and called setHistory to ensure the graph is in sync.
+          // We just verify it's there.
+          const history = this.agentHistory.get();
+          const lastTurn = history[history.length - 1];
+          if (
+            !lastTurn ||
+            lastTurn.content.role !== 'user' ||
+            partListUnionToString(lastTurn.content.parts || []) !==
+              userMessageContent
+          ) {
+            const id = this.chatRecordingService.recordMessage({
+              model,
+              type: 'user',
+              content: userMessageParts,
+              displayContent: finalDisplayContent,
+            });
+            this.agentHistory.push({ id, content: userContent });
+          }
         }
-      }
-    } else {
-      // Record tool response as a message to ensure durable ID and linear history for resume.
-      const id = this.chatRecordingService.recordSyntheticMessage(
-        'user',
-        userContent.parts || [],
-      );
+      } else {
+        // Record tool response as a message to ensure durable ID and linear history for resume.
+        const id = this.chatRecordingService.recordSyntheticMessage(
+          'user',
+          userContent.parts || [],
+        );
 
-      if (!isContextManagementEnabled) {
-        // Binary injections: If the tool output contains binary data, we expand the history.
-        const binaryParts = this.extractBinaryInjections(userContent.parts);
-        if (binaryParts) {
-          // Turn 1: The original tool response (now cleaned)
-          this.agentHistory.push({ id, content: userContent });
+        if (!isContextManagementEnabled) {
+          // Binary injections: If the tool output contains binary data, we expand the history.
+          const binaryParts = this.extractBinaryInjections(userContent.parts);
+          if (binaryParts) {
+            // Turn 1: The original tool response (now cleaned)
+            this.agentHistory.push({ id, content: userContent });
 
-          // Turn 2: Synthetic Model Acknowledgment
-          const modelId = this.chatRecordingService.recordSyntheticMessage(
-            'gemini',
-            [
-              {
-                text: 'Binary content received. Proceeding with analysis.',
-                thought: true,
-                thoughtSignature: SYNTHETIC_THOUGHT_SIGNATURE,
-              },
-            ],
-          );
-          this.agentHistory.push({
-            id: modelId,
-            content: {
-              role: 'model',
-              parts: [
+            // Turn 2: Synthetic Model Acknowledgment
+            const modelId = this.chatRecordingService.recordSyntheticMessage(
+              'gemini',
+              [
                 {
                   text: 'Binary content received. Proceeding with analysis.',
                   thought: true,
                   thoughtSignature: SYNTHETIC_THOUGHT_SIGNATURE,
                 },
               ],
-            },
-          });
+            );
+            this.agentHistory.push({
+              id: modelId,
+              content: {
+                role: 'model',
+                parts: [
+                  {
+                    text: 'Binary content received. Proceeding with analysis.',
+                    thought: true,
+                    thoughtSignature: SYNTHETIC_THOUGHT_SIGNATURE,
+                  },
+                ],
+              },
+            });
 
-          // Turn 3: The actual binary data (becomes the current request message)
-          const binaryId = this.chatRecordingService.recordSyntheticMessage(
-            'info',
-            binaryParts,
-          );
-          userContent = {
-            role: 'user',
-            parts: binaryParts,
-          };
-          this.agentHistory.push({ id: binaryId, content: userContent });
+            // Turn 3: The actual binary data (becomes the current request message)
+            const binaryId = this.chatRecordingService.recordSyntheticMessage(
+              'info',
+              binaryParts,
+            );
+            userContent = {
+              role: 'user',
+              parts: binaryParts,
+            };
+            this.agentHistory.push({ id: binaryId, content: userContent });
+          } else {
+            this.agentHistory.push({ id, content: userContent });
+          }
         } else {
-          this.agentHistory.push({ id, content: userContent });
-        }
-      } else {
-        // With Context Management, we just push it to the history if not already there.
-        // (The client should have handled this, but we're defensive).
-        const history = this.agentHistory.get();
-        const lastTurn = history[history.length - 1];
-        if (
-          !lastTurn ||
-          lastTurn.content.role !== 'user' ||
-          partListUnionToString(lastTurn.content.parts || []) !==
-            partListUnionToString(userContent.parts || [])
-        ) {
-          this.agentHistory.push({ id, content: userContent });
+          // With Context Management, we just push it to the history if not already there.
+          // (The client should have handled this, but we're defensive).
+          const history = this.agentHistory.get();
+          const lastTurn = history[history.length - 1];
+          if (
+            !lastTurn ||
+            lastTurn.content.role !== 'user' ||
+            partListUnionToString(lastTurn.content.parts || []) !==
+              partListUnionToString(userContent.parts || [])
+          ) {
+            this.agentHistory.push({ id, content: userContent });
+          }
         }
       }
-    }
 
-    // Durable history repair runs once per send, outside the retry loop, so
-    // retried attempts never append duplicate synthetic turns.
-    this.replaceEmptyTrailingUserTurn();
+      // Durable history repair runs once per send, outside the retry loop, so
+      // retried attempts never append duplicate synthetic turns.
+      this.replaceEmptyTrailingUserTurn();
 
-    const requestHistory = this.getHistoryTurns(true);
+      const requestHistory = this.getHistoryTurns(true);
 
-    const streamWithRetries = async function* (
-      this: GeminiChat,
-    ): AsyncGenerator<StreamEvent, void, void> {
-      let isSuccess = false;
-      let caughtError: unknown = undefined;
+      const streamWithRetries = async function* (
+        this: GeminiChat,
+      ): AsyncGenerator<StreamEvent, void, void> {
+        let isSuccess = false;
+        let caughtError: unknown = undefined;
 
-      try {
-        const maxAttempts = this.context.config.getMaxAttempts();
-        let lastStreamError: unknown = undefined;
+        try {
+          const maxAttempts = this.context.config.getMaxAttempts();
+          let lastStreamError: unknown = undefined;
 
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-          let isConnectionPhase = true;
-          try {
-            if (attempt > 0) {
-              yield { type: StreamEventType.RETRY };
-            }
-
-            // If this is a retry, update the key with the new context.
-            const currentConfigKey =
-              attempt > 0
-                ? { ...modelConfigKey, isRetry: true, lastStreamError }
-                : modelConfigKey;
-
-            isConnectionPhase = true;
-            const stream = await this.makeApiCallAndProcessStream(
-              currentConfigKey,
-              requestHistory,
-              prompt_id,
-              signal,
-              role,
-              apiHistoryOverride,
-              isOriginalFunctionResponse,
-            );
-            isConnectionPhase = false;
-            for await (const chunk of stream) {
-              yield { type: StreamEventType.CHUNK, value: chunk };
-            }
-
-            isSuccess = true;
-            return;
-          } catch (error) {
-            if (error instanceof InvalidStreamError) {
-              lastStreamError = error;
-            }
-
-            if (error instanceof AgentExecutionStoppedError) {
-              yield {
-                type: StreamEventType.AGENT_EXECUTION_STOPPED,
-                reason: error.reason,
-              };
-              isSuccess = true;
-              return; // Stop the generator
-            }
-
-            if (error instanceof AgentExecutionBlockedError) {
-              yield {
-                type: StreamEventType.AGENT_EXECUTION_BLOCKED,
-                reason: error.reason,
-              };
-              if (error.syntheticResponse) {
-                yield {
-                  type: StreamEventType.CHUNK,
-                  value: error.syntheticResponse,
-                };
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            let isConnectionPhase = true;
+            let outputDelivered = false;
+            let toolCallDelivered = false;
+            try {
+              if (attempt > 0) {
+                yield { type: StreamEventType.RETRY };
               }
+
+              // If this is a retry, update the key with the new context.
+              const currentConfigKey =
+                attempt > 0
+                  ? { ...modelConfigKey, isRetry: true, lastStreamError }
+                  : modelConfigKey;
+
+              isConnectionPhase = true;
+              const stream = await this.makeApiCallAndProcessStream(
+                currentConfigKey,
+                requestHistory,
+                prompt_id,
+                signal,
+                role,
+                apiHistoryOverride,
+                isOriginalFunctionResponse,
+              );
+              isConnectionPhase = false;
+              for await (const chunk of stream) {
+                // Gemmo: delivered tools cannot be retracted from Turn or its
+                // consumers. Content recovery may retry text, never tool calls.
+                outputDelivered = true;
+                toolCallDelivered ||=
+                  !!chunk.functionCalls?.length ||
+                  !!chunk.candidates?.some((candidate) =>
+                    candidate.content?.parts?.some((part) => part.functionCall),
+                  );
+                yield { type: StreamEventType.CHUNK, value: chunk };
+              }
+
               isSuccess = true;
-              return; // Stop the generator
-            }
+              return;
+            } catch (error) {
+              if (error instanceof InvalidStreamError) {
+                lastStreamError = error;
+              }
 
-            if (isConnectionPhase) {
-              // Connection phase errors have already been retried by retryWithBackoff.
-              // If they bubble up here, they are exhausted or fatal.
-              throw error;
-            }
+              if (error instanceof AgentExecutionStoppedError) {
+                yield {
+                  type: StreamEventType.AGENT_EXECUTION_STOPPED,
+                  reason: error.reason,
+                };
+                isSuccess = true;
+                return; // Stop the generator
+              }
 
-            // Check if the error is retryable (e.g., transient SSL errors
-            // like ERR_SSL_SSLV3_ALERT_BAD_RECORD_MAC or ApiError)
-            const isRetryable = isRetryableError(
-              error,
-              this.context.config.getRetryFetchErrors(),
-            );
-
-            const isContentError = error instanceof InvalidStreamError;
-            const isRetryableContentError = isContentError;
-            const errorType = isContentError
-              ? error.type
-              : getRetryErrorType(error);
-
-            if (isRetryableContentError || (isRetryable && !signal.aborted)) {
-              // The issue requests exactly 3 retries (4 attempts) for API errors during stream iteration.
-              // Regardless of the global maxAttempts (e.g. 10), we only want to retry these mid-stream API errors
-              // up to 3 times before finally throwing the error to the user.
-              const maxMidStreamAttempts = MID_STREAM_RETRY_OPTIONS.maxAttempts;
+              if (error instanceof AgentExecutionBlockedError) {
+                yield {
+                  type: StreamEventType.AGENT_EXECUTION_BLOCKED,
+                  reason: error.reason,
+                };
+                if (error.syntheticResponse) {
+                  yield {
+                    type: StreamEventType.CHUNK,
+                    value: error.syntheticResponse,
+                  };
+                }
+                isSuccess = true;
+                return; // Stop the generator
+              }
 
               if (
-                attempt < maxAttempts - 1 &&
-                attempt < maxMidStreamAttempts - 1
+                toolCallDelivered ||
+                (outputDelivered && !(error instanceof InvalidStreamError)) ||
+                isConnectionPhase
               ) {
-                const delayMs = MID_STREAM_RETRY_OPTIONS.useExponentialBackoff
-                  ? MID_STREAM_RETRY_OPTIONS.initialDelayMs *
-                    Math.pow(2, attempt)
-                  : MID_STREAM_RETRY_OPTIONS.initialDelayMs * (attempt + 1);
-
-                if (isContentError) {
-                  logContentRetry(
-                    this.context.config,
-                    new ContentRetryEvent(attempt, errorType, delayMs, model),
-                  );
-                } else {
-                  logNetworkRetryAttempt(
-                    this.context.config,
-                    new NetworkRetryAttemptEvent(
-                      attempt + 1,
-                      maxAttempts,
-                      errorType,
-                      delayMs,
-                      model,
-                    ),
-                  );
-                }
-                coreEvents.emitRetryAttempt({
-                  attempt: attempt + 1,
-                  maxAttempts: Math.min(maxAttempts, maxMidStreamAttempts),
-                  delayMs,
-                  error: errorType,
-                  model,
-                });
-                await new Promise((res) => setTimeout(res, delayMs));
-                continue;
+                // Gemmo: eager setup failures have exhausted retryWithBackoff.
+                // Lazy generators can fail during iteration before their first
+                // chunk; only those failures remain eligible for a stream retry.
+                throw error;
               }
-            }
 
-            // If we've aborted, we throw without logging a failure.
-            if (signal.aborted) {
+              // Check if the error is retryable (e.g., transient SSL errors
+              // like ERR_SSL_SSLV3_ALERT_BAD_RECORD_MAC or ApiError)
+              const isRetryable = isRetryableError(
+                error,
+                this.context.config.getRetryFetchErrors(),
+              );
+
+              const isContentError = error instanceof InvalidStreamError;
+              const isRetryableContentError = isContentError;
+              const errorType = isContentError
+                ? error.type
+                : getRetryErrorType(error);
+
+              if (isRetryableContentError || (isRetryable && !signal.aborted)) {
+                // The issue requests exactly 3 retries (4 attempts) for API errors during stream iteration.
+                // Regardless of the global maxAttempts (e.g. 10), we only want to retry these mid-stream API errors
+                // up to 3 times before finally throwing the error to the user.
+                const maxMidStreamAttempts =
+                  MID_STREAM_RETRY_OPTIONS.maxAttempts;
+
+                if (
+                  attempt < maxAttempts - 1 &&
+                  attempt < maxMidStreamAttempts - 1
+                ) {
+                  const delayMs = MID_STREAM_RETRY_OPTIONS.useExponentialBackoff
+                    ? MID_STREAM_RETRY_OPTIONS.initialDelayMs *
+                      Math.pow(2, attempt)
+                    : MID_STREAM_RETRY_OPTIONS.initialDelayMs * (attempt + 1);
+
+                  if (isContentError) {
+                    logContentRetry(
+                      this.context.config,
+                      new ContentRetryEvent(attempt, errorType, delayMs, model),
+                    );
+                  } else {
+                    logNetworkRetryAttempt(
+                      this.context.config,
+                      new NetworkRetryAttemptEvent(
+                        attempt + 1,
+                        maxAttempts,
+                        errorType,
+                        delayMs,
+                        model,
+                      ),
+                    );
+                  }
+                  coreEvents.emitRetryAttempt({
+                    attempt: attempt + 1,
+                    maxAttempts: Math.min(maxAttempts, maxMidStreamAttempts),
+                    delayMs,
+                    error: errorType,
+                    model,
+                  });
+                  await delay(delayMs, signal);
+                  continue;
+                }
+              }
+
+              // If we've aborted, we throw without logging a failure.
+              if (signal.aborted) {
+                throw error;
+              }
+
+              logContentRetryFailure(
+                this.context.config,
+                new ContentRetryFailureEvent(attempt + 1, errorType, model),
+              );
+
               throw error;
             }
-
-            logContentRetryFailure(
-              this.context.config,
-              new ContentRetryFailureEvent(attempt + 1, errorType, model),
-            );
-
-            throw error;
           }
-        }
-      } catch (error) {
-        caughtError = error;
-        throw error;
-      } finally {
-        if (!isSuccess) {
-          const isAborted =
-            signal?.aborted ||
-            isAbortError(caughtError) ||
-            (caughtError instanceof Error &&
-              (caughtError.name === 'CanceledError' ||
-                caughtError.name === 'FatalCancellationError'));
-          const originalLength = this.promptOriginalHistoryLength;
-          const originalTokenCount = this.promptOriginalTokenCount;
-          if (isAborted && originalLength !== undefined) {
-            this.agentHistory.rollback(originalLength);
-            this.chatRecordingService.updateMessagesFromHistory(
-              this.agentHistory.get(),
-            );
-            if (originalTokenCount !== undefined) {
-              this.lastPromptTokenCount = originalTokenCount;
+        } catch (error) {
+          caughtError = error;
+          throw error;
+        } finally {
+          if (!isSuccess) {
+            const isAborted =
+              signal?.aborted ||
+              isAbortError(caughtError) ||
+              (caughtError instanceof Error &&
+                (caughtError.name === 'CanceledError' ||
+                  caughtError.name === 'FatalCancellationError'));
+            const originalLength = this.promptOriginalHistoryLength;
+            const originalTokenCount = this.promptOriginalTokenCount;
+            if (isAborted && originalLength !== undefined) {
+              this.agentHistory.rollback(originalLength);
+              this.chatRecordingService.updateMessagesFromHistory(
+                this.agentHistory.get(),
+              );
+              if (originalTokenCount !== undefined) {
+                this.lastPromptTokenCount = originalTokenCount;
+              }
+              this.promptOriginalHistoryLength = undefined;
+              this.promptOriginalTokenCount = undefined;
+              this.lastPromptId = undefined;
+            } else if (!isOriginalFunctionResponse) {
+              this.agentHistory.rollback(historyLengthBefore);
+              this.chatRecordingService.updateMessagesFromHistory(
+                this.agentHistory.get(),
+              );
+              this.lastPromptTokenCount = baselinePromptTokenCount;
             }
-            this.promptOriginalHistoryLength = undefined;
-            this.promptOriginalTokenCount = undefined;
-            this.lastPromptId = undefined;
-          } else if (!isOriginalFunctionResponse) {
-            this.agentHistory.rollback(historyLengthBefore);
-            this.chatRecordingService.updateMessagesFromHistory(
-              this.agentHistory.get(),
-            );
-            this.lastPromptTokenCount = baselinePromptTokenCount;
           }
         }
-        streamDoneResolver!();
-      }
-    };
+      };
 
-    return streamWithRetries.call(this);
+      yield* streamWithRetries.call(this);
+    } finally {
+      release();
+    }
   }
 
   /**

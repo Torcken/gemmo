@@ -739,14 +739,10 @@ describe('HookRegistry', () => {
       );
       expect(mockCoreEvents.emitFeedback).toHaveBeenCalledWith(
         'warning',
-        expect.stringContaining(
-          'WARNING: The following project-level hooks have been detected',
-        ),
+        expect.stringContaining('Project hooks require explicit approval'),
       );
-      expect(mockTrustedHooksManager.trustHooks).toHaveBeenCalledWith(
-        '/project',
-        projectHooks,
-      );
+      expect(mockTrustedHooksManager.trustHooks).not.toHaveBeenCalled();
+      expect(hookRegistry.getAllHooks()).toHaveLength(0);
     });
 
     it('should not warn if hooks are already trusted', async () => {

@@ -14,6 +14,36 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Shell safety checks inspect expansions before parsing, reject Git location
+  overrides and escaping paths, and no longer save broad redirection grants.
+  Redirected commands offer one-time approval; legacy saved prefix rules cannot
+  silently approve new redirect targets.
+- Extension startup polling requires a user opt-in. Remote Git installs and
+  probes enforce HTTPS host policy, isolated configuration and disabled
+  redirects/proxies; credentials no longer persist in clone URLs.
+- Egress checks recognize Node's numeric string ports and fail closed before
+  policy installation. Ollama bypasses global proxies, refuses redirects and
+  uses request-controlled timeouts for cold model loads.
+- Project dotenv loading uses an owner-controlled application-key allowlist,
+  stays within the selected workspace and checks file ownership and permissions.
+  Hook/shell environments redact secrets by default. Project hook configuration
+  requires explicit fingerprinted approval and is never automatically trusted.
+- Chat recording/preparation failures release the send queue; unconsumed streams
+  do not reserve it. Prompt deadlines start after startup, interrupt
+  inference/retry waits and exclude overlapping approval waits.
+
+- Review hardening: streamed transport failures cannot replay delivered output,
+  and content recovery cannot replay delivered tool calls. Workspace settings
+  cannot grant policy paths, automatic tool permissions, trusted MCP flags or
+  hook commands; Admin-tier paths require administrator scope or the CLI flag.
+- Folder trust compares canonical effective paths and denies equal-specificity
+  ties. Glob rejects escaping patterns and checks every result and symlink
+  target against read access before exposing file metadata.
+- Updated `cross-spawn`, `tar` and `minimatch` to patched releases, removed an
+  unused override and refreshed dependency audit evidence and archive tests.
+- Memory-discovery fallback tests use a fixture-specific boundary marker, so a
+  Git marker in a host temporary-directory ancestor cannot change the result.
+
 - Local compression carries the prior estimated system/tool prompt cost across
   chat restarts and truncation fallback. Automatic and manual compression no
   longer treat history-only token counts as the full prompt budget before a

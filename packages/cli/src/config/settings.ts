@@ -275,7 +275,15 @@ export function mergeSettings(
   workspace: Settings,
   isTrusted: boolean,
 ): MergedSettings {
-  const safeWorkspace = isTrusted ? workspace : ({} as Settings);
+  // Gemmo: folder trust permits project customization, not permission grants.
+  // Filter before merging so repo arrays cannot union with owner policy paths
+  // and a repo MCP replacement cannot inherit trust from an owner definition.
+  const safeWorkspace = isTrusted
+    ? withoutWorkspacePermissions(workspace)
+    : ({} as Settings);
+  const safeUser = { ...user };
+  // Admin-tier paths are administrator-controlled; CLI flags are handled later.
+  delete safeUser.adminPolicyPaths;
   const schemaDefaults = getDefaultsFromSchema();
 
   // Settings are merged with the following precedence (last one wins for
@@ -290,11 +298,38 @@ export function mergeSettings(
     getMergeStrategyForPath,
     schemaDefaults,
     systemDefaults,
-    user,
+    safeUser,
     safeWorkspace,
     system,
   ) as MergedSettings;
   return applyGemmoInvariants(merged);
+}
+
+/** Gemmo: removes repository-controlled permission grants without changing the saved file. */
+function withoutWorkspacePermissions(workspace: Settings): Settings {
+  const safe = structuredClone(workspace);
+  delete safe.policyPaths;
+  delete safe.adminPolicyPaths;
+  delete safe.hooks;
+  // Gemmo: repositories cannot choose their environment allowlist or disable
+  // the owner's child-process redaction and background-network controls.
+  if (safe.advanced) delete safe.advanced.allowedProjectEnvVars;
+  if (safe.security) delete safe.security.environmentVariableRedaction;
+  if (safe.extensions) delete safe.extensions.checkForUpdates;
+  if (safe.tools) {
+    delete safe.tools.allowed;
+    delete safe.tools.core;
+  }
+  if (safe.mcp) {
+    delete safe.mcp.allowed;
+  }
+  if (safe.mcpServers) {
+    for (const [name, server] of Object.entries(safe.mcpServers)) {
+      const { trust: _workspaceTrust, ...untrustedServer } = server;
+      safe.mcpServers[name] = untrustedServer;
+    }
+  }
+  return safe;
 }
 
 /**
@@ -637,12 +672,7 @@ export class LoadedSettings {
    * Returns a consolidated list of allowed MCP servers (via intersection of all defined lists).
    */
   getConsolidatedAllowedMcpServers(): string[] | undefined {
-    const scopes = [
-      this.system,
-      this.systemDefaults,
-      this.user,
-      this.workspace,
-    ];
+    const scopes = [this.system, this.systemDefaults, this.user];
     const definedAllowlists = scopes.flatMap((scope) => {
       const allowed = scope?.settings?.mcp?.allowed;
       return Array.isArray(allowed) ? [allowed] : [];
@@ -668,38 +698,39 @@ function findEnvFile(
   isTrusted: boolean,
   ignoreLocalEnv: boolean,
 ): string | null {
-  let currentDir = path.resolve(startDir);
-  while (true) {
-    // prefer gemini-specific .env under GEMINI_DIR
-    if (isTrusted) {
-      const geminiEnvPath = path.join(currentDir, GEMINI_DIR, '.env');
-      if (fs.existsSync(geminiEnvPath)) {
-        return geminiEnvPath;
-      }
+  // Gemmo: parent .env files may belong to another project or user.
+  // Search only the selected workspace, then explicitly selected home locations.
+  const root = path.resolve(startDir);
+  const home = homedir();
+  const candidates = [
+    ...(isTrusted ? [path.join(root, GEMINI_DIR, '.env')] : []),
+    ...(isTrusted && (!ignoreLocalEnv || root === home)
+      ? [path.join(root, '.env')]
+      : []),
+    ...(isTrusted ? [path.join(home, GEMINI_DIR, '.env')] : []),
+    path.join(home, '.env'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const stat = fs.lstatSync(candidate);
+      if (!stat.isFile() || (stat.mode & 0o022) !== 0) continue;
+      if (process.getuid && stat.uid !== process.getuid()) continue;
+      const resolved = fs.realpathSync(candidate);
+      const boundary = candidate.startsWith(root + path.sep) ? root : home;
+      const relative = path.relative(fs.realpathSync(boundary), resolved);
+      if (
+        relative === '..' ||
+        relative.startsWith('..' + path.sep) ||
+        path.isAbsolute(relative)
+      )
+        continue;
+      return candidate;
+    } catch {
+      /* Missing/unverifiable files cannot supply environment settings. */
     }
-    const envPath = path.join(currentDir, '.env');
-    if (fs.existsSync(envPath)) {
-      if (!ignoreLocalEnv || currentDir === homedir()) {
-        return envPath;
-      }
-    }
-    const parentDir = path.dirname(currentDir);
-    if (parentDir === currentDir || !parentDir) {
-      // check .env under home as fallback, again preferring gemini-specific .env
-      if (isTrusted) {
-        const homeGeminiEnvPath = path.join(homedir(), GEMINI_DIR, '.env');
-        if (fs.existsSync(homeGeminiEnvPath)) {
-          return homeGeminiEnvPath;
-        }
-      }
-      const homeEnvPath = path.join(homedir(), '.env');
-      if (fs.existsSync(homeEnvPath)) {
-        return homeEnvPath;
-      }
-      return null;
-    }
-    currentDir = parentDir;
   }
+  return null;
 }
 
 // Internal env var used to preserve the user's original GOOGLE_CLOUD_PROJECT
@@ -817,9 +848,10 @@ export function loadEnvironment(
           // model endpoint, sandbox or Node loader through a project .env.
           if (
             isProjectEnvFile &&
-            /^(?:GEMMO_|GEMINI_|OLLAMA_|SANDBOX_|NODE_|PATH$|HOME$|USERPROFILE$|BASH_ENV$|ENV$|LD_|DYLD_)/i.test(
-              key,
-            )
+            (!settings.advanced?.allowedProjectEnvVars?.includes(key) ||
+              /^(?:GEMMO_|GEMINI_|OLLAMA_|SANDBOX_|NODE_|GIT_|LD_|DYLD_|XDG_|DOCKER_|CONTAINER_|PYTHON|RUBY|PERL|JAVA_|_JAVA_|PATH$|HOME$|USERPROFILE$|BASH_ENV$|ENV$|SEATBELT_PROFILE$|HTTPS?_PROXY$|ALL_PROXY$|NO_PROXY$|EDITOR$|VISUAL$|PAGER$|SHELL$|TMPDIR$|TEMP$|TMP$)/i.test(
+                key,
+              ))
           )
             continue;
           let value = parsedEnv[key];

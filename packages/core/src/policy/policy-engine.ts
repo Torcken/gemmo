@@ -386,6 +386,14 @@ export class PolicyEngine {
     allowRedirection?: boolean,
     rule?: PolicyRule,
   ): boolean {
+    // Gemmo: old saved prefix approvals may carry allowRedirection=true.
+    // Prefix approval never authorizes a new destination or extra operands.
+    if (
+      rule?.argsPattern &&
+      this.isAlwaysAllowRule(rule) &&
+      hasRedirection(command)
+    )
+      return true;
     if (allowRedirection) return false;
     if (!hasRedirection(command)) return false;
 
@@ -419,6 +427,9 @@ export class PolicyEngine {
     }
     await initializeShellParsers();
     try {
+      // Gemmo: preserve the policy decision, but never upgrade an expansion
+      // using shell-quote's lossy argv (unknown variables become empty strings).
+      if (/[$`]/.test(command)) return decision;
       const parsedObjArgs = shellParse(command);
       const parsedArgs = parsedObjArgs.map(extractStringFromParseEntry);
 

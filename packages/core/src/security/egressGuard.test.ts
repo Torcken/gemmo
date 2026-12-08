@@ -32,6 +32,28 @@ async function withLocalServer<T>(
 }
 
 describe('egress guard', () => {
+  it('does not pre-authorize remote hosts before installation', () => {
+    expect(isAllowed('remote.example')).toBe(false);
+    expect(isAllowed('127.0.0.1')).toBe(true);
+  });
+
+  it.each(['0x50', ' 80', '8e1', '80.0'])(
+    'blocks numeric string port %s with an external host',
+    async (port) => {
+      installEgressGuard();
+      const error = await new Promise<Error>((resolve) => {
+        // Node accepts numeric strings here although its TypeScript overloads
+        // expose the string overload as an IPC-only signature.
+        const connect = net.connect as unknown as (
+          port: string,
+          host: string,
+        ) => net.Socket;
+        connect(port, '192.0.2.1').on('error', resolve);
+      });
+      expect(error).toMatchObject({ code: 'EACCES' });
+      expect(getBlockedConnections().at(-1)?.host).toBe('192.0.2.1');
+    },
+  );
   it('retains only the last 256 blocked attempts without skipping enforcement', async () => {
     let blocked = 0;
     installEgressGuard({

@@ -622,7 +622,7 @@ export async function main() {
   }
 
   const partialConfig = await loadCliConfig(settings.merged, sessionId, argv, {
-    projectHooks: settings.workspace.settings.hooks,
+    // Gemmo: workspace hook commands are excluded by settings scope policy.
     skipExtensions: true,
     loadedSettings: settings,
   });
@@ -762,7 +762,7 @@ export async function main() {
   {
     const loadConfigHandle = startupProfiler.start('load_cli_config');
     config = await loadCliConfig(settings.merged, sessionId, argv, {
-      projectHooks: settings.workspace.settings.hooks,
+      // Gemmo: workspace hook commands are excluded by settings scope policy.
       worktreeSettings: worktreeInfo,
       loadedSettings: settings,
     });

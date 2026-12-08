@@ -58,6 +58,9 @@ export async function isStrictlyApproved(
   await initializeShellParsers();
 
   const fullCmd = [command, ...args].join(' ');
+  // Gemmo: shell-quote expands unknown variables to empty strings. Inspect the
+  // raw script before parsing so expansion cannot hide a path or command.
+  if (/[$`]/.test(fullCmd)) return false;
   const stripped = stripShellWrapper(fullCmd);
 
   const pipelineCommands = splitCommands(stripped);
@@ -172,6 +175,8 @@ export function isKnownSafeCommand(
   if (!args || args.length === 0) {
     return false;
   }
+  // Gemmo: also cover direct argv and scripts wrapped in bash -c/-lc.
+  if (args.some((arg) => /[$`]/.test(arg))) return false;
 
   // Normalize zsh to bash
   const normalizedArgs = args.map((a) => (a === 'zsh' ? 'bash' : a));
@@ -553,7 +558,20 @@ function isSafeToCallWithExec(
   }
 
   if (cmd === 'git') {
-    if (gitHasConfigOverrideGlobalOption(args)) {
+    // Gemmo: repository/location overrides and no-index diff escape the
+    // workspace even for otherwise read-only subcommands.
+    if (
+      gitHasConfigOverrideGlobalOption(args) ||
+      args
+        .slice(1)
+        .some(
+          (arg) =>
+            /^-C/.test(arg) ||
+            /^(?:--git-dir|--work-tree|--exec-path|--no-index)(?:=|$)/.test(
+              arg,
+            ),
+        )
+    ) {
       return false;
     }
 
@@ -569,6 +587,20 @@ function isSafeToCallWithExec(
     }
 
     const subcommandArgs = args.slice(idx + 1);
+    if (
+      subcommandArgs.some((arg) => {
+        const operand = arg.startsWith('-')
+          ? arg.includes('=')
+            ? arg.slice(arg.indexOf('=') + 1)
+            : undefined
+          : arg;
+        return (
+          operand !== undefined &&
+          isPathEscapingWorkspace(operand, effectiveWorkspace, effectiveCwd)
+        );
+      })
+    )
+      return false;
 
     if (['status', 'log', 'diff', 'show'].includes(subcommand)) {
       return gitSubcommandArgsAreReadOnly(subcommandArgs);

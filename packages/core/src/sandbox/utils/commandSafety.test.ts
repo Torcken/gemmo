@@ -102,6 +102,14 @@ describe('commandSafety', () => {
   });
 
   describe('isStrictlyApproved', () => {
+    // Gemmo: expansion must be detected before shell-quote discards it.
+    it.each(['cat $KUBECONFIG', 'ls ${HOME}', 'cat `pwd`/secret'])(
+      'does not classify a wrapped expansion as safe: %s',
+      async (script) => {
+        expect(await isStrictlyApproved('bash', ['-c', script])).toBe(false);
+        expect(isKnownSafeCommand(['bash', '-c', script])).toBe(false);
+      },
+    );
     it('should approve rg if explicitly in approved tools regardless of path', async () => {
       // In this case, isStrictlyApproved relies on `tools.includes(command)`
       expect(
@@ -131,6 +139,17 @@ describe('commandSafety', () => {
   });
 
   describe('workspace path boundary validation in isKnownSafeCommand', () => {
+    it.each([
+      ['git', 'diff', '--no-index', '--', '/etc/shadow', '/dev/null'],
+      ['git', '-C', '/', 'show', 'HEAD'],
+      ['git', '-C/', 'status'],
+      ['git', '--git-dir=/other/.git', 'status'],
+      ['git', '--work-tree', '/other', 'diff'],
+      ['git', '--exec-path=/other', 'log'],
+      ['git', 'status', '--', '../outside'],
+    ])('does not auto-approve a Git path escape: %j', (...args) => {
+      expect(isKnownSafeCommand(args, '/workspace', '/workspace')).toBe(false);
+    });
     const tempDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'gemini-cli-test-safety-'),
     );

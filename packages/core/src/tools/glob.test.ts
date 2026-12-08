@@ -111,6 +111,50 @@ describe('GlobTool', () => {
   });
 
   describe('execute', () => {
+    // Gemmo: patterns and symlink results must not expose out-of-workspace metadata.
+    it.each([
+      '/etc/*',
+      '../../*',
+      'sub/../../*',
+      'C:\\Users\\*',
+      '\\\\server\\share\\*',
+    ])('rejects escaping pattern %s before searching', (pattern) => {
+      expect(() => globTool.build({ pattern })).toThrow(/relative|parent/i);
+      expect(glob.glob).not.toHaveBeenCalled();
+    });
+
+    it('filters denied matches even when the search pattern is relative', async () => {
+      const validate = vi.spyOn(mockConfig, 'validatePathAccess');
+      validate.mockImplementation((file) =>
+        file.endsWith('fileA.txt') ? 'Read denied' : null,
+      );
+      const result = await globTool
+        .build({ pattern: '*.txt' })
+        .execute({ abortSignal });
+      expect(result.llmContent).not.toContain('fileA.txt');
+      expect(result.llmContent).toContain('FileB.TXT');
+      expect(validate).toHaveBeenCalledWith(
+        path.join(tempRootDir, 'fileA.txt'),
+        'read',
+      );
+    });
+
+    it('filters symlink files whose targets are outside the workspace', async () => {
+      const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'glob-outside-'));
+      try {
+        const secret = path.join(outside, 'private-secret.txt');
+        await fs.writeFile(secret, 'secret');
+        await fs.symlink(secret, path.join(tempRootDir, 'leak.txt'));
+        const result = await globTool
+          .build({ pattern: '*.txt' })
+          .execute({ abortSignal });
+        expect(result.llmContent).not.toContain('leak.txt');
+        expect(result.llmContent).not.toContain('private-secret.txt');
+      } finally {
+        await fs.rm(outside, { recursive: true, force: true });
+      }
+    });
+
     it('should find files matching a simple pattern in the root', async () => {
       const params: GlobToolParams = { pattern: '*.txt' };
       const invocation = globTool.build(params);

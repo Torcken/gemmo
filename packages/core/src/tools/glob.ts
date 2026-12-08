@@ -202,7 +202,23 @@ class GlobToolInvocation extends BaseToolInvocation<
           signal,
         })) as GlobPath[];
 
-        allEntries.push(...entries);
+        // Gemmo: dir_path validation alone cannot constrain glob patterns or
+        // symlink results. Check both the visible path and its canonical target
+        // before any filename or modification time reaches model output.
+        for (const entry of entries) {
+          try {
+            const filePath = entry.fullpath();
+            const realPath = resolveToRealPath(filePath);
+            if (
+              !this.config.validatePathAccess(filePath, 'read') &&
+              !this.config.validatePathAccess(realPath, 'read')
+            ) {
+              allEntries.push(entry);
+            }
+          } catch {
+            // Unresolvable results cannot be established as safe to expose.
+          }
+        }
       }
 
       let realTargetDir = this.config.getTargetDir();
@@ -368,6 +384,16 @@ export class GlobTool extends BaseDeclarativeTool<GlobToolParams, ToolResult> {
       params.pattern.trim() === ''
     ) {
       return "The 'pattern' parameter cannot be empty.";
+    }
+
+    // Gemmo: search roots are selected by validated dir_path/workspace roots.
+    // Reject Windows absolute paths on POSIX too, and parent path segments.
+    if (
+      path.posix.isAbsolute(params.pattern) ||
+      path.win32.isAbsolute(params.pattern) ||
+      /(^|[\\/])\.\.([\\/]|$)/.test(params.pattern)
+    ) {
+      return 'Glob patterns must be relative and cannot contain parent directory segments.';
     }
 
     return null;

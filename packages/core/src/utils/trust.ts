@@ -172,8 +172,15 @@ export class LoadedTrustedFolders {
       const normalizedEffectivePath = normalizePath(realEffectivePath);
 
       if (isSubpath(normalizedEffectivePath, normalizedLocation)) {
-        if (rulePath.length > longestMatchLen) {
-          longestMatchLen = rulePath.length;
+        // Gemmo: TRUST_PARENT applies to the parent, not the longer stored
+        // child path. Explicit denials win equally specific canonical matches.
+        const matchLen = normalizedEffectivePath.length;
+        if (
+          matchLen > longestMatchLen ||
+          (matchLen === longestMatchLen &&
+            trustLevel === TrustLevel.DO_NOT_TRUST)
+        ) {
+          longestMatchLen = matchLen;
           longestMatchTrust = trustLevel;
         }
       }

@@ -169,7 +169,8 @@ export function isEgressGuardInstalled(): boolean {
 export function isAllowed(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, '');
   if (isLoopbackHostname(h)) return true;
-  if (!state) return true;
+  // A pre-check must never authorize external traffic before policy is installed.
+  if (!state) return false;
   if (state.allow.has(h)) return true;
   return state.wildcard.some(
     (suffix) => h.endsWith(suffix) && h.length > suffix.length,
@@ -190,9 +191,9 @@ function extractDestination(
 ): { host: string; port?: number } | undefined {
   let first = args[0];
   // Node's internal `normalizeArgs` passes an array [options, cb] in some paths.
-  if (Array.isArray(first) && first.length > 0) {
-    const inner: unknown = first[0];
-    if (typeof inner === 'object') first = inner;
+  if (Array.isArray(first)) {
+    args = first;
+    first = args[0];
   }
   if (isRecord(first)) {
     const ipcPath = first['path'];
@@ -200,12 +201,17 @@ function extractDestination(
     const hostValue = first['host'];
     const portValue = first['port'];
     const host =
-      typeof hostValue === 'string' && hostValue ? hostValue : 'localhost';
+      hostValue === undefined || hostValue === ''
+        ? 'localhost'
+        : typeof hostValue === 'string'
+          ? hostValue
+          : '<invalid destination>';
     const port = portValue === undefined ? undefined : Number(portValue);
     return { host, port };
   }
-  if (typeof first === 'string' && !/^\d+$/.test(first)) {
-    // connect(path[, cb]) — IPC.
+  if (typeof first === 'string' && !(Number(first) >= 0)) {
+    // Match Node's IPC test: hexadecimal, whitespace and exponent strings
+    // are numeric ports too. A decimal-only regex let these bypass the guard.
     return undefined;
   }
   if (typeof first === 'number' || typeof first === 'string') {
@@ -213,5 +219,6 @@ function extractDestination(
     const host = typeof second === 'string' && second ? second : 'localhost';
     return { host, port: Number(first) };
   }
-  return undefined;
+  // Unknown argument shapes are not evidence of a local IPC destination.
+  return { host: '<invalid destination>' };
 }

@@ -473,6 +473,8 @@ export const AppContainer = (props: AppContainerProps) => {
     extensionManager,
     historyManager.addItem,
     config.getEnableExtensionReloading(),
+    // Gemmo: workspace settings cannot opt into background network activity.
+    settings.user?.settings?.extensions?.checkForUpdates === true,
   );
 
   const [isPermissionsDialogOpen, setPermissionsDialogOpen] = useState(false);
