@@ -86,6 +86,12 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
+- delayed pipeline input, UTF-8 bounds, private large-input sandbox replay and
+  early child exit — `readStdin.test.ts`, `sandboxProcess.test.ts` and
+  `sandbox.test.ts`. `cleanup.test.ts` checks fixed signal deadlines; compiled
+  CLI rejection/cancellation and real SIGTERM regressions live in
+  `e2e/cli-lifecycle.e2e.test.ts` (the hung-cleanup case drives the compiled
+  shutdown helper directly).
 - endpoint policy, explicit default ports and credential-safe URL errors —
   `endpoint.test.ts`
 - ACP owner-state filesystem routing, per-directory session settings and

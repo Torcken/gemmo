@@ -37,6 +37,7 @@ import {
   resetCleanupForTesting,
   setupSignalHandlers,
   setupTtyCheck,
+  exitWithCleanup,
 } from './cleanup.js';
 
 describe('cleanup', () => {
@@ -194,12 +195,14 @@ describe('cleanup', () => {
 });
 
 describe('signal and TTY handling', () => {
+  let originalExitCode: typeof process.exitCode;
   let processOnHandlers: Map<
     string,
     Array<(...args: unknown[]) => void | Promise<void>>
   >;
 
   beforeEach(() => {
+    originalExitCode = process.exitCode;
     processOnHandlers = new Map();
     resetCleanupForTesting();
 
@@ -220,11 +223,48 @@ describe('signal and TTY handling', () => {
   });
 
   afterEach(() => {
+    process.exitCode = originalExitCode;
+    vi.useRealTimers();
     vi.restoreAllMocks();
     processOnHandlers.clear();
   });
 
   describe('setupSignalHandlers', () => {
+    // Gemmo: a hung MCP/hook cleanup must not swallow termination signals.
+    it.each([
+      ['SIGTERM', 143],
+      ['SIGINT', 130],
+    ] as const)(
+      'forces exit after a fixed total deadline on %s while cleanup is hung',
+      async (signal, code) => {
+        vi.useFakeTimers();
+        vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+        const hungCleanup = vi.fn(() => new Promise<void>(() => {}));
+        registerCleanup(hungCleanup);
+        // Shutdown must also bound a cleanup that had already started.
+        void runExitCleanup();
+        await vi.advanceTimersByTimeAsync(0);
+        setupSignalHandlers();
+        void processOnHandlers.get(signal)?.[0]?.();
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(process.exit).not.toHaveBeenCalled();
+        // A second signal must not restart the deadline or rerun cleanup.
+        void processOnHandlers.get(signal)?.[0]?.();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(process.exit).toHaveBeenCalledExactlyOnceWith(code);
+        expect(hungCleanup).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('clears the shutdown deadline when cleanup finishes', async () => {
+      vi.useFakeTimers();
+      registerCleanup(vi.fn().mockResolvedValue(undefined));
+      await exitWithCleanup(1);
+      expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(process.exit).toHaveBeenCalledOnce();
+    });
+
     it('should register handlers for SIGHUP, SIGTERM, and SIGINT', () => {
       setupSignalHandlers();
 

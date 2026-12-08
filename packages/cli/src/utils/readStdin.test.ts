@@ -94,38 +94,38 @@ describe('readStdin', () => {
     await expect(promise).resolves.toBe('');
   });
 
-  // Emulate terminals where stdin is not TTY (eg: git bash)
-  it('should timeout and resolve with empty string when no input is available', async () => {
+  // Gemmo: the producer can take arbitrarily long before sending its first byte.
+  it('waits for delayed input and EOF instead of returning empty after 500ms', async () => {
     vi.useFakeTimers();
-
-    const promise = readStdin();
-
-    // Fast-forward past the timeout (to run test faster)
-    vi.advanceTimersByTime(500);
-
-    await expect(promise).resolves.toBe('');
-
-    vi.useRealTimers();
+    try {
+      let settled = false;
+      const promise = readStdin().then((data) => {
+        settled = true;
+        return data;
+      });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(settled).toBe(false);
+      mockStdin.read
+        .mockReturnValueOnce('delayed 한 input')
+        .mockReturnValue(null);
+      onReadableHandler();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(settled).toBe(false);
+      onEndHandler();
+      await expect(promise).resolves.toBe('delayed 한 input');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it('should clear timeout once when data is received and resolve with data', async () => {
-    const clearTimeoutSpy = vi.spyOn(global, 'clearTimeout');
-    mockStdin.read
-      .mockReturnValueOnce('chunk1')
-      .mockReturnValueOnce('chunk2')
-      .mockReturnValueOnce(null);
-
-    const promise = readStdin();
-
-    // Trigger readable event
-    onReadableHandler();
-
-    expect(clearTimeoutSpy).toHaveBeenCalledOnce();
-
-    // Trigger end to resolve
-    onEndHandler();
-
-    await expect(promise).resolves.toBe('chunk1chunk2');
+  it('returns immediately for a terminal', async () => {
+    Object.assign(mockStdin, { isTTY: true });
+    try {
+      await expect(readStdin()).resolves.toBe('');
+      expect(mockStdin.read).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(mockStdin, { isTTY: false });
+    }
   });
 
   it('should truncate input if it exceeds MAX_STDIN_SIZE', async () => {

@@ -181,6 +181,15 @@ compression, transport and retry delays. Scheduler approval waits pause the
 clock; tool execution counts, and an existing tool batch may finish before the
 next inference is refused. Final answers and client disposal release timers.
 
+Non-terminal prompt input waits for EOF, retaining the existing 8 MiB UTF-8-safe
+limit. The sandbox supervisor buffers it once and replays it through a child
+stdin pipe for each restart; it never appends those bytes to argv or environment
+variables. TTY and ACP protocol streams retain direct stdin inheritance.
+Headless unhandled rejections request a failure exit after cleanup; expected
+AbortError cancellation is suppressed. Signals and fatal errors share one
+referenced five-second watchdog, including when normal cleanup was already
+running, so a hung asynchronous cleanup cannot prevent process termination.
+
 Chat sends reserve a promise queue only when their generator is consumed.
 Reservation happens before awaiting the previous send, and a single outer
 `finally` covers history preparation and iteration. Recording failures,

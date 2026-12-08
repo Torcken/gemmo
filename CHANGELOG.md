@@ -19,6 +19,12 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Piped input waits for EOF instead of silently dropping a slow producer's
+  output after 500 ms. Sandbox relaunch replays bounded UTF-8 input through a
+  private stdin pipe rather than process arguments; ACP keeps its live input
+  stream. Unexpected headless rejections exit with failure, while expected
+  cancellation remains suppressed. Signals and fatal errors share a five-second
+  cleanup deadline so hung hooks or MCP disposal cannot prevent termination.
 - ACP session creation and resume use one settings snapshot from the requested
   working directory for configuration, auth, commands and model discovery.
   Owner-scoped endpoint opt-ins now reach the CLI configuration loader;

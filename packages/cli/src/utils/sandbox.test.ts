@@ -31,6 +31,7 @@ import {
 } from '@gemmo/core';
 import { createMockSandboxConfig } from '@gemmo/test-utils';
 import { EventEmitter } from 'node:events';
+import { Writable } from 'node:stream';
 
 const { mockedHomedir, mockedGetContainerPath, mockedExecCommands } =
   vi.hoisted(() => ({
@@ -177,6 +178,67 @@ describe('sandbox', () => {
   });
 
   describe('start_sandbox', () => {
+    // Gemmo: every backend must send buffered input through stdin, not argv/env.
+    it.each(['sandbox-exec', 'docker', 'podman', 'runsc', 'lxc'] as const)(
+      'privately forwards piped input through %s',
+      async (command) => {
+        vi.mocked(os.platform).mockReturnValue(
+          command === 'sandbox-exec' ? 'darwin' : 'linux',
+        );
+        process.env['TEST_LXC_LIST_OUTPUT'] = JSON.stringify([
+          { name: 'gemmo-sandbox:local', status: 'Running' },
+        ]);
+        const input = 'private sandbox pipeline 한😀';
+        const received: Buffer[] = [];
+        const child = Object.assign(new EventEmitter(), {
+          stdin: new Writable({
+            write(chunk, _encoding, callback) {
+              received.push(Buffer.from(chunk));
+              callback();
+            },
+            final(callback) {
+              callback();
+              setImmediate(() => child.emit('close', 0));
+            },
+          }),
+          stdout: new EventEmitter(),
+          stderr: new EventEmitter(),
+        });
+        vi.mocked(spawn).mockImplementation((_command, args) => {
+          if (args?.[0] === 'images') {
+            const check = Object.assign(new EventEmitter(), {
+              stdout: new EventEmitter(),
+            });
+            setImmediate(() => {
+              check.stdout.emit('data', 'image-id');
+              check.emit('close', 0);
+            });
+            return check as unknown as ReturnType<typeof spawn>;
+          }
+          setImmediate(() => child.emit('spawn'));
+          return child as unknown as ReturnType<typeof spawn>;
+        });
+        await expect(
+          start_sandbox(
+            createMockSandboxConfig({ command, image: 'gemmo-sandbox:local' }),
+            [],
+            undefined,
+            ['node', 'gemmo', '-p', 'summarize'],
+            { stdin: input },
+          ),
+        ).resolves.toBe(0);
+        expect(Buffer.concat(received).toString('utf8')).toBe(input);
+        expect(spawn).toHaveBeenLastCalledWith(
+          expect.any(String),
+          expect.any(Array),
+          expect.objectContaining({ stdio: ['pipe', 'inherit', 'inherit'] }),
+        );
+        expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain(
+          input,
+        );
+      },
+    );
+
     it('should handle macOS seatbelt (sandbox-exec)', async () => {
       vi.mocked(os.platform).mockReturnValue('darwin');
       const config: SandboxConfig = createMockSandboxConfig({

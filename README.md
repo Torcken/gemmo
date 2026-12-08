@@ -229,6 +229,17 @@ Headless runs (`run`/`-p`) cannot ask for approval, so they only offer read-only
 tools unless you pass `--approval-mode auto_edit` (edits) or allow specific
 commands, e.g. `--allowed-tools "run_shell_command(npm test)"`.
 
+Piped input is read through EOF, including producers that take time to send
+their first byte. It is prepended to the prompt and limited to 8 MiB at a
+complete UTF-8 character boundary, with a warning on truncation. For automation
+without input, close stdin (for example, `gemmo -p "<task>" </dev/null`).
+Sandbox relaunch sends piped content through stdin rather than adding it to
+process arguments.
+
+Unexpected headless rejections return a failure exit code. SIGINT and SIGTERM
+allow up to five seconds for cleanup before forcing exit, with codes 130 and 143
+respectively.
+
 </div>
 
 ### In-session slash commands

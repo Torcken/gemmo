@@ -7,12 +7,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setupUnhandledRejectionHandler } from './main.js';
 import { debugLogger } from '@gemmo/core';
+import { exitWithCleanup } from './utils/cleanup.js';
 
 vi.mock('./utils/cleanup.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./utils/cleanup.js')>();
   return {
     ...actual,
     runExitCleanup: vi.fn().mockResolvedValue(undefined),
+    // Gemmo: the shared watchdog is exercised by cleanup and process tests.
+    exitWithCleanup: vi.fn().mockResolvedValue(undefined),
   };
 });
 
@@ -23,6 +26,7 @@ describe('setupUnhandledRejectionHandler - uncaughtException', () => {
   let originalExitCode: typeof process.exitCode;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     initialUncaughtExceptionListeners = process.listeners('uncaughtException');
     initialUnhandledRejectionListeners =
       process.listeners('unhandledRejection');
@@ -77,6 +81,7 @@ describe('setupUnhandledRejectionHandler - uncaughtException', () => {
     // Expect that the error was suppressed, so debugLogger.error was NOT called
     // and instead debugLogger.log was called with the suppression log message.
     expect(debugLoggerErrorSpy).not.toHaveBeenCalled();
+    expect(exitWithCleanup).not.toHaveBeenCalled();
     expect(debugLoggerLogSpy).toHaveBeenCalledWith(
       expect.stringContaining('Suppressed uncaught AbortError'),
     );
@@ -104,6 +109,7 @@ describe('setupUnhandledRejectionHandler - uncaughtException', () => {
     expect(debugLoggerErrorSpy).toHaveBeenCalledWith(
       expect.stringContaining('{"foo":"bar","details":123}'),
     );
+    expect(exitWithCleanup).toHaveBeenCalledWith(1);
   });
 
   it('should format unserializable objects safely', async () => {
@@ -131,5 +137,6 @@ describe('setupUnhandledRejectionHandler - uncaughtException', () => {
     expect(debugLoggerErrorSpy).toHaveBeenCalledWith(
       expect.stringContaining('[Unserializable Object]'),
     );
+    expect(exitWithCleanup).toHaveBeenCalledWith(1);
   });
 });

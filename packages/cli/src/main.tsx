@@ -71,6 +71,7 @@ import {
   registerCleanup,
   registerSyncCleanup,
   runExitCleanup,
+  exitWithCleanup,
   registerTelemetryConfig,
   setupSignalHandlers,
 } from './utils/cleanup.js';
@@ -176,9 +177,12 @@ export function getNodeMemoryArgs(isDebugMode: boolean): string[] {
 }
 
 const UNEXPECTED_ERROR_PREFIX = `=========================================
-This is an unexpected error. Please file a bug report using the /bug tool.`;
+This is an unexpected error. Please report it as described in CONTRIBUTING.md.`;
 
-export function setupUnhandledRejectionHandler() {
+/** Gemmo: fatal headless errors must terminate with a failure after bounded cleanup. */
+export function setupUnhandledRejectionHandler(
+  isInteractive: () => boolean = () => Boolean(process.stdin.isTTY),
+) {
   let unhandledRejectionOccurred = false;
   const hasUnhandled = process
     .listeners('unhandledRejection')
@@ -210,6 +214,12 @@ ${reason.stack}`
           : ''
       }`;
       debugLogger.error(errorMessage);
+      if (!isInteractive()) {
+        process.exitCode = 1;
+        process.stderr.write(errorMessage + '\n');
+        void exitWithCleanup(1);
+        return;
+      }
       if (!unhandledRejectionOccurred) {
         unhandledRejectionOccurred = true;
         appEvents.emit(AppEvent.OpenDebugConsole);
@@ -293,28 +303,8 @@ Error: ${errorDetails}${stackDetails}`;
       // For general uncaught exceptions, write to stderr and exit
       process.stderr.write(errorMessage + '\n');
 
-      // Do not unref the timeout. Keeping it active ensures the event loop
-      // stays alive to allow the async cleanup to run, even if other active
-      // handles temporarily drop to zero.
-      const cleanupTimeout = setTimeout(() => {
-        process.stderr.write('Cleanup timed out, forcing exit...\n');
-        process.exit(1);
-      }, 5000);
-
-      // Run async cleanup
-      void (async () => {
-        try {
-          await runExitCleanup();
-        } catch (cleanupError) {
-          debugLogger.error(
-            'Error during uncaught exception cleanup:',
-            cleanupError,
-          );
-        } finally {
-          clearTimeout(cleanupTimeout);
-          process.exit(1);
-        }
-      })();
+      // Gemmo: signals, exceptions and headless rejections share one deadline.
+      void exitWithCleanup(1);
     };
     Object.assign(geminiUncaughtExceptionListener, { geminiListener: true });
     process.on('uncaughtException', geminiUncaughtExceptionListener);
@@ -486,7 +476,7 @@ export async function main() {
     cleanupStdio();
   });
 
-  setupUnhandledRejectionHandler();
+  setupUnhandledRejectionHandler(() => config?.isInteractive() ?? false);
 
   setupSignalHandlers();
 
@@ -704,38 +694,14 @@ export async function main() {
         await runExitCleanup();
         process.exit(ExitCodes.FATAL_AUTHENTICATION_ERROR);
       }
-      let stdinData = '';
-      if (!process.stdin.isTTY) {
-        stdinData = await readStdin();
-      }
-
-      // This function is a copy of the one from sandbox.ts
-      // It is moved here to decouple sandbox.ts from the CLI's argument structure.
-      const injectStdinIntoArgs = (
-        args: string[],
-        stdinData?: string,
-      ): string[] => {
-        const finalArgs = [...args];
-        if (stdinData) {
-          const promptIndex = finalArgs.findIndex(
-            (arg) => arg === '--prompt' || arg === '-p',
-          );
-          if (promptIndex > -1 && finalArgs.length > promptIndex + 1) {
-            // If there's a prompt argument, prepend stdin to it
-            finalArgs[promptIndex + 1] =
-              `${stdinData}\n\n${finalArgs[promptIndex + 1]}`;
-          } else {
-            // If there's no prompt argument, add stdin as the prompt
-            finalArgs.push('--prompt', stdinData);
-          }
-        }
-        return finalArgs;
-      };
-
-      const sandboxArgs = injectStdinIntoArgs(process.argv, stdinData);
+      // Gemmo: buffer ordinary piped input once so restarts can replay it over
+      // a private stdin pipe. ACP is a live protocol and inherits stdin directly.
+      const stdinData =
+        !process.stdin.isTTY && !argv.acp ? await readStdin() : undefined;
 
       await relaunchOnExitCode(() =>
-        start_sandbox(sandboxConfig, memoryArgs, partialConfig, sandboxArgs, {
+        start_sandbox(sandboxConfig, memoryArgs, partialConfig, process.argv, {
+          stdin: stdinData,
           model: resolveRuntime(settings, argv.model).settings.model,
           numCtx: resolveRuntime(settings, argv.model).settings.numCtx,
           // Gemmo: the container reaches this (validated) endpoint only
@@ -1055,7 +1021,7 @@ export async function main() {
     });
     // Call cleanup before process.exit, which causes cleanup to not run
     await runExitCleanup();
-    process.exit(resultCode ?? ExitCodes.SUCCESS);
+    process.exit(resultCode || process.exitCode || ExitCodes.SUCCESS);
   }
 }
 

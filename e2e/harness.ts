@@ -50,6 +50,8 @@ export interface E2EEnv {
     options?: {
       env?: Record<string, string>;
       input?: string;
+      /** Delay the producer's first byte to exercise real pipeline semantics. */
+      inputDelayMs?: number;
       timeoutMs?: number;
     },
   ): Promise<RunResult>;
@@ -130,11 +132,22 @@ export async function createEnv(
         () => child.kill('SIGKILL'),
         runOptions.timeoutMs ?? 90_000,
       );
+      let inputTimer: NodeJS.Timeout | undefined;
       child.on('close', (code) => {
         clearTimeout(timer);
+        clearTimeout(inputTimer);
         resolve({ code, stdout, stderr });
       });
-      child.stdin.end(runOptions.input ?? '');
+      // Gemmo: a failed CLI may exit before a delayed producer writes.
+      child.stdin.on('error', () => {});
+      if (runOptions.inputDelayMs) {
+        inputTimer = setTimeout(
+          () => child.stdin.end(runOptions.input ?? ''),
+          runOptions.inputDelayMs,
+        );
+      } else {
+        child.stdin.end(runOptions.input ?? '');
+      }
     });
 
   return {

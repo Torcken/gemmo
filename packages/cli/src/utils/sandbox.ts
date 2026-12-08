@@ -27,6 +27,7 @@ import {
   homedir,
   resolveToRealPath,
 } from '@gemmo/core';
+import { spawnSandboxProcess } from './sandboxProcess.js';
 import { ConsolePatcher } from '../ui/utils/ConsolePatcher.js';
 import { randomBytes } from 'node:crypto';
 import stripJsonComments from 'strip-json-comments';
@@ -70,6 +71,8 @@ export interface GemmoSandboxOptions {
   ollamaEndpoint?: { baseUrl: string; isLoopback: boolean };
   model?: string;
   numCtx?: number;
+  /** Gemmo: replay bounded piped input through stdin, never argv or environment. */
+  stdin?: string;
 }
 
 /** Host-side bridge socket file name, inside the per-session sandbox temp dir. */
@@ -409,11 +412,12 @@ export async function start_sandbox(
           );
         }
         // spawn child and let it inherit stdio
-        process.stdin.pause();
-        sandboxProcess = spawn(config.command, args, {
-          stdio: 'inherit',
-          env: sandboxEnv,
-        });
+        sandboxProcess = spawnSandboxProcess(
+          config.command,
+          args,
+          { env: sandboxEnv },
+          gemmo.stdin,
+        );
         return await new Promise((resolve, reject) => {
           sandboxProcess?.on('error', (err) => {
             cleanup();
@@ -432,7 +436,7 @@ export async function start_sandbox(
     }
 
     if (config.command === 'lxc') {
-      return await start_lxc_sandbox(config, nodeArgs, cliArgs);
+      return await start_lxc_sandbox(config, nodeArgs, cliArgs, gemmo.stdin);
     }
 
     // runsc uses docker with --runtime=runsc
@@ -1073,10 +1077,7 @@ export async function start_sandbox(
     }
 
     // spawn child and let it inherit stdio
-    process.stdin.pause();
-    sandboxProcess = spawn(command, args, {
-      stdio: 'inherit',
-    });
+    sandboxProcess = spawnSandboxProcess(command, args, {}, gemmo.stdin);
 
     return await new Promise<number>((resolve, reject) => {
       sandboxProcess?.on('error', (err) => {
@@ -1113,6 +1114,7 @@ async function start_lxc_sandbox(
   config: SandboxConfig,
   nodeArgs: string[] = [],
   cliArgs: string[] = [],
+  input?: string,
 ): Promise<number> {
   const containerName = config.image || 'gemini-sandbox';
   const workdir = path.resolve(process.cwd());
@@ -1325,10 +1327,7 @@ async function start_lxc_sandbox(
 
     debugLogger.log(`lxc exec args: ${args.join(' ')}`);
 
-    process.stdin.pause();
-    const sandboxProcess = spawn('lxc', args, {
-      stdio: 'inherit',
-    });
+    const sandboxProcess = spawnSandboxProcess('lxc', args, {}, input);
 
     return await new Promise<number>((resolve, reject) => {
       sandboxProcess.on('error', (err) => {

@@ -35,6 +35,8 @@ import { terminalCapabilityManager } from './ui/utils/terminalCapabilityManager.
 import { start_sandbox } from './utils/sandbox.js';
 import { validateNonInteractiveAuth } from './validateNonInterActiveAuth.js';
 import os from 'node:os';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import v8 from 'node:v8';
 import { loadSettings, type LoadedSettings } from './config/settings.js';
 import {
@@ -240,6 +242,20 @@ vi.mock('./utils/events.js', async (importOriginal) => {
 
 import * as readStdinModule from './utils/readStdin.js';
 
+// Gemmo: startup control-flow tests must neither read Vitest's open stdin pipe
+// nor share the developer's registry/locks. Real input has dedicated regressions.
+let testHome: string;
+beforeEach(async () => {
+  testHome = await fs.mkdtemp(path.join(os.tmpdir(), 'gemmo-main-test-'));
+  vi.stubEnv('GEMMO_HOME', testHome);
+  vi.spyOn(readStdinModule, 'readStdin').mockResolvedValue('');
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await fs.rm(testHome, { recursive: true, force: true });
+});
+
 // Gemmo: startup preflight (Ollama + model check) and the egress guard
 // are exercised by their own tests; here they are stubbed so main() flow
 // tests do not need a daemon or full settings objects.
@@ -376,7 +392,9 @@ describe('main.tsx main function', () => {
       expect.stringContaining('Unhandled Promise Rejection'),
     );
     expect(debugLoggerErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Please file a bug report using the /bug tool.'),
+      expect.stringContaining(
+        'Please report it as described in CONTRIBUTING.md.',
+      ),
     );
 
     // Simulate a second rejection
@@ -392,6 +410,28 @@ describe('main.tsx main function', () => {
 
     // Avoid the process.exit error from being thrown.
     processExitSpy.mockRestore();
+  });
+
+  // Gemmo: --prompt remains headless even when launched from a terminal.
+  it('marks headless rejections as failures and requests bounded shutdown', async () => {
+    const { exitWithCleanup } = await import('./utils/cleanup.js');
+    const originalExitCode = process.exitCode;
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      setupUnhandledRejectionHandler(() => false);
+      process.emit(
+        'unhandledRejection',
+        new Error('fatal headless'),
+        Promise.resolve(),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(exitWithCleanup).toHaveBeenCalledWith(1);
+      expect(stderr).toHaveBeenCalledWith(
+        expect.stringContaining('fatal headless'),
+      );
+    } finally {
+      process.exitCode = originalExitCode;
+    }
   });
 });
 
@@ -744,62 +784,82 @@ describe('main.tsx main function kitty protocol', () => {
     processExitSpy.mockRestore();
   });
 
-  it('should handle sandbox activation', async () => {
-    vi.stubEnv('SANDBOX', '');
-    const processExitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((code) => {
-        throw new MockProcessExitError(code);
+  it.each([false, true])(
+    'passes sandbox input privately (ACP=%s)',
+    async (acp) => {
+      vi.stubEnv('SANDBOX', '');
+      process.stdin.isTTY = false;
+      const input = 'private piped 한😀 input'.repeat(10000);
+      const readStdinSpy = vi
+        .spyOn(readStdinModule, 'readStdin')
+        .mockResolvedValue(input);
+      const processExitSpy = vi
+        .spyOn(process, 'exit')
+        .mockImplementation((code) => {
+          throw new MockProcessExitError(code);
+        });
+
+      vi.mocked(parseArguments).mockResolvedValue({
+        enabled: true,
+        allowedPaths: [],
+        networkAccess: false,
+        promptInteractive: false,
+        acp,
+      } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+      vi.mocked(loadSettings).mockReturnValue(
+        createMockSettings({
+          merged: {
+            advanced: {},
+            security: { auth: { selectedType: 'google' } },
+            ui: {},
+          },
+          workspace: { settings: {} },
+          setValue: vi.fn(),
+          forScope: () => ({ settings: {}, originalSettings: {}, path: '' }),
+        }),
+      );
+
+      const mockConfig = createMockConfig({
+        isInteractive: () => false,
+        getQuestion: () => '',
+        getSandbox: () =>
+          createMockSandboxConfig({ command: 'docker', image: 'test-image' }),
       });
 
-    vi.mocked(parseArguments).mockResolvedValue({
-      enabled: true,
-      allowedPaths: [],
-      networkAccess: false,
-      promptInteractive: false,
-    } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+      vi.mocked(loadCliConfig).mockResolvedValue(mockConfig);
+      vi.mocked(loadSandboxConfig).mockResolvedValue(
+        createMockSandboxConfig({
+          command: 'docker',
+          image: 'test-image',
+        }),
+      );
 
-    vi.mocked(loadSettings).mockReturnValue(
-      createMockSettings({
-        merged: {
-          advanced: {},
-          security: { auth: { selectedType: 'google' } },
-          ui: {},
-        },
-        workspace: { settings: {} },
-        setValue: vi.fn(),
-        forScope: () => ({ settings: {}, originalSettings: {}, path: '' }),
-      }),
-    );
+      process.env['GEMINI_API_KEY'] = 'test-key';
+      try {
+        await main();
+      } catch (e) {
+        if (!(e instanceof MockProcessExitError)) throw e;
+      } finally {
+        delete process.env['GEMINI_API_KEY'];
+      }
 
-    const mockConfig = createMockConfig({
-      isInteractive: () => false,
-      getQuestion: () => '',
-      getSandbox: () =>
-        createMockSandboxConfig({ command: 'docker', image: 'test-image' }),
-    });
-
-    vi.mocked(loadCliConfig).mockResolvedValue(mockConfig);
-    vi.mocked(loadSandboxConfig).mockResolvedValue(
-      createMockSandboxConfig({
-        command: 'docker',
-        image: 'test-image',
-      }),
-    );
-
-    process.env['GEMINI_API_KEY'] = 'test-key';
-    try {
-      await main();
-    } catch (e) {
-      if (!(e instanceof MockProcessExitError)) throw e;
-    } finally {
-      delete process.env['GEMINI_API_KEY'];
-    }
-
-    expect(start_sandbox).toHaveBeenCalled();
-    expect(processExitSpy).toHaveBeenCalledWith(0);
-    processExitSpy.mockRestore();
-  });
+      expect(start_sandbox).toHaveBeenCalled();
+      expect(start_sandbox).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.any(Array),
+        mockConfig,
+        process.argv,
+        expect.objectContaining({ stdin: acp ? undefined : input }),
+      );
+      expect(readStdinSpy).toHaveBeenCalledTimes(acp ? 0 : 1);
+      expect(
+        JSON.stringify(vi.mocked(start_sandbox).mock.lastCall?.[3]),
+      ).not.toContain('private piped');
+      expect(processExitSpy).toHaveBeenCalledWith(0);
+      processExitSpy.mockRestore();
+    },
+  );
 
   it('should log warning when theme is not found', async () => {
     const { themeManager } = await import('./ui/themes/theme-manager.js');
@@ -1258,6 +1318,9 @@ describe('main.tsx main function exit codes', () => {
   beforeEach(() => {
     // Gemmo: individual sandbox cases opt in explicitly below.
     vi.mocked(loadSandboxConfig).mockResolvedValue(undefined);
+    // Gemmo: Vitest's own pipe has no EOF. These are control-flow tests;
+    // delayed input and real pipes have separate regressions.
+    vi.spyOn(readStdinModule, 'readStdin').mockResolvedValue('');
     originalEnvNoRelaunch = process.env['GEMINI_CLI_NO_RELAUNCH'];
     process.env['GEMINI_CLI_NO_RELAUNCH'] = 'true';
     vi.spyOn(process, 'exit').mockImplementation((code) => {
@@ -1671,6 +1734,7 @@ describe('startInteractiveUI', () => {
     registerCleanup: vi.fn(),
     removeCleanup: vi.fn(),
     runExitCleanup: vi.fn(),
+    exitWithCleanup: vi.fn(),
     registerSyncCleanup: vi.fn(),
     removeSyncCleanup: vi.fn(),
     registerTelemetryConfig: vi.fn(),

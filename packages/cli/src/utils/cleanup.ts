@@ -28,6 +28,31 @@ export enum CleanupState {
 let cleanupState = CleanupState.IDLE;
 let cleanupPromise: Promise<void> | null = null;
 
+/** Gemmo: one total deadline, including an already-running cleanup. */
+const EXIT_CLEANUP_TIMEOUT_MS = 5000;
+
+/**
+ * Gemmo: terminate after best-effort cleanup, with a fixed deadline so a hung
+ * hook, MCP connection or config disposal cannot prevent signals/fatal exits.
+ * The watchdog stays referenced even if cleanup has no other active handles.
+ */
+export async function exitWithCleanup(exitCode: number): Promise<void> {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  process.exitCode = exitCode;
+  const watchdog = setTimeout(() => {
+    process.stderr.write('Cleanup timed out, forcing exit...\n');
+    runSyncCleanup();
+    process.exit(exitCode);
+  }, EXIT_CLEANUP_TIMEOUT_MS);
+  try {
+    await runExitCleanup();
+  } finally {
+    clearTimeout(watchdog);
+    process.exit(exitCode);
+  }
+}
+
 export function registerCleanup(fn: (() => void) | (() => Promise<void>)) {
   cleanupFunctions.push(fn);
 }
@@ -157,15 +182,13 @@ async function drainStdin() {
  * @see https://github.com/google-gemini/gemini-cli/issues/15874
  */
 async function gracefulShutdown(reason: string) {
-  if (isShuttingDown) {
-    return;
-  }
-  isShuttingDown = true;
-
-  await runExitCleanup();
   const exitCode =
-    reason === 'SIGINT' ? 130 : reason === 'SIGTERM' ? 143 : ExitCodes.SUCCESS;
-  process.exit(exitCode);
+    reason === 'SIGINT'
+      ? 130
+      : reason === 'SIGTERM'
+        ? 143
+        : Number(process.exitCode) || ExitCodes.SUCCESS;
+  await exitWithCleanup(exitCode);
 }
 
 export function setupSignalHandlers() {
