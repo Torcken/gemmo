@@ -33,8 +33,8 @@ Ollama daemon**. The binding spec is
 
 Run one Vitest process per package at a time (shared coverage temp dir). Some
 retained upstream tests write to the real home dir; prefer `HOME=$(mktemp -d)`.
-CI uses Node 20 (`.nvmrc`, the minimum in `engines`): avoid Node 21+ features
-(e.g. glob patterns in `node --test`, which Node 20 treats as file names).
+Use Node.js 22 (`.nvmrc`, the minimum in `engines`); CI also checks Node.js 24.
+Keep runtime APIs compatible with Node.js 22 and its TypeScript declarations.
 
 ## Architecture (big picture)
 

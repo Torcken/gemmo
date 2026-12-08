@@ -5,6 +5,12 @@ workflow runs CI, verifies the clean tag, packs through the normal prepack
 lifecycle and retains the exact tested tarball, SHA-256 checksum and workspace
 SBOM. It does not publish to npm or replace remote history.
 
+Release verification calls CI with `full: true`, making the macOS provider,
+security and end-to-end checks mandatory even when the caller is a tag push.
+Ordinary branch pushes keep the cheaper Linux-only behavior. Local development
+and release builds require Node.js 22 or newer; `npm ci` installs dependencies
+and Git hooks, while the build/bundle steps below produce the runnable artifact.
+
 ## Versioning
 
 Semantic Versioning. During `0.x`, minor versions may contain breaking changes;

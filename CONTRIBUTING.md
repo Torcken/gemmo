@@ -48,7 +48,7 @@ endorsement or sponsorship. See [NOTICE](NOTICE) for attribution.
 npm ci
 npm run build
 npm run lint && npm run typecheck
-npx vitest run --root packages/core     # and --root packages/cli
+npm run test:ci -w @gemmo/core       # then -w @gemmo/cli
 npm run test:e2e:gemmo              # after build
 ```
 

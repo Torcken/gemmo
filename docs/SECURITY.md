@@ -260,6 +260,19 @@ waived by these changes.
 
 ## Privacy
 
+Model-verification results are bound to `/api/tags` digests. Gemmo checks tag
+identity before every new request and connection retry, brackets `/api/show`
+metadata verification with identity checks, and revalidates replaced tags.
+Missing digests or changes during verification/prepared-stream consumption fail
+closed before inference. Legitimate Gemma 4 replacements refresh capabilities
+and context limits. This uses the existing local metadata endpoints and adds no
+network destination.
+
+Ollama remains a trusted daemon: metadata checks cannot attest a malicious
+server or atomically lock a tag between the final check and `/api/chat`. Avoid
+replacing a tag while a request is starting; a changed prepared request must be
+submitted again for fresh verification.
+
 Gemmo sends no analytics, crash reports or update checks, and contacts no Google
 service. Network traffic in normal operation is limited to the local Ollama
 daemon. Settings cannot re-enable Google paths: OpenTelemetry export is forced

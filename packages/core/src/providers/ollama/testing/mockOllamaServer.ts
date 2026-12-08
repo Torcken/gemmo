@@ -18,6 +18,7 @@
  */
 
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 
 /** A model the mock reports as installed. */
 export interface MockModel {
@@ -30,6 +31,8 @@ export interface MockModel {
   parameterSize?: string;
   quantization?: string;
   size?: number;
+  /** Override the manifest identity, including an empty value for rejection tests. */
+  digest?: string;
   /**
    * Extra `model_info` keys returned only for `"verbose": true`, as Ollama
    * does for per-layer arrays (used by context-window sizing).
@@ -73,6 +76,8 @@ export interface MockOllama {
   enqueueChat(...scripts: MockChatScript[]): void;
   /** Requests to /api/chat only. */
   chatRequests(): RecordedRequest[];
+  /** Installs/replaces a tag, to exercise changes during a live session. */
+  setModel(model: MockModel): void;
   close(): Promise<void>;
 }
 
@@ -179,7 +184,9 @@ export async function startMockOllama(
             name: m.name,
             model: m.name,
             size: m.size ?? 1_000_000,
-            digest: `sha256:${m.name.replace(/\W/g, '')}`,
+            digest:
+              m.digest ??
+              createHash('sha256').update(JSON.stringify(m)).digest('hex'),
             details: {
               family: m.family,
               families: [m.family],
@@ -309,6 +316,11 @@ export async function startMockOllama(
     requests,
     enqueueChat: (...scripts) => queue.push(...scripts),
     chatRequests: () => requests.filter((r) => r.path === '/api/chat'),
+    setModel: (model) => {
+      const index = models.findIndex((entry) => entry.name === model.name);
+      if (index < 0) models.push({ ...model });
+      else models[index] = { ...model };
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();

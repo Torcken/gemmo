@@ -152,6 +152,10 @@ gemmo
 
 ### From source
 
+Use Node.js 22 or newer. `npm ci` installs dependencies and Git hooks; build the
+bundle explicitly before linking. Git URL installs are not supported: use a
+published package, a packed tarball, or the checkout workflow below.
+
 ```bash
 git clone https://github.com/Torcken/gemmo.git
 cd gemmo

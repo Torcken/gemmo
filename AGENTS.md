@@ -18,9 +18,11 @@ Read `CONTRIBUTING.md`, `docs/UPSTREAM.md`, and `docs/ARCHITECTURE.md` first.
 
 ## Build, Test, and Development Commands
 
-Use Node.js 20 (the CI baseline) and npm.
+Use Node.js 22 (the minimum and CI baseline) and npm. CI also checks Node.js 24.
 
-- `npm ci`: install locked dependencies; the prepare hook also bundles Gemmo.
+- `npm ci`: install locked dependencies and Git hooks; `prepare` does not build.
+- `npm run bundle`: build the runnable bundle before `npm link` or direct
+  launch.
 - `npm run build`: compile the workspaces.
 - `npm start`: run the development CLI after building.
 - `npm run lint` and `npm run typecheck`: check ESLint rules and TypeScript.

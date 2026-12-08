@@ -14,6 +14,14 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Model verification is bound to the digest reported by Ollama. Tag identity is
+  checked for each request and connection attempt; replaced tags are reverified,
+  and unstable or missing identities cannot receive prompts.
+- Release verification explicitly requires macOS even for tag pushes. Source
+  startup, contributor instructions and Node type declarations now match the
+  Node.js 22 minimum; installs enforce engines in this checkout, and docs
+  explain the explicit build required before linking.
+
 - Owner YOLO restrictions are enforced in core and ACP. Explicit tool/MCP
   exclusions outrank saved approvals. Repository file output keeps untrusted
   provenance even without wrapper tags, and mixed-case closing tags are escaped.

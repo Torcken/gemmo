@@ -18,6 +18,11 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      full:
+        description: 'Require all platform checks, including macOS, for release verification.'
+        type: 'boolean'
+        default: false
   # Weekly full run, so the macOS job (skipped on pushes) still runs on main.
   schedule:
     - cron: '0 4 * * 1'
@@ -134,7 +139,8 @@ jobs:
     name: 'Smoke (${{ matrix.os }})'
     # macOS minutes are billed at 10x on a private repo: run on pull
     # requests, manual runs and the weekly schedule, not on every push.
-    if: "github.event_name != 'push'"
+    # Release callers inherit their push event, so they explicitly opt in.
+    if: "inputs.full || github.event_name != 'push'"
     strategy:
       fail-fast: false
       matrix:
@@ -151,6 +157,7 @@ jobs:
       - run: 'npm ci'
       - run: 'npm run build'
       - name: 'Provider and security unit tests'
-        run: 'npx vitest run --root packages/core src/providers src/security src/safety'
+        working-directory: 'packages/core'
+        run: 'npx vitest run src/providers src/security src/safety'
       - name: 'E2E against mock Ollama'
         run: 'npm run test:e2e:gemmo'

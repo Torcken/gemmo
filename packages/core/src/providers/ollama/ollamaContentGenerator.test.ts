@@ -26,9 +26,13 @@ import { coreEvents } from '../../utils/events.js';
 let mock: MockOllama;
 let active: string;
 
-function generator(overrides: Partial<OllamaGeneratorSettings> = {}) {
+function generator(
+  overrides: Partial<OllamaGeneratorSettings> = {},
+  client?: OllamaClient,
+) {
   return new OllamaContentGenerator(
-    new OllamaClient({ endpoint: mock.url, streamIdleTimeoutMs: 500 }),
+    client ??
+      new OllamaClient({ endpoint: mock.url, streamIdleTimeoutMs: 500 }),
     {
       getActiveModel: () => active,
       numCtx: 32768,
@@ -71,6 +75,181 @@ afterEach(async () => {
 });
 
 describe('OllamaContentGenerator model resolution', () => {
+  it('reuses verified metadata only while the installed tag retains its digest', async () => {
+    const gen = generator();
+    for (let i = 0; i < 2; i++)
+      await gen.generateContent(
+        { model: active, contents: 'hello' },
+        'p',
+        LlmRole.MAIN,
+      );
+    expect(mock.requests.filter((r) => r.path === '/api/show')).toHaveLength(1);
+    expect(
+      mock.requests.filter((r) => r.path === '/api/tags').length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(mock.chatRequests()).toHaveLength(2);
+  });
+
+  it.each([
+    { family: 'qwen3' },
+    { family: 'gemma4', architecture: 'qwen3' },
+    { family: 'gemma4', remoteHost: 'https://cloud.example.invalid' },
+  ])(
+    'refuses a cached tag replaced with disallowed metadata: %j',
+    async (replacement) => {
+      const gen = generator();
+      await gen.generateContent(
+        { model: active, contents: 'first prompt' },
+        'p',
+        LlmRole.MAIN,
+      );
+      mock.setModel({ name: active, ...replacement });
+      await expect(
+        gen.generateContent(
+          { model: active, contents: 'private second prompt' },
+          'p',
+          LlmRole.MAIN,
+        ),
+      ).rejects.toMatchObject({ kind: OllamaErrorKind.MODEL_NOT_ALLOWED });
+      expect(mock.chatRequests()).toHaveLength(1);
+      expect(JSON.stringify(mock.requests)).not.toContain(
+        'private second prompt',
+      );
+    },
+  );
+
+  it('revalidates a legitimate replacement and refreshes its context and capabilities', async () => {
+    const gen = generator();
+    await gen.generateContent(
+      { model: active, contents: 'before' },
+      'p',
+      LlmRole.MAIN,
+    );
+    mock.setModel({
+      name: active,
+      family: 'gemma4',
+      contextLength: 4096,
+      capabilities: ['tools'],
+    });
+    await gen.generateContent(
+      { model: active, contents: 'after' },
+      'p',
+      LlmRole.MAIN,
+    );
+    expect(mock.requests.filter((r) => r.path === '/api/show')).toHaveLength(2);
+    expect(mock.chatRequests()[1].body).toMatchObject({
+      options: { num_ctx: 4096 },
+    });
+    expect(mock.chatRequests()[1].body).not.toHaveProperty('think');
+  });
+
+  it('refuses missing digests without sending prompts', async () => {
+    mock.setModel({ name: active, family: 'gemma4', digest: '' });
+    await expect(
+      generator().generateContent(
+        { model: active, contents: 'private' },
+        'p',
+        LlmRole.MAIN,
+      ),
+    ).rejects.toThrow(/digest/);
+    expect(mock.chatRequests()).toHaveLength(0);
+  });
+
+  it('refuses identity changes between eager verification and stream consumption', async () => {
+    const stream = await generator().generateContentStream(
+      { model: active, contents: 'private' },
+      'p',
+      LlmRole.MAIN,
+    );
+    mock.setModel({ name: active, family: 'gemma4', contextLength: 4096 });
+    await expect(collect(stream)).rejects.toThrow(/changed/);
+    expect(mock.chatRequests()).toHaveLength(0);
+  });
+
+  it('refuses a tag that changes while its show metadata is being read', async () => {
+    const client = new OllamaClient({ endpoint: mock.url });
+    const show = client.showModel.bind(client);
+    vi.spyOn(client, 'showModel').mockImplementationOnce(async (...args) => {
+      const metadata = await show(...args);
+      mock.setModel({ name: active, family: 'gemma4', contextLength: 4096 });
+      return metadata;
+    });
+    const gen = generator({}, client);
+    await expect(
+      gen.generateContent(
+        { model: active, contents: 'private' },
+        'p',
+        LlmRole.MAIN,
+      ),
+    ).rejects.toThrow(/changed/);
+    expect(mock.chatRequests()).toHaveLength(0);
+    // A failed snapshot is not cached; a stable replacement can be verified.
+    await gen.generateContent(
+      { model: active, contents: 'retry' },
+      'p',
+      LlmRole.MAIN,
+    );
+    expect(mock.chatRequests()).toHaveLength(1);
+  });
+
+  it.each(['streamed', 'single'])(
+    'rechecks identity before a %s connection retry',
+    async (mode) => {
+      const client = new OllamaClient({
+        endpoint: mock.url,
+        chatTimeoutMs: 20,
+      });
+      const replace = () => mock.setModel({ name: active, family: 'qwen3' });
+      if (mode === 'streamed') {
+        const chat = client.chatStream.bind(client);
+        vi.spyOn(client, 'chatStream').mockImplementationOnce(async function* (
+          ...args
+        ) {
+          try {
+            yield* chat(...args);
+          } finally {
+            replace();
+          }
+        });
+      } else {
+        const chat = client.chat.bind(client);
+        vi.spyOn(client, 'chat').mockImplementationOnce(async (...args) => {
+          try {
+            return await chat(...args);
+          } finally {
+            replace();
+          }
+        });
+      }
+      mock.enqueueChat({
+        frames: [textFrame('too late'), doneFrame()],
+        headerDelayMs: 200,
+      });
+      const gen = generator({}, client);
+      const request = { model: active, contents: 'private' };
+      const result =
+        mode === 'streamed'
+          ? gen.generateContentStream(request, 'p', LlmRole.MAIN).then(collect)
+          : gen.generateContent(request, 'p', LlmRole.MAIN);
+      await expect(result).rejects.toMatchObject({
+        kind: OllamaErrorKind.MODEL_NOT_ALLOWED,
+      });
+      expect(mock.chatRequests()).toHaveLength(1);
+    },
+  );
+
+  it('resolves an omitted latest suffix to the installed canonical name', async () => {
+    mock.setModel({ name: 'my-coder:latest', family: 'gemma4' });
+    await generator().generateContent(
+      { model: 'my-coder', contents: 'hello' },
+      'p',
+      LlmRole.MAIN,
+    );
+    expect(mock.chatRequests()[0].body).toMatchObject({
+      model: 'my-coder:latest',
+    });
+  });
+
   it('records bounded, content-free local timings and converts nanoseconds to seconds', async () => {
     uiTelemetryService.clear();
     mock.enqueueChat({

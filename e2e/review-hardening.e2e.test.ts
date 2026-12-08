@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /** @fileoverview Versioned errors, option-aware aliases and private startup state. */
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createEnv, type E2EEnv } from './harness.js';
@@ -20,6 +20,57 @@ beforeEach(async () => {
 afterEach(async () => {
   await env.cleanup();
 });
+
+it.each(['non-Gemma', 'cloud', 'Gemma-upgrade'])(
+  'revalidates a model tag replaced during a live session: %s',
+  async (replacement) => {
+    env.mock.enqueueChat(
+      {
+        frames: [
+          toolCallFrame({
+            id: 'read-before-retag',
+            name: 'read_file',
+            args: { file_path: path.join(env.repo, 'math.js') },
+          }),
+          doneFrame(),
+        ],
+        delayMs: 200,
+      },
+      { frames: [textFrame('Revalidated model.'), doneFrame()] },
+    );
+    const pending = env.run([
+      '--skip-trust',
+      '-p',
+      'Read math.js and report completion.',
+    ]);
+    await vi.waitFor(() => expect(env.mock.chatRequests()).toHaveLength(1), {
+      timeout: 30000,
+      interval: 20,
+    });
+    env.mock.setModel({
+      name: 'gemma4:12b',
+      family: replacement === 'non-Gemma' ? 'qwen3' : 'gemma4',
+      capabilities: ['tools'],
+      contextLength: 4096,
+      ...(replacement === 'cloud'
+        ? { remoteHost: 'https://cloud.example.invalid' }
+        : {}),
+    });
+    const result = await pending;
+    if (replacement === 'Gemma-upgrade') {
+      expect(result.code, result.stderr).toBe(0);
+      expect(env.mock.chatRequests()).toHaveLength(2);
+      expect(env.mock.chatRequests()[1].body).toMatchObject({
+        options: { num_ctx: 4096 },
+      });
+      expect(result.stdout).toContain('Revalidated model.');
+    } else {
+      expect(result.code, result.stderr).toBe(1);
+      expect(env.mock.chatRequests()).toHaveLength(1);
+      expect(result.stderr).toMatch(/cannot be used|Gemma 4|Cloud-backed/);
+    }
+  },
+);
 
 it('keeps live file results intact while storing private redacted transcripts', async () => {
   env.write('credentials.txt', 'APP_MODE=test\nAPI_KEY=persist-secret-canary');

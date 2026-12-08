@@ -20,8 +20,10 @@
  *   Gemmo has exactly one active model per session. Any request naming a
  *   Gemini model/alias is served by the active Gemma 4 model; any request
  *   naming an Ollama tag is served by *that* tag only after it passes
- *   {@link verifyGemma4Model}. There is no path by which a non-Gemma or
- *   cloud model receives a prompt, and no path to a hosted API.
+ *   {@link verifyGemma4Model}. Tag digests are rechecked before inference;
+ *   the Ollama daemon remains trusted to report identity honestly and honor
+ *   the checked tag. Metadata APIs cannot atomically lock a tag for inference.
+ *   Gemmo has no hosted inference API path.
  *
  * Retry policy:
  *   Inference is side-effect free, so a failed request is retried (bounded,
@@ -66,7 +68,17 @@ import {
   verifyGemma4Model,
   type ModelVerdict,
 } from './modelPolicy.js';
-import type { OllamaChatRequest, OllamaChatResponse } from './wireTypes.js';
+import type {
+  OllamaChatRequest,
+  OllamaChatResponse,
+  OllamaTagModel,
+} from './wireTypes.js';
+
+/** Metadata accepted for one immutable digest reported by the trusted daemon. */
+interface VerifiedModel {
+  digest: string;
+  verdict: ModelVerdict;
+}
 
 /** How the model's thinking channel is controlled. */
 export type OllamaThinkMode = 'auto' | 'on' | 'off';
@@ -112,8 +124,8 @@ const IMAGE_TOKEN_ESTIMATE = 1120;
  * The Ollama-backed {@link ContentGenerator}.
  */
 export class OllamaContentGenerator implements ContentGenerator {
-  /** Cache of verification results per tag for the session's lifetime. */
-  private readonly verdicts = new Map<string, Promise<ModelVerdict>>();
+  /** Successful metadata checks, reusable only while a tag keeps this digest. */
+  private readonly verdicts = new Map<string, VerifiedModel>();
   /** Ratio actual/estimated prompt tokens, learned from real usage. */
   private calibration = 1;
   /** Whether the context-overflow warning was already shown this session. */
@@ -135,12 +147,16 @@ export class OllamaContentGenerator implements ContentGenerator {
     _userPromptId: string,
     role: LlmRole,
   ): Promise<GenerateContentResponse> {
-    const { body, verdict, estimate } = await this.buildRequest(request, role);
+    const { body, verdict, digest, estimate } = await this.buildRequest(
+      request,
+      role,
+    );
     const signal = request.config?.abortSignal;
     const started = performance.now();
-    const frame = await this.withRetry(signal, () =>
-      this.client.chat(body, signal),
-    );
+    const frame = await this.withRetry(signal, async () => {
+      await this.assertIdentity(body.model, digest, signal);
+      return this.client.chat(body, signal);
+    });
     this.calibrate(estimate, frame.prompt_eval_count);
     this.recordMetrics(body, frame, role, performance.now() - started);
     // Gemmo: recover thinking that arrived as content (see converter).
@@ -163,9 +179,19 @@ export class OllamaContentGenerator implements ContentGenerator {
   ): Promise<AsyncGenerator<GenerateContentResponse>> {
     // Build (and verify the model) eagerly so configuration errors surface as
     // a rejected promise, matching upstream generators' behavior.
-    const { body, verdict, estimate } = await this.buildRequest(request, role);
+    const { body, verdict, digest, estimate } = await this.buildRequest(
+      request,
+      role,
+    );
     const signal = request.config?.abortSignal;
-    return this.streamResponses(body, verdict.model, estimate, signal, role);
+    return this.streamResponses(
+      body,
+      verdict.model,
+      digest,
+      estimate,
+      signal,
+      role,
+    );
   }
 
   /**
@@ -175,6 +201,7 @@ export class OllamaContentGenerator implements ContentGenerator {
   private async *streamResponses(
     body: OllamaChatRequest,
     model: string,
+    digest: string,
     estimate: number,
     signal: AbortSignal | undefined,
     role: LlmRole,
@@ -195,6 +222,9 @@ export class OllamaContentGenerator implements ContentGenerator {
         body.think === true ? createContentChannelSplitter() : undefined;
       let yielded = false;
       try {
+        // Verification was eager, but a generator may be consumed much later.
+        // Each connection attempt must still target the verified model identity.
+        await this.assertIdentity(model, digest, signal);
         for await (const frame of this.client.chatStream(body, signal)) {
           if (
             firstTokenMs === undefined &&
@@ -298,10 +328,14 @@ export class OllamaContentGenerator implements ContentGenerator {
   ): Promise<{
     body: OllamaChatRequest;
     verdict: ModelVerdict;
+    digest: string;
     estimate: number;
   }> {
     const model = this.resolveModelName(request.model);
-    const verdict = await this.verify(model, request.config?.abortSignal);
+    const { verdict, digest } = await this.verify(
+      model,
+      request.config?.abortSignal,
+    );
     const config = request.config;
     const messages = toOllamaMessages(
       request.contents,
@@ -328,7 +362,7 @@ export class OllamaContentGenerator implements ContentGenerator {
       ...contents.flatMap((c) => c.parts ?? []),
     ]);
     this.warnIfOverflowing(estimate, this.effectiveNumCtx(verdict));
-    return { body, verdict, estimate };
+    return { body, verdict, digest, estimate };
   }
 
   /**
@@ -360,39 +394,85 @@ export class OllamaContentGenerator implements ContentGenerator {
   }
 
   /**
-   * Verifies a tag once per session (cached). Failed verifications are not
-   * cached, so installing a missing model mid-session works without restart.
+   * Rechecks tag identity for each request. Metadata is cached by digest, and
+   * failures are never cached. Separate calls keep their own abort signals.
    */
   private async verify(
     model: string,
     signal?: AbortSignal,
-  ): Promise<ModelVerdict> {
-    let pending = this.verdicts.get(model);
-    if (!pending) {
-      pending = this.fetchVerdict(model, signal);
-      this.verdicts.set(model, pending);
-      pending.catch(() => this.verdicts.delete(model));
-    }
-    const verdict = await pending;
+  ): Promise<VerifiedModel> {
+    const tag = await this.installedModel(model, signal);
+    const cached = this.verdicts.get(tag.name);
+    if (cached?.digest === tag.digest) return cached;
+    this.verdicts.delete(tag.name);
+    const show = await this.client.showModel(tag.name, signal);
+    const verdict = verifyGemma4Model(tag.name, show, tag);
     if (!verdict.allowed) {
-      this.verdicts.delete(model);
       throw new OllamaError(
         OllamaErrorKind.MODEL_NOT_ALLOWED,
         `Model "${model}" cannot be used: ${verdict.detail}`,
       );
     }
-    return verdict;
+    // Bind /api/show metadata to a stable before/after digest snapshot.
+    await this.assertIdentity(tag.name, tag.digest, signal);
+    const verified = { verdict, digest: tag.digest };
+    this.verdicts.set(tag.name, verified);
+    return verified;
   }
 
-  private async fetchVerdict(
+  /** Fetches identity without sending any prompt; missing identity fails closed. */
+  private async installedModel(
     model: string,
     signal?: AbortSignal,
-  ): Promise<ModelVerdict> {
+  ): Promise<OllamaTagModel & { digest: string }> {
+    signal?.throwIfAborted();
     // Cheap rejection for cloud tags without touching the daemon.
     const pre = prefilterTagModel({ name: model });
-    if (pre) return pre;
-    const show = await this.client.showModel(model, signal);
-    return verifyGemma4Model(model, show);
+    if (pre)
+      throw new OllamaError(
+        OllamaErrorKind.MODEL_NOT_ALLOWED,
+        `Model "${model}" cannot be used: ${pre.detail}`,
+      );
+    const canonicalName = (name: string) =>
+      name.split('/').at(-1)?.includes(':') ? name : `${name}:latest`;
+    const models = await this.client.listModels(signal);
+    const tag = models.find(
+      (entry) => canonicalName(entry.name) === canonicalName(model),
+    );
+    if (!tag)
+      throw new OllamaError(
+        OllamaErrorKind.MODEL_NOT_FOUND,
+        `Model "${model}" is no longer installed. Select an installed Gemma 4 model.`,
+      );
+    const rejected = prefilterTagModel(tag);
+    if (rejected)
+      throw new OllamaError(
+        OllamaErrorKind.MODEL_NOT_ALLOWED,
+        `Model "${model}" cannot be used: ${rejected.detail}`,
+      );
+    const digest = tag.digest?.trim();
+    if (!digest)
+      throw new OllamaError(
+        OllamaErrorKind.MODEL_NOT_ALLOWED,
+        `Ollama did not report a digest for model "${model}"; its identity cannot be verified.`,
+      );
+    return { ...tag, digest };
+  }
+
+  /** Refuses a changed identity before sending or retrying a prepared prompt. */
+  private async assertIdentity(
+    model: string,
+    digest: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const current = await this.installedModel(model, signal);
+    if (current.digest !== digest) {
+      this.verdicts.delete(current.name);
+      throw new OllamaError(
+        OllamaErrorKind.MODEL_NOT_ALLOWED,
+        `Model "${model}" changed during verification or before inference. Submit the request again to verify its new identity.`,
+      );
+    }
   }
 
   /** Never ask for more context than the weights support. */

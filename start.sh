@@ -9,7 +9,7 @@
 #   ./start.sh doctor --load   any other Gemmo arguments
 #
 # What it does, and nothing more:
-#   1. checks Node.js (>= 20) and that dependencies are installed;
+#   1. checks Node.js (>= 22) and that dependencies are installed;
 #   2. rebuilds the bundle locally if the sources are newer than it;
 #   3. checks that the local Ollama daemon answers;
 #   4. runs Gemmo with your arguments, in the directory you started from.
@@ -32,10 +32,10 @@ die() {
 
 # 1. Node.js and dependencies -------------------------------------------------
 command -v node >/dev/null 2>&1 ||
-  die 'Node.js is not installed. Install Node.js 20 or newer.'
+  die 'Node.js is not installed. Install Node.js 22 or newer.'
 node_major=$(node -p 'process.versions.node.split(".")[0]')
-[ "$node_major" -ge 20 ] ||
-  die "Node.js $(node --version) is too old; Gemmo needs 20 or newer."
+[ "$node_major" -ge 22 ] ||
+  die "Node.js $(node --version) is too old; Gemmo needs 22 or newer."
 [ -d "$REPO_DIR/node_modules" ] ||
   die "dependencies are missing. Run once:  (cd '$REPO_DIR' && npm ci)"
 

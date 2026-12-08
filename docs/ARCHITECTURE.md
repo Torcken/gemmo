@@ -96,8 +96,10 @@ tool. The filesystem behavior and approval checks live in `tools/write-file.ts`.
    traffic; non-loopback endpoints need a _user-scope_ opt-in.
 2. **Only verified Gemma 4 receives prompts.** Every request resolves to an
    Ollama tag that passed `verifyGemma4Model` (architecture metadata, not name;
-   cloud models always refused). Verification is cached per session; failures
-   are not.
+   cloud models always refused). Successful metadata is cached by the installed
+   tag's digest, rechecked for each request and connection attempt; failures are
+   not cached. A change during verification or before consuming a prepared
+   stream stops the request before inference.
 3. **Model output is untrusted.** Tool names are syntax-checked, arguments must
    be JSON objects (malformed → marker → scheduler rejection), then the tool's
    JSON schema validates them, then the policy engine decides.

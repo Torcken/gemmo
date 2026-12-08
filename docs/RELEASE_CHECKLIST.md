@@ -35,8 +35,8 @@ link to the CI run) next to each box in the release PR.
 - [ ] Unit tests: `npm run test:ci -w` for core and cli pass with no failures
       (CI, Node 22 and 24).
 - [ ] `npm run test:e2e:gemmo` passes on Linux and macOS (CI; the macOS job runs
-      only on pull requests, manual and weekly runs, so trigger it with
-      `gh workflow run CI` if needed).
+      for pull requests, manual/weekly runs and release verification. The
+      release workflow passes `full: true` so tag pushes cannot skip it).
 - [ ] `npm run verify:offline` passes (Linux).
 - [ ] `node scripts/gemmo/pack-smoke.js` passes.
 - [ ] Real-model smoke test passes with `gemma4:12b` and `gemma4:e4b` on at

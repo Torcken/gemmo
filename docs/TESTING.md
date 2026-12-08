@@ -3,14 +3,15 @@
 ## Commands
 
 ```bash
-npm ci                          # install (runs the bundle via `prepare`)
+npm ci                          # install dependencies and Git hooks; no build
 npm run build                   # compile all workspaces
+npm run bundle                  # runnable bundle for npm link/direct launch
 
 # Unit tests (Vitest), exactly as CI runs them
 npm run test:ci -w @gemmo/core
 npm run test:ci -w @gemmo/cli
-cd packages/core && npx vitest run src/providers/ollama/client.test.ts      # one file
-cd packages/core && npx vitest run -t "refuses a remote endpoint"          # one test
+(cd packages/core && npx vitest run src/providers/ollama/client.test.ts)   # one file
+(cd packages/core && npx vitest run -t "refuses a remote endpoint")         # one test
 
 # End-to-end: compiled CLI against the mock Ollama daemon (needs `npm run build`)
 npm run test:e2e:gemmo
@@ -74,6 +75,9 @@ Each lives next to the code it guards, with a comment naming the threat:
 - endpoint policy, credentials in URLs — `endpoint.test.ts`
 - NDJSON memory bound, malformed frames — `ndjson.test.ts`
 - misleading aliases, cloud models, other families — `modelPolicy.test.ts`
+- cached-tag replacements, digest snapshots and pre-inference retries —
+  `ollamaContentGenerator.test.ts`; live-session retagging in
+  `e2e/review-hardening.e2e.test.ts`
 - egress blocking for fetch/https/raw sockets — `egressGuard.test.ts`
 - `.gemmo` bypass spellings — `safety/built-in.test.ts`
 - sandbox Ollama bridge refuses pull/push/delete —
