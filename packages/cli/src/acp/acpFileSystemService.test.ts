@@ -15,14 +15,7 @@ import {
 } from 'vitest';
 import { AcpFileSystemService } from './acpFileSystemService.js';
 import type { AgentSideConnection } from '@agentclientprotocol/sdk';
-import type { FileSystemService } from '@gemmo/core';
-import os from 'node:os';
-
-vi.mock('node:os', () => ({
-  default: {
-    homedir: vi.fn(),
-  },
-}));
+import { Storage, type FileSystemService } from '@gemmo/core';
 
 describe('AcpFileSystemService', () => {
   let mockConnection: Mocked<AgentSideConnection>;
@@ -30,6 +23,10 @@ describe('AcpFileSystemService', () => {
   let service: AcpFileSystemService;
 
   beforeEach(() => {
+    // Gemmo: make the shared owner-home resolution deterministic.
+    vi.stubEnv('GEMMO_HOME', '/home/user');
+    vi.stubEnv('GEMINI_CLI_HOME', '');
+    vi.stubEnv('SANDBOX', '');
     mockConnection = {
       requestPermission: vi.fn(),
       sessionUpdate: vi.fn(),
@@ -40,14 +37,61 @@ describe('AcpFileSystemService', () => {
       readTextFile: vi.fn(),
       writeTextFile: vi.fn(),
     };
-    vi.mocked(os.homedir).mockReturnValue('/home/user');
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   describe('readTextFile', () => {
+    // Gemmo: IDE roots can overlap relocated owner config/runtime storage.
+    it.each(['GEMMO_HOME', 'GEMINI_CLI_HOME', 'seatbelt-runtime'])(
+      'uses native reads and writes for state relocated through %s',
+      async (location) => {
+        if (location === 'GEMINI_CLI_HOME') vi.stubEnv('GEMMO_HOME', '');
+        if (location === 'seatbelt-runtime')
+          vi.stubEnv('SANDBOX', 'sandbox-exec');
+        else vi.stubEnv(location, '/home/user/relocated');
+        const directory =
+          location === 'seatbelt-runtime'
+            ? Storage.getGlobalRuntimeDir()
+            : Storage.getGlobalGeminiDir();
+        const file = `${directory}/state.json`;
+        service = new AcpFileSystemService(
+          mockConnection,
+          'session-1',
+          { readTextFile: true, writeTextFile: true },
+          mockFallback,
+          '/home/user',
+        );
+        mockFallback.readTextFile.mockResolvedValue('native');
+        expect(await service.readTextFile(file)).toBe('native');
+        await service.writeTextFile(file, 'updated');
+        expect(mockFallback.writeTextFile).toHaveBeenCalledWith(
+          file,
+          'updated',
+        );
+        expect(mockConnection.readTextFile).not.toHaveBeenCalled();
+        expect(mockConnection.writeTextFile).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps ordinary workspace files with a similar directory prefix on ACP', async () => {
+      service = new AcpFileSystemService(
+        mockConnection,
+        'session-1',
+        { readTextFile: true, writeTextFile: true },
+        mockFallback,
+        '/home/user',
+      );
+      mockConnection.readTextFile.mockResolvedValue({ content: 'workspace' });
+      expect(
+        await service.readTextFile('/home/user/.gemmo-project/file.txt'),
+      ).toBe('workspace');
+      expect(mockFallback.readTextFile).not.toHaveBeenCalled();
+    });
+
     it.each([
       {
         capability: true,
@@ -94,15 +138,15 @@ describe('AcpFileSystemService', () => {
       },
       {
         capability: true,
-        path: '/home/user/.gemini/tmp/file.md',
+        path: '/home/user/.gemmo/tmp/file.md',
         root: '/home/user',
-        desc: 'fallback if file is inside global gemini dir, even if root overlaps',
+        desc: 'fallback if file is inside global Gemmo dir, even if root overlaps',
         setup: () => {
           mockFallback.readTextFile.mockResolvedValue('content');
         },
         verify: () => {
           expect(mockFallback.readTextFile).toHaveBeenCalledWith(
-            '/home/user/.gemini/tmp/file.md',
+            '/home/user/.gemmo/tmp/file.md',
           );
           expect(mockConnection.readTextFile).not.toHaveBeenCalled();
         },
@@ -188,12 +232,12 @@ describe('AcpFileSystemService', () => {
       },
       {
         capability: true,
-        path: '/home/user/.gemini/tmp/file.md',
+        path: '/home/user/.gemmo/tmp/file.md',
         root: '/home/user',
-        desc: 'fallback if file is inside global gemini dir, even if root overlaps',
+        desc: 'fallback if file is inside global Gemmo dir, even if root overlaps',
         verify: () => {
           expect(mockFallback.writeTextFile).toHaveBeenCalledWith(
-            '/home/user/.gemini/tmp/file.md',
+            '/home/user/.gemmo/tmp/file.md',
             'content',
           );
           expect(mockConnection.writeTextFile).not.toHaveBeenCalled();

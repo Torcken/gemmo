@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/** @fileoverview Gemmo: construct new and resumed ACP sessions from one settings snapshot per session directory. */
 import {
   type Config,
   AuthType,
@@ -36,7 +37,9 @@ export class AcpSessionManager {
   private clientCapabilities: acp.ClientCapabilities | undefined;
 
   constructor(
-    private settings: LoadedSettings,
+    // Gemmo: retain the constructor argument without reusing the launch cwd's
+    // snapshot. Each session request resolves its own workspace and owner scopes.
+    _launchSettings: LoadedSettings,
     private argv: CliArgs,
     private connection: acp.AgentSideConnection,
   ) {}
@@ -68,7 +71,7 @@ export class AcpSessionManager {
     authDetails: AuthDetails,
   ): Promise<acp.NewSessionResponse> {
     const sessionId = randomUUID();
-    const loadedSettings = loadSettings(cwd);
+    const loadedSettings = loadSettings(cwd, { forceReload: true });
     const config = await this.newSessionConfig(
       sessionId,
       cwd,
@@ -149,7 +152,7 @@ export class AcpSessionManager {
         chat,
         config,
         this.connection,
-        this.settings,
+        loadedSettings,
       );
       this.sessions.set(sessionId, session);
 
@@ -220,6 +223,9 @@ export class AcpSessionManager {
       sessionId,
       { allowEmpty: true },
     );
+    // Gemmo: reload once for this request, just as session/new does. Reuse this
+    // exact snapshot for configuration, auth, commands and model discovery.
+    const loadedSettings = loadSettings(cwd, { forceReload: true });
 
     const existingSession = this.sessions.get(sessionId);
     if (existingSession) {
@@ -242,6 +248,7 @@ export class AcpSessionManager {
         cwd,
         mcpServers,
         authDetails,
+        loadedSettings,
       );
 
       await config.initialize();
@@ -262,14 +269,14 @@ export class AcpSessionManager {
         geminiClient.getChat(),
         config,
         this.connection,
-        this.settings,
+        loadedSettings,
       );
 
       this.sessions.set(sessionId, session);
 
       const { availableModels, currentModelId } = buildAvailableModels(
         config,
-        this.settings,
+        loadedSettings,
       );
 
       const response = {
@@ -325,19 +332,18 @@ export class AcpSessionManager {
     cwd: string,
     mcpServers: acp.McpServer[],
     authDetails: AuthDetails,
+    loadedSettings: LoadedSettings,
   ): Promise<Config> {
     const selectedAuthType =
-      this.settings.merged.security.auth.selectedType ||
-      (authDetails.baseUrl || process.env['GOOGLE_GEMINI_BASE_URL']
-        ? AuthType.GATEWAY
-        : undefined);
-
-    if (!selectedAuthType) {
-      throw acp.RequestError.authRequired();
-    }
+      loadedSettings.merged.security.auth.selectedType || AuthType.OLLAMA;
 
     // 1. Create config WITHOUT initializing it (no MCP servers started yet)
-    const config = await this.newSessionConfig(sessionId, cwd, mcpServers);
+    const config = await this.newSessionConfig(
+      sessionId,
+      cwd,
+      mcpServers,
+      loadedSettings,
+    );
 
     // 2. Authenticate BEFORE initializing configuration or starting MCP servers.
     // This satisfies the security requirement to verify the user before executing
@@ -383,13 +389,15 @@ export class AcpSessionManager {
     return config;
   }
 
+  /** Gemmo: build configuration with the session's loaded owner/workspace scopes. */
   async newSessionConfig(
     sessionId: string,
     cwd: string,
     mcpServers: acp.McpServer[],
     loadedSettings?: LoadedSettings,
   ): Promise<Config> {
-    const currentSettings = loadedSettings || this.settings;
+    const currentSettings =
+      loadedSettings ?? loadSettings(cwd, { forceReload: true });
     const mergedMcpServers = { ...currentSettings.merged.mcpServers };
 
     for (const server of mcpServers) {
@@ -430,7 +438,10 @@ export class AcpSessionManager {
       mcpServers: mergedMcpServers,
     };
 
-    const config = await loadCliConfig(settings, sessionId, this.argv, { cwd });
+    const config = await loadCliConfig(settings, sessionId, this.argv, {
+      cwd,
+      loadedSettings: currentSettings,
+    });
 
     createPolicyUpdater(
       config.getPolicyEngine(),

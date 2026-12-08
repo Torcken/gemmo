@@ -193,6 +193,16 @@ priorities within the user tier. Repository read/search/list responses are
 indexed as untrusted directly from their tool envelopes; file bytes do not need
 markup changes to participate in the shell provenance checks.
 
+ACP `session/new` and `session/load` each load settings once for the requested
+working directory. That object is shared by config construction, authentication,
+the session's commands/permissions and model discovery. The config loader also
+receives the original loaded scopes, so owner-only endpoint opt-ins and MCP
+restrictions stay separate from workspace values. Resume defaults to Ollama when
+no auth type is selected. ACP filesystem routing uses the shared global
+config/runtime storage directories (including home overrides and Seatbelt's
+cache) to retain native access to owner state even under an overlapping editor
+root; tool policy still governs access.
+
 Persistence uses private state directories/files and atomic replacement for
 prompt logs and checkpoints. Owner-controlled stored-history redaction runs
 during serialization, preserving the active messages and original private spill

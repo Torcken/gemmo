@@ -4,16 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { isWithinRoot, type FileSystemService } from '@gemmo/core';
+/** @fileoverview Gemmo: route workspace files through ACP while retaining native access to owner state. */
+import { isWithinRoot, Storage, type FileSystemService } from '@gemmo/core';
 import type * as acp from '@agentclientprotocol/sdk';
-import os from 'node:os';
-import path from 'node:path';
 
 /**
  * ACP client-based implementation of FileSystemService
  */
 export class AcpFileSystemService implements FileSystemService {
-  private readonly geminiDir = path.join(os.homedir(), '.gemini');
+  // Gemmo: shared resolvers honor GEMMO_HOME and relocated runtime storage.
+  private readonly stateDirectories = [
+    Storage.getGlobalGeminiDir(),
+    Storage.getGlobalRuntimeDir(),
+  ];
 
   constructor(
     private readonly connection: acp.AgentSideConnection,
@@ -29,7 +32,9 @@ export class AcpFileSystemService implements FileSystemService {
     // would make the IDE's project root overlap with the global directory).
     return (
       !isWithinRoot(filePath, this.root) ||
-      isWithinRoot(filePath, this.geminiDir)
+      this.stateDirectories.some((directory) =>
+        isWithinRoot(filePath, directory),
+      )
     );
   }
 

@@ -903,11 +903,17 @@ export function isWorktreeEnabled(settings: LoadedSettings): boolean {
 /**
  * Loads settings from user and workspace directories.
  * Project settings override user settings.
+ * Gemmo: long-running clients can force a fresh snapshot after external edits.
+ * This replaces only the requested workspace's cached snapshot.
  */
 export function loadSettings(
   workspaceDir: string = process.cwd(),
+  options: { forceReload?: boolean } = {},
 ): LoadedSettings {
   const normalizedWorkspaceDir = path.resolve(workspaceDir);
+  if (options.forceReload) {
+    settingsCache.delete(normalizedWorkspaceDir);
+  }
   return settingsCache.getOrCreate(normalizedWorkspaceDir, () =>
     _doLoadSettings(normalizedWorkspaceDir),
   );

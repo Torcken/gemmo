@@ -88,6 +88,11 @@ Each lives next to the code it guards, with a comment naming the threat:
 
 - endpoint policy, explicit default ports and credential-safe URL errors —
   `endpoint.test.ts`
+- ACP owner-state filesystem routing, per-directory session settings and
+  user-only endpoint opt-ins — `acpFileSystemService.test.ts` and
+  `acpSessionManager.test.ts`; `e2e/acp-settings.e2e.test.ts` drives the
+  compiled stdio protocol through new sessions, changed settings on resume and
+  rejected workspace remote grants against mock Ollama.
 - NDJSON line bounds (complete/fragmented/final lines), linear scanning, split
   UTF-8 and malformed frames — `ndjson.test.ts`
 - safe/unique tool IDs, distinct colliding calls and exact cross-frame replays —

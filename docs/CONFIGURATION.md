@@ -93,6 +93,21 @@ All other upstream settings (UI, keybindings, file filtering, hooks, policies,
 …) keep their upstream meaning; `gemmo config list` shows the effective values
 and the settings dialog (`/settings`) documents each one.
 
+## ACP sessions
+
+ACP clients supply a working directory when creating or loading a session. Both
+operations reload the settings for that directory, including current user
+settings, so switching projects or resuming after a settings edit uses the
+appropriate model, context window and permission settings. The launch
+directory's settings are not reused for other projects. Remote Ollama endpoints
+still require `ollama.allowRemoteHost: true` in user settings; a workspace value
+cannot grant that permission. The default backend is Ollama on both paths.
+
+Set `GEMMO_HOME` before starting the process to relocate owner state. ACP keeps
+global config and runtime files on the native filesystem, including relocated
+paths, even when the client advertises filesystem capabilities for a root that
+contains them. Ordinary workspace files can continue through the client.
+
 ## Container sandbox image
 
 Build the default `gemmo-sandbox:local` image from this source checkout:

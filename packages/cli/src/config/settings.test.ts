@@ -1994,6 +1994,24 @@ describe('Settings Loading and Merging', () => {
     });
 
     describe('caching', () => {
+      // Gemmo: ACP sessions must observe external edits within the cache TTL.
+      it('reloads edited settings on request without replacing other workspace snapshots', () => {
+        const mockedRead = vi.mocked(fs.readFileSync);
+        (mockFsExistsSync as Mock).mockReturnValue(true);
+        mockedRead.mockReturnValue('{}');
+        const otherWorkspace = path.resolve('/mock/other-workspace');
+        const previous = loadSettings(MOCK_WORKSPACE_DIR);
+        const other = loadSettings(otherWorkspace);
+
+        mockedRead.mockReturnValue('{"model":{"name":"gemma4:e4b"}}');
+        const current = loadSettings(MOCK_WORKSPACE_DIR, { forceReload: true });
+
+        expect(current).not.toBe(previous);
+        expect(current.merged.model.name).toBe('gemma4:e4b');
+        expect(loadSettings(MOCK_WORKSPACE_DIR)).toBe(current);
+        expect(loadSettings(otherWorkspace)).toBe(other);
+      });
+
       it('should cache loadSettings results', () => {
         const mockedRead = vi.mocked(fs.readFileSync);
         mockedRead.mockClear();

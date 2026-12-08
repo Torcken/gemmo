@@ -19,6 +19,13 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- ACP session creation and resume use one settings snapshot from the requested
+  working directory for configuration, auth, commands and model discovery.
+  Owner-scoped endpoint opt-ins now reach the CLI configuration loader;
+  workspace settings cannot grant remote inference. Global Gemmo config/runtime
+  files use native I/O through shared storage paths, including home overrides
+  and Seatbelt runtime relocation, even when the editor's root overlaps those
+  directories.
 - CLI, diagnostic, factory and request model selection share anchored aliases,
   so explicit local tags such as `autocoder:latest` remain selected. Tool-call
   IDs are bounded and safe, collision replacements preserve distinct calls, and

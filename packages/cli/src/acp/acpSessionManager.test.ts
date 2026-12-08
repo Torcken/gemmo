@@ -27,10 +27,16 @@ import {
   GEMINI_MODEL_ALIAS_AUTO,
   type MessageBus,
   Storage,
+  resolveOllamaEndpoint,
 } from '@gemmo/core';
-import type { LoadedSettings } from '../config/settings.js';
 import { loadCliConfig, type CliArgs } from '../config/config.js';
-import { loadSettings } from '../config/settings.js';
+import {
+  loadSettings,
+  LoadedSettings,
+  type Settings,
+  type SettingsFile,
+} from '../config/settings.js';
+import * as acpUtils from './acpUtils.js';
 
 vi.mock('../config/config.js', () => ({
   loadCliConfig: vi.fn(),
@@ -49,6 +55,15 @@ vi.mock('../utils/autoMemory.js', () => ({
   startAutoMemoryIfEnabled: (config: Config) =>
     startAutoMemoryIfEnabledMock(config),
 }));
+
+// Gemmo: settings snapshots retain both parsed and original owner/workspace data.
+function settingsFile(filePath: string, settings: Settings = {}): SettingsFile {
+  return {
+    path: filePath,
+    settings,
+    originalSettings: structuredClone(settings),
+  };
+}
 
 describe('AcpSessionManager', () => {
   let mockConfig: Mocked<Config>;
@@ -140,7 +155,154 @@ describe('AcpSessionManager', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
+
+  it('uses the new-session directory snapshot for configuration and model discovery', async () => {
+    const snapshot = new LoadedSettings(
+      settingsFile('/session/system.json'),
+      settingsFile('/session/defaults.json'),
+      settingsFile('/session/user.json', {
+        security: { auth: { selectedType: AuthType.OLLAMA } },
+      }),
+      settingsFile('/session/project/.gemmo/settings.json', {
+        model: { name: 'gemma4:e4b' },
+      }),
+      true,
+    );
+    vi.mocked(loadSettings).mockReturnValue(snapshot);
+    const models = vi.spyOn(acpUtils, 'buildAvailableModels');
+    vi.mocked(loadSettings).mockClear();
+    await manager.newSession({ cwd: '/session/project', mcpServers: [] }, {});
+    expect(loadSettings).toHaveBeenCalledExactlyOnceWith('/session/project', {
+      forceReload: true,
+    });
+    expect(loadCliConfig).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        model: { ...snapshot.merged.model, name: 'gemma4:e4b' },
+      }),
+      'test-session-id',
+      mockArgv,
+      { cwd: '/session/project', loadedSettings: snapshot },
+    );
+    expect(models).toHaveBeenLastCalledWith(mockConfig, snapshot);
+    expect(mockConfig.refreshAuth).toHaveBeenCalledWith(
+      AuthType.OLLAMA,
+      undefined,
+      undefined,
+      undefined,
+    );
+    await manager.dispose();
+  });
+
+  it('reloads settings for a resumed session rather than using launch-directory auth or settings', async () => {
+    const root = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'gemmo-acp-snapshot-'),
+    );
+    vi.stubEnv('GEMMO_HOME', path.join(root, 'owner'));
+    vi.stubEnv('GOOGLE_GEMINI_BASE_URL', 'https://unused.example.invalid');
+    const cwd = path.join(root, 'workspace');
+    await fs.mkdir(cwd);
+    const id = 'snapshot-session';
+    const storage = new Storage(cwd, id);
+    await storage.initialize();
+    const chats = path.join(storage.getProjectTempDir(), 'chats');
+    await fs.mkdir(chats, { recursive: true });
+    await fs.writeFile(
+      path.join(chats, 'session-snapshot.jsonl'),
+      JSON.stringify({
+        sessionId: id,
+        projectHash: 'test',
+        startTime: new Date().toISOString(),
+        lastUpdated: new Date().toISOString(),
+        kind: 'main',
+        messages: [],
+      }) + '\n',
+    );
+    const snapshot = {
+      merged: {
+        security: { auth: {}, enablePermanentToolApproval: false },
+        model: { name: 'gemma4:e4b' },
+        mcpServers: {},
+      },
+      setValue: vi.fn(),
+    } as unknown as LoadedSettings;
+    vi.mocked(loadSettings).mockReturnValue(snapshot).mockClear();
+    const models = vi.spyOn(acpUtils, 'buildAvailableModels');
+    try {
+      await manager.loadSession({ sessionId: id, cwd, mcpServers: [] }, {});
+      expect(loadSettings).toHaveBeenCalledExactlyOnceWith(cwd, {
+        forceReload: true,
+      });
+      expect(loadCliConfig).toHaveBeenLastCalledWith(
+        expect.objectContaining({ model: { name: 'gemma4:e4b' } }),
+        id,
+        mockArgv,
+        { cwd, loadedSettings: snapshot },
+      );
+      expect(models).toHaveBeenLastCalledWith(mockConfig, snapshot);
+      expect(mockConfig.refreshAuth).toHaveBeenCalledWith(
+        AuthType.OLLAMA,
+        undefined,
+        undefined,
+        undefined,
+      );
+    } finally {
+      await manager.dispose();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([false, true])(
+    'preserves owner remote-host opt-in=%s while ignoring the opposite workspace value',
+    async (ownerOptIn) => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gemmo-acp-owner-'));
+      vi.stubEnv('GEMMO_HOME', path.join(root, 'owner'));
+      vi.stubEnv('GEMMO_OLLAMA_HOST', '');
+      vi.stubEnv('OLLAMA_HOST', '');
+      const snapshot = new LoadedSettings(
+        settingsFile(path.join(root, 'system.json')),
+        settingsFile(path.join(root, 'defaults.json')),
+        settingsFile(path.join(root, 'user.json'), {
+          ollama: { allowRemoteHost: ownerOptIn },
+        }),
+        settingsFile(path.join(root, 'workspace.json'), {
+          ollama: {
+            endpoint: 'http://192.0.2.7:11434',
+            allowRemoteHost: !ownerOptIn,
+          },
+        }),
+        true,
+      );
+      const { loadCliConfig: actualLoad } = await vi.importActual<
+        typeof import('../config/config.js')
+      >('../config/config.js');
+      vi.mocked(loadCliConfig).mockImplementationOnce(actualLoad);
+      let config: Config | undefined;
+      try {
+        config = await manager.newSessionConfig(
+          'owner-check',
+          root,
+          [],
+          snapshot,
+        );
+        const settings = config.getOllamaSettings();
+        expect(settings.allowRemoteHost).toBe(ownerOptIn);
+        if (ownerOptIn)
+          expect(
+            resolveOllamaEndpoint(settings.endpoint, settings.allowRemoteHost)
+              .isLoopback,
+          ).toBe(false);
+        else
+          expect(() =>
+            resolveOllamaEndpoint(settings.endpoint, settings.allowRemoteHost),
+          ).toThrow(/non-local/);
+      } finally {
+        await config?.dispose();
+        await fs.rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('should create a new session', async () => {
     vi.useFakeTimers();
@@ -348,7 +510,7 @@ describe('AcpSessionManager', () => {
       }),
       'test-session-id',
       mockArgv,
-      { cwd: '/tmp' },
+      { cwd: '/tmp', loadedSettings: expect.anything() },
     );
   });
 
