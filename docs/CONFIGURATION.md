@@ -127,6 +127,14 @@ accepted, but host install/build is always skipped. Custom files and image names
 remain available through `--dockerfile`/`--image`; `BUILD_SANDBOX_FLAGS` accepts
 quoted arguments without executing a shell. Builds never prune shared images.
 
+When `BUILD_SANDBOX` is explicitly enabled for a source CLI launch, Gemmo
+locates the source checkout from its root manifest and build script. Checkout
+and custom Dockerfile paths are passed literally with an explicit working
+directory, so spaces and shell metacharacters do not become commands. Installed
+packages omit the build script; build the image from source instead. Podman
+session auth uses a private per-run empty file that is removed on exit or
+failure.
+
 The image includes Bash, Git, Python, ripgrep, curl, jq, less, procps, rsync,
 unzip and the `socat` Ollama bridge. It omits C/C++ compilers, make, GitHub CLI
 and extra network diagnostics. Projects needing additional tools can extend the

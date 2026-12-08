@@ -7,6 +7,7 @@
 import {
   exec,
   execFile,
+  execFileSync,
   execSync,
   spawn,
   spawnSync,
@@ -53,6 +54,36 @@ import {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Gemmo: identify a source checkout by its root manifest, not directory names. */
+function findSandboxBuildRoot(entryPath: string): string | undefined {
+  if (!entryPath) return undefined;
+  let directory = path.dirname(entryPath);
+  while (true) {
+    const manifestPath = path.join(directory, 'package.json');
+    if (fs.existsSync(manifestPath)) {
+      try {
+        const manifest: unknown = JSON.parse(
+          fs.readFileSync(manifestPath, 'utf8'),
+        );
+        if (isRecord(manifest) && manifest['name'] === 'gemmo') {
+          // Installed packages omit the build script. Do not select an ancestor
+          // checkout when the CLI belongs to an installed Gemmo package.
+          return fs.existsSync(
+            path.join(directory, 'scripts', 'build_sandbox.js'),
+          )
+            ? directory
+            : undefined;
+        }
+      } catch {
+        // A non-package ancestor does not identify a buildable checkout.
+      }
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
 }
 
 const execAsync = promisify(exec);
@@ -461,40 +492,31 @@ export async function start_sandbox(
     const workdir = path.resolve(process.cwd());
     const containerWorkdir = getContainerPath(workdir);
 
-    // if BUILD_SANDBOX is set, then call scripts/build_sandbox.js under gemini-cli repo
-    //
-    // note this can only be done with binary linked from gemini-cli repo
+    // Gemmo: source-only image builds pass paths as arguments, never shell text.
     if (process.env['BUILD_SANDBOX']) {
-      if (!gcPath.includes('gemini-cli/packages/')) {
+      const sourceRoot = findSandboxBuildRoot(gcPath);
+      if (!sourceRoot) {
         throw new FatalSandboxError(
-          // Gemmo: the binary is `gemmo` (upstream: gemini).
           'Cannot build sandbox using installed gemmo binary; ' +
-            'run `npm link ./packages/cli` under gemini-cli repo to switch to linked binary.',
-        );
-      } else {
-        debugLogger.log('building sandbox ...');
-        const gcRoot = gcPath.split('/packages/')[0];
-        // if project folder has sandbox.Dockerfile under project settings folder, use that
-        let buildArgs = '';
-        const projectSandboxDockerfile = path.join(
-          GEMINI_DIR,
-          'sandbox.Dockerfile',
-        );
-        if (isCustomProjectSandbox) {
-          debugLogger.log(`using ${projectSandboxDockerfile} for sandbox`);
-          buildArgs += `-f ${path.resolve(projectSandboxDockerfile)} -i ${image}`;
-        }
-        execSync(
-          `cd ${gcRoot} && node scripts/build_sandbox.js -s ${buildArgs}`,
-          {
-            stdio: 'inherit',
-            env: {
-              ...process.env,
-              GEMINI_SANDBOX: command, // in case sandbox is enabled via flags (see config.ts under cli package)
-            },
-          },
+            'run `npm run build:sandbox` from a Gemmo source checkout.',
         );
       }
+      debugLogger.log('building sandbox ...');
+      const buildArgs = [
+        path.join(sourceRoot, 'scripts', 'build_sandbox.js'),
+        '-s',
+      ];
+      if (isCustomProjectSandbox) {
+        debugLogger.log(`using ${projectSandboxDockerfile} for sandbox`);
+        buildArgs.push('-f', path.resolve(projectSandboxDockerfile));
+      }
+      buildArgs.push('-i', image);
+      execFileSync(process.execPath, buildArgs, {
+        cwd: sourceRoot,
+        stdio: 'inherit',
+        shell: false,
+        env: { ...process.env, GEMINI_SANDBOX: command },
+      });
     }
 
     // stop if image is missing
@@ -906,10 +928,15 @@ export async function start_sandbox(
     // set SANDBOX as container name
     args.push('--env', `SANDBOX=${containerName}`);
 
-    // for podman only, use empty --authfile to skip unnecessary auth refresh overhead
+    // Gemmo: keep the empty auth file private to this run and out of shared /tmp.
+    // Exclusive creation refuses pre-existing files/symlinks; cleanup owns its dir.
     if (command === 'podman') {
-      const emptyAuthFilePath = path.join(os.tmpdir(), 'empty_auth.json');
-      fs.writeFileSync(emptyAuthFilePath, '{}', 'utf-8');
+      const emptyAuthFilePath = path.join(sandboxTmpDir, 'podman-auth.json');
+      fs.writeFileSync(emptyAuthFilePath, '{}', {
+        encoding: 'utf8',
+        mode: 0o600,
+        flag: 'wx',
+      });
       args.push('--authfile', emptyAuthFilePath);
     }
 

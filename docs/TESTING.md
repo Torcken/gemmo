@@ -86,6 +86,12 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
+- private Podman auth files, symlink refusal, concurrent-session cleanup and
+  literal source-build paths — `sandboxSecurity.test.ts`, using real filesystem
+  fixtures and a harmless build script without a container daemon. Native Git
+  and system grep option-like patterns, file filters and match limits are
+  exercised by `grep.fallback.test.ts`; the configured fallback also runs
+  through the compiled CLI in `e2e/review-hardening.e2e.test.ts`.
 - delayed pipeline input, UTF-8 bounds, private large-input sandbox replay and
   early child exit — `readStdin.test.ts`, `sandboxProcess.test.ts` and
   `sandbox.test.ts`. `cleanup.test.ts` checks fixed signal deadlines; compiled

@@ -21,6 +21,54 @@ afterEach(async () => {
   await env.cleanup();
 });
 
+// S-10: exercise the configured fallback tool through the compiled CLI as well
+// as the native Git/grep regressions; option-like patterns remain search data.
+it('preserves option-like patterns and filters in the configured grep fallback', async () => {
+  // Owner settings select the fallback independently of workspace trust.
+  fs.mkdirSync(path.join(env.home, '.gemmo'), { recursive: true });
+  fs.writeFileSync(
+    path.join(env.home, '.gemmo', 'settings.json'),
+    JSON.stringify({ tools: { useRipgrep: false } }),
+  );
+  env.write('--fixture.txt', 'literal --help marker\nliteral --help marker\n');
+  env.write('excluded.txt', 'literal --help marker\n');
+  env.mock.enqueueChat(
+    {
+      frames: [
+        toolCallFrame({
+          name: 'grep_search',
+          args: {
+            pattern: '--help',
+            include_pattern: '--fixture.txt',
+            max_matches_per_file: 1,
+          },
+        }),
+        doneFrame(),
+      ],
+    },
+    { frames: [textFrame('Found the literal pattern.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '-p',
+    'Find the literal --help marker in --fixture.txt.',
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  const requests = env.mock.chatRequests();
+  expect(requests.length).toBeGreaterThanOrEqual(2);
+  const body = requests[1].body as {
+    messages: Array<{ role: string; content?: string }>;
+  };
+  const results = body.messages
+    .filter(({ role }) => role === 'tool')
+    .map(({ content }) => content)
+    .join('\n');
+  expect(results).toContain('File: --fixture.txt');
+  expect(results).toContain('L1: literal --help marker');
+  expect(results).not.toContain('L2:');
+  expect(results).not.toContain('File: excluded.txt');
+});
+
 it.each(['autocoder:latest', 'auto:custom', 'gemini-coder:latest'])(
   'uses the explicitly selected verified Ollama tag %s',
   async (model) => {

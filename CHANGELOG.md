@@ -19,6 +19,12 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Podman sandbox sessions create their empty auth file exclusively inside the
+  private per-session directory and remove it on exit or failure. Source sandbox
+  builds use the current Node executable with literal arguments and an explicit
+  working directory; checkout detection no longer depends on a `gemini-cli`
+  directory name. Git and system grep fallbacks pass regex patterns explicitly,
+  so patterns beginning with `-` cannot become command options.
 - Piped input waits for EOF instead of silently dropping a slow producer's
   output after 500 ms. Sandbox relaunch replays bounded UTF-8 input through a
   private stdin pipe rather than process arguments; ACP keeps its live input

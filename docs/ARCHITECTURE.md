@@ -62,6 +62,13 @@ Built-in remote Git operations validate HTTPS hosts before spawning a child and
 use controlled Git configuration; arbitrary approved child processes still need
 the policy/sandbox boundary because the TCP guard is process-local.
 
+Podman runtime auth uses an exclusively created 0600 file inside the existing
+0700 per-session directory, removed after normal exit, failure or spawn errors.
+Source sandbox builds identify the root Gemmo manifest and build script from the
+CLI entry path, stop at installed package roots without the script, and invoke
+Node with an argument array and explicit cwd. Git/system grep fallback patterns
+are passed with `-e`; path filters remain separated from options.
+
 ## Key invariants
 
 For each new prompt, `core/src/utils/taskProjectContext.ts` can suggest nearest

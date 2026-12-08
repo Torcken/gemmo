@@ -447,6 +447,8 @@ class GrepToolInvocation extends BaseToolInvocation<
           '-n',
           '-E',
           '--ignore-case',
+          // Gemmo: even patterns that look like options are literal regex input.
+          '-e',
           pattern,
         ];
         if (max_matches_per_file) {
@@ -525,8 +527,8 @@ class GrepToolInvocation extends BaseToolInvocation<
         if (include_pattern) {
           grepArgs.push(`--include=${include_pattern}`);
         }
-        grepArgs.push(pattern);
-        grepArgs.push('.');
+        // Gemmo: terminate options independently of the untrusted pattern.
+        grepArgs.push('-e', pattern, '--', '.');
 
         const results: GrepMatch[] = [];
         try {
