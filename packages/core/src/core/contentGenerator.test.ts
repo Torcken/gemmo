@@ -84,6 +84,56 @@ describe('createContentGeneratorConfig', () => {
 });
 
 describe('createContentGenerator', () => {
+  it.each([
+    'autocoder:latest',
+    'auto:custom',
+    'flash:custom',
+    'gemini-coder:latest',
+    'gemma-coder:latest',
+    'models/my-coder:latest',
+    'registry:5000/auto:latest',
+  ])(
+    'preserves active local tag %s through factory and request alias resolution',
+    async (active) => {
+      const gen = inner(
+        await createContentGenerator(
+          {},
+          makeConfig({ getModel: () => active }),
+        ),
+      );
+      expect(gen).toBeInstanceOf(OllamaContentGenerator);
+      expect(
+        (gen as OllamaContentGenerator).resolveModelName(
+          'gemini-3-pro-preview',
+        ),
+      ).toBe(active);
+    },
+  );
+
+  it.each([
+    'auto',
+    'pro',
+    'flash',
+    'flash-lite',
+    'gemini-3.1-pro',
+    'auto-gemini-3',
+    'gemma-4-31b-it',
+    'models/gemini-3.1-pro',
+  ])(
+    'uses the configured Gemma tag for retained alias %s at both boundaries',
+    async (active) => {
+      const gen = inner(
+        await createContentGenerator(
+          {},
+          makeConfig({ getModel: () => active }),
+        ),
+      );
+      expect((gen as OllamaContentGenerator).resolveModelName('auto')).toBe(
+        'gemma4:12b',
+      );
+    },
+  );
+
   it('builds the Ollama generator wrapped in logging', async () => {
     const gen = await createContentGenerator(
       { authType: AuthType.OLLAMA },

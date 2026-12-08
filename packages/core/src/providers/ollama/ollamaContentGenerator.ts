@@ -73,6 +73,7 @@ import type {
   OllamaChatResponse,
   OllamaTagModel,
 } from './wireTypes.js';
+import { resolveOllamaModelName } from './modelAliases.js';
 
 /** Metadata accepted for one immutable digest reported by the trusted daemon. */
 interface VerifiedModel {
@@ -105,10 +106,6 @@ export interface OllamaGeneratorSettings {
   /** Base backoff in ms; doubled per attempt. */
   retryBaseDelayMs?: number;
 }
-
-/** Prefixes upstream uses for internal model ids and aliases. */
-const UPSTREAM_MODEL_ALIAS =
-  /^(?:gemini-|auto-gemini-|gemma-|models\/)|^(?:auto|pro|flash|flash-lite)$/i;
 
 /** Clamp for the learned estimate->actual token ratio. */
 const CALIBRATION_MIN = 0.5;
@@ -386,11 +383,7 @@ export class OllamaContentGenerator implements ContentGenerator {
    * Maps the requested model name onto an Ollama tag (see file overview).
    */
   resolveModelName(requested: string | undefined): string {
-    const name = (requested ?? '').trim();
-    if (!name || UPSTREAM_MODEL_ALIAS.test(name)) {
-      return this.settings.getActiveModel();
-    }
-    return name;
+    return resolveOllamaModelName(requested, this.settings.getActiveModel());
   }
 
   /**

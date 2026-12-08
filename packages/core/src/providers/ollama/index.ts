@@ -15,6 +15,7 @@ export * from './endpoint.js';
 export * from './client.js';
 export * from './wireTypes.js';
 export * from './modelPolicy.js';
+export { resolveOllamaModelName } from './modelAliases.js';
 export * from './modelDiscovery.js';
 export * from './settings.js';
 export {

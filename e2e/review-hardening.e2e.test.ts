@@ -21,6 +21,140 @@ afterEach(async () => {
   await env.cleanup();
 });
 
+it.each(['autocoder:latest', 'auto:custom', 'gemini-coder:latest'])(
+  'uses the explicitly selected verified Ollama tag %s',
+  async (model) => {
+    env.mock.setModel({
+      name: model,
+      family: 'gemma4',
+      capabilities: ['tools'],
+    });
+    const result = await env.run([
+      '--skip-trust',
+      '--model',
+      model,
+      '-p',
+      'hello',
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(env.mock.chatRequests().length).toBeGreaterThan(0);
+    for (const request of env.mock.chatRequests())
+      expect(request.body).toMatchObject({ model });
+  },
+);
+
+it('executes distinct colliding-ID calls, suppresses replays and correlates all results', async () => {
+  const first = toolCallFrame(
+    {
+      id: 'collision',
+      name: 'write_file',
+      args: { file_path: 'first.txt', content: 'first' },
+    },
+    {
+      id: 'collision',
+      name: 'write_file',
+      args: { file_path: 'second.txt', content: 'second' },
+    },
+  );
+  env.mock.enqueueChat(
+    {
+      frames: [
+        first,
+        toolCallFrame({
+          id: 'collision',
+          name: 'write_file',
+          args: { file_path: 'third.txt', content: 'third' },
+        }),
+        toolCallFrame({
+          id: '../unsafe\u001b[31m',
+          name: 'write_file',
+          args: { file_path: 'fourth.txt', content: 'fourth' },
+        }),
+        first,
+        doneFrame(),
+      ],
+    },
+    { frames: [textFrame('All four complete.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '--approval-mode',
+    'auto_edit',
+    '--output-format',
+    'stream-json',
+    '-p',
+    'Create the four files.',
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  for (const name of ['first', 'second', 'third', 'fourth'])
+    expect(env.read(`${name}.txt`)).toBe(name);
+  const events = result.stdout
+    .trim()
+    .split('\n')
+    .map(
+      (line: string) => JSON.parse(line) as { type: string; tool_id?: string },
+    );
+  const uses = events.filter((event) => event.type === 'tool_use');
+  const results = events.filter((event) => event.type === 'tool_result');
+  expect(uses).toHaveLength(4);
+  expect(new Set(uses.map((event) => event.tool_id)).size).toBe(4);
+  for (const event of uses)
+    expect(event.tool_id).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
+  expect(results.map((event) => event.tool_id).sort()).toEqual(
+    uses.map((event) => event.tool_id).sort(),
+  );
+  const body = env.mock.chatRequests()[1].body as {
+    messages: Array<{
+      role: string;
+      tool_calls?: Array<{ id: string }>;
+      tool_call_id?: string;
+    }>;
+  };
+  const callIds = body.messages.flatMap(
+    (message) => message.tool_calls?.map((call) => call.id) ?? [],
+  );
+  const resultIds = body.messages
+    .filter((message) => message.role === 'tool')
+    .map((message) => message.tool_call_id);
+  expect(callIds).toHaveLength(4);
+  expect(resultIds.sort()).toEqual(callIds.sort());
+});
+
+it('refuses oversized complete NDJSON frames without leaking content or retrying', async () => {
+  const canary = 'oversized-frame-content-canary';
+  env.mock.enqueueChat({
+    frames: [textFrame(canary + 'x'.repeat(16 * 1024 * 1024)), doneFrame()],
+  });
+  const result = await env.run(['--skip-trust', '-p', 'hello']);
+  expect(result.code, (result.stderr + result.stdout).slice(0, 2000)).toBe(1);
+  expect(env.mock.chatRequests()).toHaveLength(1);
+  expect(result.stdout + result.stderr).not.toContain(canary);
+  expect(result.stdout + result.stderr).toMatch(
+    /line exceeded|invalid.response|malformed|INVALID_RESPONSE/i,
+  );
+});
+
+it.each([
+  ['--skip-trust', '-p', 'hello'],
+  ['doctor', '--json'],
+])(
+  'does not disclose malformed endpoint credentials with args %j',
+  async (...args) => {
+    const result = await env.run(args, {
+      env: {
+        GEMMO_OLLAMA_HOST:
+          'http://private-user:endpoint-credential-canary@[bad',
+      },
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stdout + result.stderr).not.toContain(
+      'endpoint-credential-canary',
+    );
+    expect(result.stdout + result.stderr).not.toContain('private-user');
+    expect(env.mock.chatRequests()).toHaveLength(0);
+  },
+);
+
 it.each(['non-Gemma', 'cloud', 'Gemma-upgrade'])(
   'revalidates a model tag replaced during a live session: %s',
   async (replacement) => {

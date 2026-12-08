@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseNdjsonStream } from './ndjson.js';
 import { OllamaErrorKind } from './errors.js';
 
@@ -21,6 +21,93 @@ async function collect(gen: AsyncIterable<unknown>): Promise<unknown[]> {
 }
 
 describe('parseNdjsonStream', () => {
+  it.each([
+    ['{"text":"oversized-secret-canary"}\n'],
+    ['{"text":"oversized-', 'secret-canary"}\n'],
+    ['{"text":"oversized-secret-canary"}'],
+    [' '.repeat(21) + '\n'],
+    ['{"ok":1}\n' + '{"text":"oversized-secret-canary"}\n{"ok":2}\n'],
+  ])(
+    'enforces the cap before parsing a complete or partial line: %j',
+    async (...parts) => {
+      await expect(
+        collect(parseNdjsonStream(chunks(...parts), 20)),
+      ).rejects.toMatchObject({ kind: OllamaErrorKind.INVALID_RESPONSE });
+    },
+  );
+
+  it('accepts lines exactly at the limit and resets the count for the next line', async () => {
+    const line = '{"x":1}';
+    expect(
+      await collect(parseNdjsonStream(chunks(line, '\n', line), line.length)),
+    ).toEqual([{ x: 1 }, { x: 1 }]);
+  });
+
+  it('counts UTF-16 code units through split UTF-8 bytes and decoder flushing', async () => {
+    const line = '"🐐"';
+    const bytes = enc.encode(line);
+    expect(
+      await collect(
+        parseNdjsonStream(
+          chunks(...Array.from(bytes, (b) => Uint8Array.of(b))),
+          line.length,
+        ),
+      ),
+    ).toEqual(['🐐']);
+    // The final dangling UTF-8 sequence adds a replacement character at EOF.
+    await expect(
+      collect(
+        parseNdjsonStream(
+          chunks(enc.encode(' '.repeat(4)), Uint8Array.of(0xc3)),
+          4,
+        ),
+      ),
+    ).rejects.toMatchObject({ kind: OllamaErrorKind.INVALID_RESPONSE });
+  });
+
+  it('scans only newly decoded text for a long fragmented line', async () => {
+    const line = JSON.stringify({ text: 'a'.repeat(4096) });
+    const original = String.prototype.indexOf;
+    let scanned = 0;
+    const scan = vi
+      .spyOn(String.prototype, 'indexOf')
+      .mockImplementation(function (this: string, search, position) {
+        if (search === '\n') scanned += this.length - (position ?? 0);
+        return original.call(this, search, position);
+      });
+    let result;
+    try {
+      const bytes = Array.from(enc.encode(line), (byte) => Uint8Array.of(byte));
+      result = await collect(parseNdjsonStream(chunks(...bytes, '\n')));
+    } finally {
+      scan.mockRestore();
+    }
+    expect(result).toEqual([{ text: 'a'.repeat(4096) }]);
+    expect(scanned).toBeLessThanOrEqual(line.length + 1);
+  });
+
+  it('stops consuming the source after an oversized complete frame', async () => {
+    let closed = false;
+    let readLater = false;
+    async function* source() {
+      try {
+        yield enc.encode('{"secret":"' + 'x'.repeat(40) + '"}\n');
+        readLater = true;
+        yield enc.encode('{"later":1}\n');
+      } finally {
+        closed = true;
+      }
+    }
+    await expect(
+      collect(parseNdjsonStream(source(), 20)),
+    ).rejects.toMatchObject({
+      kind: OllamaErrorKind.INVALID_RESPONSE,
+      retryable: false,
+    });
+    expect(closed).toBe(true);
+    expect(readLater).toBe(false);
+  });
+
   it('parses several objects arriving in one chunk', async () => {
     expect(
       await collect(parseNdjsonStream(chunks('{"a":1}\n{"a":2}\n'))),

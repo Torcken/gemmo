@@ -36,6 +36,41 @@ describe('isLoopbackHostname', () => {
 });
 
 describe('resolveOllamaEndpoint', () => {
+  it.each([
+    ['http://127.0.0.1:80', 'http://127.0.0.1'],
+    ['localhost:00080/api/chat?x=1', 'http://localhost'],
+    ['http://[::1]:80/', 'http://[::1]'],
+    ['HTTP://0.0.0.0:80/', 'http://127.0.0.1'],
+    ['http://[::]:80/', 'http://[::1]'],
+    ['http://localhost:80\t/path', 'http://localhost'],
+    ['https://localhost:443/', 'https://localhost'],
+    ['http://localhost/path:80', 'http://localhost:11434'],
+    ['http://localhost?port=:80', 'http://localhost:11434'],
+  ])('preserves endpoint port semantics for %s', (raw, expected) => {
+    expect(resolveOllamaEndpoint(raw).baseUrl).toBe(expected);
+  });
+
+  it.each([
+    'http://private-user:credential-canary@[bad',
+    'private-user:credential-canary@[bad',
+    'https://private-user:credential-canary@localhost:999999',
+    'http://localhost:bad/path?token=credential-canary',
+    'http://private-user:credential-canary@localhost',
+  ])(
+    'does not disclose malformed or credential-bearing endpoints: %s',
+    (raw) => {
+      try {
+        resolveOllamaEndpoint(raw);
+        expect.fail('Endpoint should be refused');
+      } catch (error) {
+        expect(error).toBeInstanceOf(OllamaError);
+        expect(String(error)).not.toContain('credential-canary');
+        expect(String(error)).not.toContain('private-user');
+        expect((error as Error).cause).toBeUndefined();
+      }
+    },
+  );
+
   it('defaults to the documented local endpoint', () => {
     expect(resolveOllamaEndpoint(undefined)).toEqual({
       baseUrl: 'http://127.0.0.1:11434',

@@ -39,7 +39,7 @@ import {
   ASK_USER_TOOL_NAME,
   getVersion,
   coreEvents,
-  GEMINI_MODEL_ALIAS_AUTO,
+  resolveOllamaModelName,
   DEFAULT_GEMMA4_MODEL,
   getAdminErrorMessage,
   isHeadlessMode,
@@ -907,12 +907,7 @@ export async function loadCliConfig(
       ? undefined
       : String(rawModel ?? '').trim() || '';
 
-  const resolvedModel =
-    !specifiedModel ||
-    specifiedModel === GEMINI_MODEL_ALIAS_AUTO ||
-    /^(gemini-|auto-)/i.test(specifiedModel)
-      ? defaultModel
-      : specifiedModel;
+  const resolvedModel = resolveOllamaModelName(specifiedModel, defaultModel);
   const sandboxConfig = await loadSandboxConfig(settings, argv);
   if (sandboxConfig) {
     const existingPaths = sandboxConfig.allowedPaths || [];

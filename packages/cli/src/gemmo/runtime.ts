@@ -20,6 +20,7 @@ import {
   DEFAULT_GEMMA4_MODEL,
   OllamaClient,
   resolveOllamaSettings,
+  resolveOllamaModelName,
   type OllamaSettings,
 } from '@gemmo/core';
 import type { LoadedSettings } from '../config/settings.js';
@@ -55,18 +56,16 @@ export function resolveRuntime(
 
   const envModel = process.env['GEMMO_MODEL'];
   const configured = merged.model?.name;
-  const isUpstreamAlias = (m?: string) =>
-    !m || m === 'auto' || /^(gemini-|auto-)/i.test(m);
-  let model = DEFAULT_GEMMA4_MODEL;
+  const model = resolveOllamaModelName(
+    modelFlag || envModel || configured,
+    DEFAULT_GEMMA4_MODEL,
+  );
   let modelSource: GemmoRuntime['modelSource'] = 'default';
   if (modelFlag) {
-    model = modelFlag;
     modelSource = '--model';
   } else if (envModel) {
-    model = envModel;
     modelSource = 'GEMMO_MODEL';
-  } else if (!isUpstreamAlias(configured)) {
-    model = configured!;
+  } else if (resolveOllamaModelName(configured, '')) {
     modelSource = 'settings';
   }
 

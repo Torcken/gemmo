@@ -105,22 +105,25 @@ export class OllamaError extends Error {
   readonly status?: number;
   /** One-line remediation advice suitable for CLI output. */
   readonly remediation: string;
+  /** Producers may disable retries for deterministic resource-bound failures. */
+  private readonly retryDisabled: boolean;
 
   constructor(
     kind: OllamaErrorKind,
     message: string,
-    options: { status?: number; cause?: unknown } = {},
+    options: { status?: number; cause?: unknown; retryable?: false } = {},
   ) {
     super(message, { cause: options.cause });
     this.name = 'OllamaError';
     this.kind = kind;
     this.status = options.status;
     this.remediation = REMEDIATION[kind];
+    this.retryDisabled = options.retryable === false;
   }
 
   /** Whether an identical inference request may reasonably succeed later. */
   get retryable(): boolean {
-    return RETRYABLE_KINDS.has(this.kind);
+    return !this.retryDisabled && RETRYABLE_KINDS.has(this.kind);
   }
 }
 

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FinishReason, Type, type Content } from '@google/genai';
 import {
   MALFORMED_ARGS_MARKER,
@@ -277,6 +277,143 @@ describe('generation config mapping', () => {
 });
 
 describe('response conversion', () => {
+  it('preserves distinct calls sharing one daemon ID and matches rewritten tool results', () => {
+    const ids = createToolCallIdAllocator();
+    const seen = new Set<string>();
+    const first = frameToResponse(
+      {
+        message: {
+          content: '',
+          tool_calls: [
+            {
+              id: 'same',
+              function: { name: 'read_file', arguments: { path: 'a' } },
+            },
+            {
+              id: 'same',
+              function: { name: 'read_file', arguments: { path: 'b' } },
+            },
+            {
+              id: 'same',
+              function: { name: 'list_directory', arguments: { path: 'b' } },
+            },
+          ],
+        },
+        done: false,
+      },
+      ids,
+      seen,
+    );
+    const calls = first.functionCalls ?? [];
+    expect(calls).toHaveLength(3);
+    expect(new Set(calls.map((call) => call.id)).size).toBe(3);
+    const history = toOllamaMessages([
+      { role: 'model', parts: calls.map((functionCall) => ({ functionCall })) },
+      {
+        role: 'user',
+        parts: calls.map((call) => ({
+          functionResponse: {
+            id: call.id,
+            name: call.name,
+            response: { output: 'ok' },
+          },
+        })),
+      },
+    ]);
+    expect(history[0].tool_calls?.map((call) => call.id)).toEqual(
+      calls.map((call) => call.id),
+    );
+    expect(history.slice(1).map((message) => message.tool_call_id)).toEqual(
+      calls.map((call) => call.id),
+    );
+    const second = frameToResponse(
+      {
+        message: {
+          content: '',
+          tool_calls: [
+            {
+              id: 'same',
+              function: { name: 'read_file', arguments: { path: 'c' } },
+            },
+          ],
+        },
+        done: false,
+      },
+      ids,
+      seen,
+    );
+    expect(second.functionCalls).toHaveLength(1);
+    expect(calls.map((call) => call.id)).not.toContain(
+      second.functionCalls?.[0].id,
+    );
+  });
+
+  it('preserves repeated occurrences within a frame and distinct indexes, but drops exact later replays', () => {
+    const ids = createToolCallIdAllocator();
+    const seen = new Set<string>();
+    const call = {
+      id: 'repeat',
+      function: { name: 'read_file', arguments: { b: 2, a: 1 } },
+    };
+    expect(
+      frameToResponse(
+        { message: { content: '', tool_calls: [call, call] }, done: false },
+        ids,
+        seen,
+      ).functionCalls,
+    ).toHaveLength(2);
+    expect(
+      frameToResponse(
+        {
+          message: {
+            content: '',
+            tool_calls: [
+              {
+                ...call,
+                function: { ...call.function, arguments: { a: 1, b: 2 } },
+              },
+            ],
+          },
+          done: false,
+        },
+        ids,
+        seen,
+      ).functionCalls ?? [],
+    ).toHaveLength(0);
+    expect(
+      frameToResponse(
+        {
+          message: {
+            content: '',
+            tool_calls: [{ ...call, function: { ...call.function, index: 1 } }],
+          },
+          done: false,
+        },
+        ids,
+        seen,
+      ).functionCalls,
+    ).toHaveLength(1);
+  });
+
+  it('never deduplicates calls that have no daemon ID', () => {
+    const ids = createToolCallIdAllocator();
+    const seen = new Set<string>();
+    const call = { function: { name: 'read_file', arguments: { path: 'a' } } };
+    const first = frameToResponse(
+      { message: { content: '', tool_calls: [call] }, done: false },
+      ids,
+      seen,
+    );
+    const second = frameToResponse(
+      { message: { content: '', tool_calls: [call] }, done: false },
+      ids,
+      seen,
+    );
+    expect(first.functionCalls).toHaveLength(1);
+    expect(second.functionCalls).toHaveLength(1);
+    expect(first.functionCalls?.[0].id).not.toBe(second.functionCalls?.[0].id);
+  });
+
   it('builds text, thought and function-call parts with usage on the final frame', () => {
     const r = frameToResponse(
       {
@@ -346,6 +483,47 @@ describe('response conversion', () => {
 });
 
 describe('tool call validation (untrusted model output)', () => {
+  it('generates different response IDs even with an unchanged clock', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(123);
+    try {
+      const generated = Array.from({ length: 10 }, () =>
+        createToolCallIdAllocator().next(),
+      );
+      expect(new Set(generated).size).toBe(10);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each([
+    '../call',
+    '<tool>',
+    'x\ncontrol',
+    '\u001b[31m',
+    '',
+    'x'.repeat(129),
+  ])('replaces unsafe daemon id %j with a bounded safe unique id', (id) => {
+    const allocator = createToolCallIdAllocator('bad/prefix');
+    const first = toFunctionCall(
+      { id, function: { name: 'read_file', arguments: {} } },
+      allocator,
+    );
+    const second = toFunctionCall(
+      { id, function: { name: 'read_file', arguments: {} } },
+      allocator,
+    );
+    expect(first.id).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it('avoids collisions between reserved daemon IDs and generated IDs', () => {
+    const allocator = createToolCallIdAllocator();
+    const first = allocator.next();
+    const reserved = first.replace(/_0$/, '_1');
+    expect(allocator.next(reserved)).toBe(reserved);
+    expect(new Set([first, reserved, allocator.next()]).size).toBe(3);
+  });
+
   const ids = createToolCallIdAllocator('t');
 
   it('accepts object arguments and assigns ids when missing', () => {

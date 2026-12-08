@@ -64,6 +64,8 @@ import type {
   OllamaResponseToolCall,
   OllamaToolDefinition,
 } from './wireTypes.js';
+import { randomUUID } from 'node:crypto';
+import stableStringify from 'json-stable-stringify';
 
 /**
  * Reserved argument key placed on a function call whose arguments could not
@@ -75,6 +77,8 @@ export const MALFORMED_ARGS_MARKER = '__gemmo_malformed_arguments__';
 
 /** Tool names the model may legitimately emit (Gemini's own constraint). */
 const TOOL_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_.:-]{0,127}$/;
+/** IDs cross history, UI and tool-result boundaries; exclude controls/markup. */
+const TOOL_CALL_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 // ---------------------------------------------------------------------------
 // Request direction: Gemini -> Ollama
@@ -442,8 +446,8 @@ export function toOllamaFormat(
 
 /** Mutable per-request state used while converting a stream. */
 export interface ToolCallIdAllocator {
-  /** Returns a stable unique id for the n-th tool call of this response. */
-  next(): string;
+  /** Reserve a safe unused daemon ID, or allocate a fresh response-scoped ID. */
+  next(candidate?: string): string;
 }
 
 /** Creates an id allocator scoped to one model response. */
@@ -451,8 +455,21 @@ export function createToolCallIdAllocator(
   prefix = 'ollama',
 ): ToolCallIdAllocator {
   let n = 0;
-  const salt = Date.now().toString(36);
-  return { next: () => `${prefix}_${salt}_${n++}` };
+  const salt = randomUUID();
+  const safePrefix = prefix.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40);
+  const used = new Set<string>();
+  return {
+    next: (candidate) => {
+      let id = candidate;
+      if (!id || !TOOL_CALL_ID_PATTERN.test(id) || used.has(id)) {
+        do {
+          id = `${safePrefix}_${salt}_${n++}`;
+        } while (used.has(id));
+      }
+      used.add(id);
+      return id;
+    },
+  };
 }
 
 /**
@@ -475,7 +492,7 @@ export function toFunctionCall(
   const name = TOOL_NAME_PATTERN.test(rawName)
     ? rawName
     : `invalid_tool_name_${rawName.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 40)}`;
-  const id = call.id && call.id.length <= 128 ? call.id : ids.next();
+  const id = ids.next(call.id);
   return { id, name, args: normalizeArguments(call.function.arguments) };
 }
 
@@ -546,13 +563,14 @@ function toUsage(
  * chunks, exactly as it does for the Gemini API. `finishReason` and usage are
  * attached only to the terminal (`done: true`) frame.
  *
- * @param seenToolCallIds Ids already emitted for this response; used to drop
- *   duplicate tool calls if a daemon repeats a call across frames.
+ * @param seenToolCalls Fingerprints emitted in previous frames of this response.
+ *   A repeated daemon ID alone cannot identify a replay: names, arguments and
+ *   indexes must match too. Every occurrence within one frame is preserved.
  */
 export function frameToResponse(
   frame: OllamaChatResponse,
   ids: ToolCallIdAllocator,
-  seenToolCallIds: Set<string> = new Set(),
+  seenToolCalls: Set<string> = new Set(),
   sanitizeThinking: (delta: string) => string = (d) => d,
 ): GenerateContentResponse {
   const parts: Part[] = [];
@@ -564,12 +582,18 @@ export function frameToResponse(
   if (msg?.content) {
     parts.push({ text: msg.content });
   }
+  const frameCalls: string[] = [];
   for (const call of msg?.tool_calls ?? []) {
-    const fc = toFunctionCall(call, ids);
-    if (fc.id && seenToolCallIds.has(fc.id)) continue;
-    if (fc.id) seenToolCallIds.add(fc.id);
-    parts.push({ functionCall: fc });
+    // Without an explicit daemon ID, identical calls may be intentional. Never
+    // deduplicate those. Canonical serialization recognizes reordered JSON keys.
+    const fingerprint = call.id
+      ? stableStringify([call.id, call.function])
+      : undefined;
+    if (fingerprint && seenToolCalls.has(fingerprint)) continue;
+    parts.push({ functionCall: toFunctionCall(call, ids) });
+    if (fingerprint) frameCalls.push(fingerprint);
   }
+  for (const fingerprint of frameCalls) seenToolCalls.add(fingerprint);
 
   const candidate: Candidate = {
     index: 0,

@@ -102,7 +102,12 @@ tool. The filesystem behavior and approval checks live in `tools/write-file.ts`.
    stream stops the request before inference.
 3. **Model output is untrusted.** Tool names are syntax-checked, arguments must
    be JSON objects (malformed → marker → scheduler rejection), then the tool's
-   JSON schema validates them, then the policy engine decides.
+   JSON schema validates them, then the policy engine decides. Daemon tool IDs
+   are limited to 128 ASCII letters/digits/underscores/hyphens; unsafe or
+   colliding IDs receive unique generated replacements, shared by assistant
+   history and the corresponding tool results. Replay suppression requires a
+   matching daemon ID and function contents in a previous frame; distinct calls
+   and repeated occurrences within one frame remain separate.
 4. **Streaming correctness.** A stream that ends without `done: true` raises
    `STREAM_TRUNCATED`; transport retries happen only before any chunk was
    yielded. Invalid-content recovery (such as a thought-only response) may retry
@@ -112,6 +117,17 @@ tool. The filesystem behavior and approval checks live in `tools/write-file.ts`.
    labelled as estimates.
 
 ## Protocol mapping (summary)
+
+The CLI, diagnostic runtime, provider factory and request adapter share one
+anchored model-alias resolver. Retained upstream names select the active Gemma
+tag; explicit Ollama tags and unrelated namespaces still undergo ordinary
+metadata verification. Endpoint parsing honors explicitly configured ports,
+including HTTP `:80`, without changing loopback or owner opt-in requirements.
+Invalid endpoint errors omit raw input. NDJSON input is scanned only as new text
+arrives, with a default per-line limit of 16 × 1024 × 1024 UTF-16 code units
+checked before parsing any complete or final line, including blank lines and
+decoder flush output. Line-limit violations disable retries; other
+malformed-response recovery retains its existing error classification.
 
 See the table at the top of `providers/ollama/converter.ts` for the full mapping
 and the reasoning behind each conversion (system instruction,

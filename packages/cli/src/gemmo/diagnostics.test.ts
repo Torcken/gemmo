@@ -43,6 +43,30 @@ const byId = (r: Awaited<ReturnType<typeof runDiagnostics>>, id: string) =>
   r.checks.find((c) => c.id === id)!;
 
 describe('runDiagnostics', () => {
+  it('omits rejected endpoint credentials from both JSON data and rendered errors', async () => {
+    const raw = 'http://private-user:diagnostic-credential-canary@[bad';
+    let clientError: unknown;
+    try {
+      resolveOllamaEndpoint(raw);
+    } catch (error) {
+      clientError = error;
+    }
+    const selected = runtime();
+    selected.settings.endpoint = raw;
+    const report = await runDiagnostics({
+      runtime: selected,
+      client: undefined,
+      clientError,
+      version: 'test',
+      cwd: process.cwd(),
+    });
+    expect(byId(report, 'ollama.endpoint').status).toBe('fail');
+    for (const output of [JSON.stringify(report), renderReport(report)]) {
+      expect(output).not.toContain('diagnostic-credential-canary');
+      expect(output).not.toContain('private-user');
+    }
+  });
+
   it('reports ready with a verified installed model', async () => {
     const report = await runDiagnostics({
       runtime: runtime(),

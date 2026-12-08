@@ -327,7 +327,9 @@ function checkEndpointPolicy(input: DiagnosticsInput): DiagnosticCheck {
           ? input.clientError.remediation
           : undefined,
       data: {
-        endpoint: runtime.settings.endpoint,
+        // A rejected URL may contain credentials even when parsing failed.
+        // Only a successfully validated client's baseUrl is safe to report.
+        endpoint: '[redacted: invalid or disallowed endpoint]',
         source: runtime.endpointSource,
       },
     };

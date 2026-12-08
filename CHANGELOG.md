@@ -19,6 +19,15 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- CLI, diagnostic, factory and request model selection share anchored aliases,
+  so explicit local tags such as `autocoder:latest` remain selected. Tool-call
+  IDs are bounded and safe, collision replacements preserve distinct calls, and
+  cross-frame replay detection includes call contents. Explicit HTTP port 80 is
+  honored; malformed endpoint errors and rejected-endpoint doctor data omit
+  input credentials. NDJSON parsing scans new text once and checks every line
+  against its character limit before parsing, including complete frames and
+  decoder flushing at EOF. Line-limit violations cannot be retried into a
+  seemingly successful answer.
 - The Docker sandbox builds and installs the root bundle tarball from its
   builder stage instead of private workspace packages or host artifacts. Both
   stages pin the Node base digest; the runtime omits compilers and extra

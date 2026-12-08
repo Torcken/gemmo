@@ -86,8 +86,16 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
-- endpoint policy, credentials in URLs — `endpoint.test.ts`
-- NDJSON memory bound, malformed frames — `ndjson.test.ts`
+- endpoint policy, explicit default ports and credential-safe URL errors —
+  `endpoint.test.ts`
+- NDJSON line bounds (complete/fragmented/final lines), linear scanning, split
+  UTF-8 and malformed frames — `ndjson.test.ts`
+- safe/unique tool IDs, distinct colliding calls and exact cross-frame replays —
+  `converter.test.ts`; compiled CLI tool-result correlation in
+  `e2e/review-hardening.e2e.test.ts`
+- shared factory/request aliases preserve custom local tags —
+  `core/contentGenerator.test.ts`, `ollamaContentGenerator.test.ts` and
+  `e2e/review-hardening.e2e.test.ts`
 - misleading aliases, cloud models, other families — `modelPolicy.test.ts`
 - cached-tag replacements, digest snapshots and pre-inference retries —
   `ollamaContentGenerator.test.ts`; live-session retagging in

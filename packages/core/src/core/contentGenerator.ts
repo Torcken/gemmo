@@ -28,6 +28,7 @@ import { RecordingContentGenerator } from './recordingContentGenerator.js';
 import type { LlmRole } from '../telemetry/llmRole.js';
 import { OllamaClient } from '../providers/ollama/client.js';
 import { OllamaContentGenerator } from '../providers/ollama/ollamaContentGenerator.js';
+import { resolveOllamaModelName } from '../providers/ollama/modelAliases.js';
 import { setActiveContextWindow } from './tokenLimits.js';
 
 /**
@@ -183,12 +184,9 @@ export async function createContentGenerator(
         // The active model is normally the verified Gemma tag chosen by the
         // user. If retained upstream logic (e.g. quota fallback) ever sets a
         // Gemini name, serve the configured Gemma model instead of failing.
-        getActiveModel: () => {
-          const active = gcConfig.getModel();
-          return !active || /^(gemini-|auto)/i.test(active)
-            ? settings.model
-            : active;
-        },
+        // Gemmo: factory and request resolution share the same anchored aliases.
+        getActiveModel: () =>
+          resolveOllamaModelName(gcConfig.getModel(), settings.model),
         numCtx: settings.numCtx,
         think: settings.think,
         keepAlive: settings.keepAlive,

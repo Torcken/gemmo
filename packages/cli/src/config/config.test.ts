@@ -1933,6 +1933,24 @@ describe('loadCliConfig model selection', () => {
     expect((await load([])).getModel()).toBe('gemma4:12b');
   });
 
+  it.each([
+    'autocoder:latest',
+    'auto-coder:latest',
+    'gemini-coder:latest',
+    'gemma-coder:latest',
+    'models/my-coder:latest',
+  ])(
+    'preserves explicit local tag %s from settings, CLI and environment',
+    async (model) => {
+      expect((await load([], { model: { name: model } })).getModel()).toBe(
+        model,
+      );
+      expect((await load(['--model', model])).getModel()).toBe(model);
+      vi.stubEnv('GEMMO_MODEL', model);
+      expect((await load([])).getModel()).toBe(model);
+    },
+  );
+
   it('selects a model from settings.json', async () => {
     expect((await load([], { model: { name: 'gemma4:e4b' } })).getModel()).toBe(
       'gemma4:e4b',

@@ -90,14 +90,14 @@ export function resolveOllamaEndpoint(
   } catch {
     throw new OllamaError(
       OllamaErrorKind.ENDPOINT_NOT_ALLOWED,
-      `Invalid Ollama endpoint: ${JSON.stringify(text)}.`,
+      'Invalid Ollama endpoint. Use a valid HTTP(S) host or host:port.',
     );
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new OllamaError(
       OllamaErrorKind.ENDPOINT_NOT_ALLOWED,
-      `Unsupported Ollama endpoint scheme "${url.protocol}". Use http:// or https://.`,
+      'Unsupported Ollama endpoint scheme. Use http:// or https://.',
     );
   }
   // Credentials in the URL would end up in logs and diagnostics output.
@@ -116,8 +116,12 @@ export function resolveOllamaEndpoint(
   } else if (url.hostname === '[::]') {
     url.hostname = '[::1]';
   }
-  if (!url.port && url.protocol === 'http:' && !/:\d+$/.test(url.host)) {
-    url.port = '11434';
+  if (!url.port && url.protocol === 'http:') {
+    // WHATWG URL removes an explicit :80. Reparse with HTTPS solely to reveal
+    // that port, using the same authority/IPv6/whitespace parsing as the URL
+    // actually used. This does not change the endpoint's scheme or contact it.
+    const explicitPort = new URL(withScheme.replace(/^http:/i, 'https:')).port;
+    if (explicitPort !== '80') url.port = '11434';
   }
 
   const isLoopback = isLoopbackHostname(url.hostname);
