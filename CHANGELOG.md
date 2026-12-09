@@ -19,6 +19,12 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Bwrap arguments use exclusively created 0600 files in private per-command
+  directories, with cleanup on failure and command completion. Policy-integrity
+  approvals use private atomic writes and a cross-process lock to preserve
+  concurrent updates; malformed caches cannot be overwritten. Terminal
+  snapshots, text companions and recordings are reserved privately under the
+  session runtime directory instead of the repository working directory.
 - Session trust is established before project settings and dotenv load.
   `--skip-trust` and the legacy positive environment override grant only the
   selected canonical workspace for this process, without persisting trust or

@@ -11,6 +11,12 @@ import { Storage } from '../config/storage.js';
 import { readPolicyFiles } from './toml-loader.js';
 import { debugLogger } from '../utils/debugLogger.js';
 import { isNodeError } from '../utils/errors.js';
+import { lock } from 'proper-lockfile';
+import {
+  ensurePrivateDirectory,
+  restrictPrivateFile,
+  writePrivateFile,
+} from '../utils/privateFiles.js';
 
 export enum IntegrityStatus {
   MATCH = 'MATCH',
@@ -71,10 +77,23 @@ export class PolicyIntegrityManager {
     identifier: string,
     hash: string,
   ): Promise<void> {
-    const storedData = await this.loadIntegrityData();
-    const key = this.getIntegrityKey(scope, identifier);
-    storedData[key] = hash;
-    await this.saveIntegrityData(storedData);
+    // Gemmo: lock the stable path rather than an inode replaced by rename.
+    // realpath:false also supports the first update before the file exists.
+    const storagePath = Storage.getPolicyIntegrityStoragePath();
+    await ensurePrivateDirectory(path.dirname(storagePath));
+    await restrictPrivateFile(storagePath);
+    const release = await lock(storagePath, {
+      realpath: false,
+      retries: { retries: 50, minTimeout: 10, maxTimeout: 100 },
+    });
+    try {
+      const storedData = await this.loadIntegrityData(storagePath, true);
+      const key = this.getIntegrityKey(scope, identifier);
+      storedData[key] = hash;
+      await this.saveIntegrityData(storedData, storagePath);
+    } finally {
+      await release();
+    }
   }
 
   /**
@@ -117,35 +136,42 @@ export class PolicyIntegrityManager {
     return `${scope}:${identifier}`;
   }
 
-  private async loadIntegrityData(): Promise<StoredIntegrityData> {
-    const storagePath = Storage.getPolicyIntegrityStoragePath();
+  private async loadIntegrityData(
+    storagePath = Storage.getPolicyIntegrityStoragePath(),
+    strict = false,
+  ): Promise<StoredIntegrityData> {
+    // Gemmo: repair legacy modes and reject links before reading trust state.
+    await ensurePrivateDirectory(path.dirname(storagePath));
+    await restrictPrivateFile(storagePath);
     try {
       const content = await fs.readFile(storagePath, 'utf-8');
       const parsed: unknown = JSON.parse(content);
       if (
         typeof parsed === 'object' &&
         parsed !== null &&
+        !Array.isArray(parsed) &&
         Object.values(parsed).every((v) => typeof v === 'string')
       ) {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         return parsed as StoredIntegrityData;
       }
-      debugLogger.warn('Invalid policy integrity data format');
-      return {};
+      throw new Error('Invalid policy integrity data format');
     } catch (error) {
       if (isNodeError(error) && error.code === 'ENOENT') {
         return {};
       }
       debugLogger.error('Failed to load policy integrity data', error);
+      if (strict) throw error; // Never replace an unreadable/corrupt approval cache.
       return {};
     }
   }
 
-  private async saveIntegrityData(data: StoredIntegrityData): Promise<void> {
-    const storagePath = Storage.getPolicyIntegrityStoragePath();
+  private async saveIntegrityData(
+    data: StoredIntegrityData,
+    storagePath: string,
+  ): Promise<void> {
     try {
-      await fs.mkdir(path.dirname(storagePath), { recursive: true });
-      await fs.writeFile(storagePath, JSON.stringify(data, null, 2), 'utf-8');
+      await writePrivateFile(storagePath, JSON.stringify(data, null, 2));
     } catch (error) {
       debugLogger.error('Failed to save policy integrity data', error);
       throw error;

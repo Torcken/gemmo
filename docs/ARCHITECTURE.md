@@ -69,6 +69,14 @@ CLI entry path, stop at installed package roots without the script, and invoke
 Node with an argument array and explicit cwd. Git/system grep fallback patterns
 are passed with `-e`; path filters remain separated from options.
 
+Bwrap argument transport uses a fresh private directory and an exclusively
+created file, with directory cleanup tied to command completion. The
+policy-integrity cache holds a stable sidecar lock across loading, updating and
+atomically replacing the private cache, so separate processes retain each
+other's approvals. Ink debug exports reserve the JSON and snapshot text files
+under private project/session runtime storage before sending paths to the render
+worker; its overwrites preserve the reserved file modes.
+
 ## Key invariants
 
 For each new prompt, `core/src/utils/taskProjectContext.ts` can suggest nearest

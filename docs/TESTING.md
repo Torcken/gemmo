@@ -86,6 +86,14 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
+- private bwrap arguments and failed-staging cleanup —
+  `LinuxSandboxManager.files.test.ts`; policy-cache atomic failure recovery,
+  legacy modes, malformed caches and concurrent updates — `integrity.test.ts`.
+  `e2e/private-state.e2e.test.ts` releases eight compiled writers together and
+  verifies all approvals survive. Debug file modes, text companions and UI
+  delegation are checked by `debugExports.test.ts` and `AppContainer.test.tsx`;
+  `e2e/interactive.e2e.test.ts` drives the real Ink worker through the shortcuts
+  and checks private files outside the repository.
 - scoped launch trust, canonical aliases, explicit denials and flag-like prompt
   text — `config/sessionTrust.test.ts`; mandatory child filtering is checked in
   `environmentSanitization.test.ts`, `hookRunner.test.ts` and

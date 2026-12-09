@@ -12,6 +12,8 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // The prebuilt fork (as in upstream's test rig): plain `node-pty` is an
 // optional native build that is not installed on Windows runners.
@@ -139,6 +141,58 @@ function spawnTui(args: string[] = [], extraEnv: Record<string, string> = {}) {
 }
 
 describe('interactive UI', () => {
+  it('writes real Ink snapshots and recordings only into private runtime storage', async () => {
+    env.write(
+      '.gemmo/settings.json',
+      JSON.stringify({ ui: { terminalBuffer: true } }),
+    );
+    const tui = spawnTui();
+    await tui.waitFor(/Type your message/i);
+    const exports = () =>
+      fs
+        .readdirSync(env.home, { recursive: true, encoding: 'utf8' })
+        .filter((file) => /(?:snapshot|recording)-.*\.json$/.test(file))
+        .map((file) => path.join(env.home, file));
+    const content = (kind: string) => {
+      const file = exports().find((file) =>
+        path.basename(file).startsWith(kind),
+      );
+      return file ? fs.readFileSync(file, 'utf8') : '';
+    };
+    tui.term.write('\x1b[19~'); // F8: snapshot, including the text companion.
+    await expect
+      .poll(() => content('snapshot'), { timeout: 15_000 })
+      .not.toBe('');
+    tui.term.write('\x1b[17~'); // F6: begin recording.
+    await expect.poll(() => exports().length, { timeout: 15_000 }).toBe(2);
+    tui.term.write('private recording content');
+    await tui.waitFor(/private recording content/);
+    tui.term.write('\x1b[18~'); // F7: save recording.
+    await expect
+      .poll(() => content('recording'), { timeout: 15_000 })
+      .not.toBe('');
+    for (const file of exports()) {
+      expect(file).toContain(`${path.sep}debug${path.sep}session-`);
+      const replay = JSON.parse(fs.readFileSync(file, 'utf8'));
+      expect(replay.frames.length).toBeGreaterThan(0);
+      const files = path.basename(file).startsWith('snapshot')
+        ? [file, `${file}.dump.txt`]
+        : [file];
+      for (const destination of files) {
+        expect(fs.readFileSync(destination, 'utf8').length).toBeGreaterThan(0);
+        if (process.platform !== 'win32')
+          expect(fs.statSync(destination).mode & 0o777).toBe(0o600);
+      }
+      if (process.platform !== 'win32')
+        expect(fs.statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    }
+    expect(
+      fs
+        .readdirSync(env.repo)
+        .filter((file) => /^(snapshot|recording)-/.test(file)),
+    ).toEqual([]);
+  }, 90_000);
+
   it('starts, answers a prompt from the local model, and exits on Ctrl+C', async () => {
     env.mock.enqueueChat({
       frames: [

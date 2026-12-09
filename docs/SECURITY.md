@@ -322,6 +322,21 @@ private. Prompt logs and checkpoints use private sibling files and atomic
 rename, preserving the last complete file on failure. These POSIX modes are not
 encryption.
 
+Policy-integrity approvals use a cross-process lock around the complete
+read/modify/write operation and private atomic replacement. A malformed existing
+cache prevents acceptance instead of being overwritten. Bwrap argument files are
+created exclusively with mode `0600` in a fresh `0700` per-command temporary
+directory, removed after command completion or setup failure.
+
+Terminal debug shortcuts (F8 snapshot, F6 start recording, F7 stop recording)
+save under `<project-runtime>/debug/session-<session-id>/`, normally
+`~/.gemmo/tmp/<project>/debug/session-<session-id>/`. The JSON export and
+snapshot text companion are reserved with mode `0600` before Ink writes them;
+the session directory is `0700`. They contain screen content without transcript
+redaction. The repository working directory receives no debug exports. These
+files remain until explicitly removed or their project runtime directory is
+deleted.
+
 User/system settings can explicitly opt out of pattern redaction. Set
 `GEMMO_REDACT_TRANSCRIPTS=1` in your shell to replace whole message/tool
 payloads, arguments and summaries before writing them to disk. This reduces

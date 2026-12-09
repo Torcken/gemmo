@@ -18,7 +18,9 @@ import {
 } from 'vitest';
 import { render, cleanup, persistentStateMock } from '../test-utils/render.js';
 import { waitFor } from '../test-utils/async.js';
-import { act, useContext } from 'react';
+import { act, useContext, type ContextType } from 'react';
+import { AppContext as InkAppContext } from 'ink';
+import * as debugExports from './utils/debugExports.js';
 import { AppContainer } from './AppContainer.js';
 import { SettingsContext } from './contexts/SettingsContext.js';
 import { type TrackedToolCall } from './hooks/useToolScheduler.js';
@@ -2543,6 +2545,60 @@ describe('AppContainer State Management', () => {
       expect(capturedUIState.shortcutsHelpVisible).toBe(false);
 
       unmount();
+    });
+  });
+
+  describe('private debug export controls', () => {
+    let handler: (key: Key) => boolean | void;
+    beforeEach(() => {
+      vi.spyOn(useKeypressModule, 'useKeypress').mockImplementation(
+        (callback, options) => {
+          if (options?.isActive) handler = callback;
+        },
+      );
+    });
+    it('sends reserved private paths to Ink for snapshots and recordings', async () => {
+      const reserve = vi
+        .spyOn(debugExports, 'reserveDebugExport')
+        .mockReturnValueOnce('/private/runtime/snapshot.json')
+        .mockReturnValueOnce('/private/runtime/recording.json');
+      const ink = {
+        setOptions: vi.fn(),
+        dumpCurrentFrame: vi.fn(),
+        startRecording: vi.fn(),
+        stopRecording: vi.fn(),
+      };
+      const rendered = await act(async () =>
+        render(
+          <InkAppContext.Provider
+            value={ink as unknown as ContextType<typeof InkAppContext>}
+          >
+            {getAppContainer()}
+          </InkAppContext.Provider>,
+        ),
+      );
+      for (const name of ['f8', 'f6', 'f7'])
+        act(() => {
+          handler({
+            name,
+            shift: false,
+            alt: false,
+            ctrl: false,
+            cmd: false,
+            insertable: false,
+            sequence: '',
+          });
+        });
+      expect(reserve).toHaveBeenNthCalledWith(1, mockConfig, 'snapshot');
+      expect(reserve).toHaveBeenNthCalledWith(2, mockConfig, 'recording');
+      expect(ink.dumpCurrentFrame).toHaveBeenCalledWith(
+        '/private/runtime/snapshot.json',
+      );
+      expect(ink.startRecording).toHaveBeenCalledWith(
+        '/private/runtime/recording.json',
+      );
+      expect(ink.stopRecording).toHaveBeenCalledOnce();
+      rendered.unmount();
     });
   });
 

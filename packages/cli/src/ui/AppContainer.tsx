@@ -81,6 +81,7 @@ import {
 } from '@gemmo/core';
 import { validateAuthMethod } from '../config/auth.js';
 import process from 'node:process';
+import { reserveDebugExport } from './utils/debugExports.js';
 import { useHistory } from './hooks/useHistoryManager.js';
 import { useMemoryMonitor } from './hooks/useMemoryMonitor.js';
 import { useThemeCommand } from './hooks/useThemeCommand.js';
@@ -1988,20 +1989,30 @@ export const AppContainer = (props: AppContainerProps) => {
       } else if (keyMatchers[Command.SUSPEND_APP](key)) {
         handleSuspend();
       } else if (keyMatchers[Command.DUMP_FRAME](key)) {
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const filename = `snapshot-${timestamp}.json`;
         if (dumpCurrentFrame) {
-          dumpCurrentFrame(filename);
-          debugLogger.log(`Dumped frame to: ${filename}`);
+          try {
+            // Gemmo: debug screen content must not be written into the repo.
+            const filename = reserveDebugExport(config, 'snapshot');
+            dumpCurrentFrame(filename);
+            debugLogger.log(`Dumped frame to: ${filename}`);
+          } catch (error) {
+            debugLogger.error('Failed to reserve private frame export:', error);
+          }
         }
         return true;
       } else if (keyMatchers[Command.START_RECORDING](key)) {
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const filename = `recording-${timestamp}.json`;
         if (startRecording) {
-          startRecording(filename);
-          recordingFilenameRef.current = filename;
-          debugLogger.log(`Started recording to: ${filename}`);
+          try {
+            const filename = reserveDebugExport(config, 'recording');
+            startRecording(filename);
+            recordingFilenameRef.current = filename;
+            debugLogger.log(`Started recording to: ${filename}`);
+          } catch (error) {
+            debugLogger.error(
+              'Failed to reserve private recording export:',
+              error,
+            );
+          }
         }
         return true;
       } else if (keyMatchers[Command.STOP_RECORDING](key)) {

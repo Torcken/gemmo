@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import { join, dirname } from 'node:path';
 import os from 'node:os';
+import { ensurePrivateDirectorySync } from '../../utils/privateFiles.js';
 import {
   type SandboxManager,
   type GlobalSandboxOptions,
@@ -331,7 +332,8 @@ export class LinuxSandboxManager implements SandboxManager {
       cwd: req.cwd,
       cleanup: () => {
         try {
-          fs.unlinkSync(argsPath);
+          // Gemmo: the exclusively owned directory contains this command only.
+          fs.rmSync(dirname(argsPath), { recursive: true, force: true });
         } catch {
           // Ignore cleanup errors
         }
@@ -340,12 +342,21 @@ export class LinuxSandboxManager implements SandboxManager {
   }
 
   private writeArgsToTempFile(args: string[]): string {
-    const tempFile = join(
-      os.tmpdir(),
-      `gemini-cli-bwrap-args-${Date.now()}-${Math.random().toString(36).slice(2)}.args`,
-    );
-    const content = Buffer.from(args.join('\0') + '\0');
-    fs.writeFileSync(tempFile, content, { mode: 0o600 });
-    return tempFile;
+    // Gemmo: random private directories prevent shared-temp symlink/collision
+    // attacks. Exclusive file creation still refuses a pre-existing entry.
+    const directory = fs.mkdtempSync(join(os.tmpdir(), 'gemmo-bwrap-args-'));
+    try {
+      ensurePrivateDirectorySync(directory);
+      const tempFile = join(directory, 'args');
+      fs.writeFileSync(tempFile, Buffer.from(args.join('\0') + '\0'), {
+        mode: 0o600,
+        flag: 'wx',
+      });
+      fs.chmodSync(tempFile, 0o600);
+      return tempFile;
+    } catch (error) {
+      fs.rmSync(directory, { recursive: true, force: true });
+      throw error;
+    }
   }
 }

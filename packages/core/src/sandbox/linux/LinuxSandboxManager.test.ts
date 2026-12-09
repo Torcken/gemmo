@@ -19,6 +19,10 @@ vi.mock('node:fs', async () => {
       existsSync: vi.fn(() => true),
       realpathSync: vi.fn((p) => p.toString()),
       statSync: vi.fn(() => ({ isDirectory: () => true }) as fs.Stats),
+      lstatSync: vi.fn(
+        () =>
+          ({ isDirectory: () => true, uid: process.getuid?.() }) as fs.Stats,
+      ),
       mkdirSync: vi.fn(),
       mkdtempSync: vi.fn((prefix: string) => prefix + 'mocked'),
       openSync: vi.fn(),
@@ -32,6 +36,9 @@ vi.mock('node:fs', async () => {
     existsSync: vi.fn(() => true),
     realpathSync: vi.fn((p) => p.toString()),
     statSync: vi.fn(() => ({ isDirectory: () => true }) as fs.Stats),
+    lstatSync: vi.fn(
+      () => ({ isDirectory: () => true, uid: process.getuid?.() }) as fs.Stats,
+    ),
     mkdirSync: vi.fn(),
     mkdtempSync: vi.fn((prefix: string) => prefix + 'mocked'),
     openSync: vi.fn(),
@@ -103,9 +110,10 @@ describe('LinuxSandboxManager', () => {
       expect(result.cleanup).toBeDefined();
       result.cleanup!();
 
-      expect(fs.unlinkSync).toHaveBeenCalled();
-      const unlinkCall = vi.mocked(fs.unlinkSync).mock.calls[0];
-      expect(unlinkCall[0]).toMatch(/gemini-cli-bwrap-args-.*\.args$/);
+      expect(fs.rmSync).toHaveBeenCalledWith(
+        expect.stringContaining('gemmo-bwrap-args-'),
+        { recursive: true, force: true },
+      );
     });
 
     it('translates virtual commands', async () => {

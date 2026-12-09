@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { PolicyIntegrityManager, IntegrityStatus } from './integrity.js';
 import * as fs from 'node:fs/promises';
+import { promises as mutableFs } from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { Storage } from '../config/storage.js';
@@ -222,6 +223,82 @@ describe('PolicyIntegrityManager', () => {
   });
 
   describe('acceptIntegrity', () => {
+    // Gemmo: approval hashes must survive concurrent read-modify-write updates.
+    it('preserves independent updates from concurrent manager instances', async () => {
+      await Promise.all(
+        Array.from({ length: 12 }, (_, i) =>
+          new PolicyIntegrityManager().acceptIntegrity(
+            'workspace',
+            `id-${i}`,
+            `hash-${i}`,
+          ),
+        ),
+      );
+      const stored = JSON.parse(
+        await fs.readFile(integrityStoragePath, 'utf8'),
+      );
+      expect(Object.keys(stored)).toHaveLength(12);
+      for (let i = 0; i < 12; i++)
+        expect(stored[`workspace:id-${i}`]).toBe(`hash-${i}`);
+    });
+
+    it('repairs legacy modes and atomically preserves old data after a failed rename', async () => {
+      await fs.writeFile(integrityStoragePath, '{"workspace:old":"keep"}', {
+        mode: 0o644,
+      });
+      await fs.chmod(tempDir, 0o755);
+      const rename = vi
+        .spyOn(mutableFs, 'rename')
+        .mockRejectedValueOnce(new Error('test interrupted rename'));
+      await expect(
+        integrityManager.acceptIntegrity('workspace', 'new', 'value'),
+      ).rejects.toThrow('interrupted rename');
+      expect(
+        JSON.parse(await fs.readFile(integrityStoragePath, 'utf8')),
+      ).toEqual({ 'workspace:old': 'keep' });
+      if (process.platform !== 'win32') {
+        expect((await fs.stat(tempDir)).mode & 0o777).toBe(0o700);
+        expect((await fs.stat(integrityStoragePath)).mode & 0o777).toBe(0o600);
+      }
+      expect(
+        (await fs.readdir(tempDir)).filter(
+          (name) => name.includes('.tmp') || name.endsWith('.lock'),
+        ),
+      ).toEqual([]);
+      rename.mockRestore();
+      await integrityManager.acceptIntegrity('workspace', 'new', 'value');
+      expect(
+        JSON.parse(await fs.readFile(integrityStoragePath, 'utf8')),
+      ).toEqual({ 'workspace:old': 'keep', 'workspace:new': 'value' });
+    });
+
+    it.each(['{broken', '["bad"]', '{"workspace:old":false}'])(
+      'does not overwrite a corrupt cache: %s',
+      async (content) => {
+        await fs.writeFile(integrityStoragePath, content);
+        await expect(
+          integrityManager.acceptIntegrity('workspace', 'new', 'hash'),
+        ).rejects.toThrow();
+        expect(await fs.readFile(integrityStoragePath, 'utf8')).toBe(content);
+        expect(
+          (await fs.readdir(tempDir)).some((name) => name.endsWith('.lock')),
+        ).toBe(false);
+      },
+    );
+
+    it.skipIf(process.platform === 'win32')(
+      'refuses symlink state without changing the target',
+      async () => {
+        const target = path.join(tempDir, 'target.json');
+        await fs.writeFile(target, '{"keep":"value"}');
+        await fs.symlink(target, integrityStoragePath);
+        await expect(
+          integrityManager.acceptIntegrity('workspace', 'id', 'hash'),
+        ).rejects.toThrow(/regular owner-controlled/);
+        expect(await fs.readFile(target, 'utf8')).toBe('{"keep":"value"}');
+      },
+    );
+
     it('should save the hash to storage', async () => {
       await integrityManager.acceptIntegrity('workspace', 'id', 'hash123');
 
