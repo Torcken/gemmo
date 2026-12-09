@@ -146,6 +146,24 @@ These changes introduce no runtime endpoints or automatic host opt-ins.
 
 ## Sandbox
 
+Docker/Podman/runsc workspace binds add read-only repository `.gemmo`, Git
+config (including conditional/nested includes), hook directories and Git pointer
+files. Alias binds receive the same protections. Control ancestors are pinned as
+mountpoints to prevent renaming them and recreating unprotected replacements.
+The active checkout, Git index, objects and refs retain normal write access.
+Linked worktrees require a matching backlink before shared Git metadata is
+mounted; other worktrees' metadata stays read-only. Git submodule metadata under
+`modules` is also read-only; submodule administration stays on the host.
+
+Absent control paths are reserved with safe empty/default contents. Private
+runtime leases serialize preparation and keep these bind sources alive across
+concurrent sessions. Cleanup removes unchanged reservations after their last
+holder exits; dead parent leases are pruned on the next launch. Symbolic links,
+hardlinked control files, unmounted Git includes and conflicting control mounts
+fail closed. New repository creation, worktree topology changes and persistent
+config/hook changes are host operations. Explicit privileged runtime flags can
+weaken OS isolation; writable source code can still affect later host execution.
+
 Optional OS-level isolation (`--sandbox`, setting `tools.sandbox`):
 
 - **macOS:** Seatbelt profiles (`sandbox-macos-*.sb`); `~/.gemmo` and credential

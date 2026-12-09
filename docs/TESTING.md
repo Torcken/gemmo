@@ -86,6 +86,15 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
+- container control mounts, aliases, missing paths, conditional Git includes,
+  linked worktrees and reservation cleanup — `sandboxWorkspaceMounts.test.ts`
+  and `sandboxSecurity.test.ts`. `e2e/sandbox-reservations.e2e.test.ts` checks
+  cross-process lifetimes and recovery after a killed parent.
+  `e2e/sandbox-workspace.e2e.test.ts` is gated by
+  `GEMMO_SANDBOX_E2E=docker|podman` and probes real read-only writes/ancestor
+  renames while source edits, commits and branch creation succeed, for both
+  ordinary and linked checkouts. It runs with `npm run test:e2e:sandbox`
+  alongside the existing Ollama bridge test.
 - GitHub token origins, redirect permissions, DNS rebinding, timeout handling
   and private atomic archive publication — `github_download.test.ts` uses real
   streams/files with mocked HTTPS responses; `github_fetch.test.ts` covers JSON

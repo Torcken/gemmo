@@ -200,6 +200,45 @@ describe.skipIf(process.platform === 'win32')(
         expect(fs.existsSync(path.dirname(file))).toBe(false);
     });
 
+    it('passes protected control mounts to the runtime after collecting writable aliases', async () => {
+      const actual =
+        await vi.importActual<typeof import('node:child_process')>(
+          'node:child_process',
+        );
+      actual.execFileSync('git', ['init', '-q', workspace]);
+      vi.mocked(execFileSync).mockImplementation(actual.execFileSync);
+      fs.mkdirSync(path.join(workspace, '.gemmo'));
+      fs.writeFileSync(
+        path.join(workspace, '.gemmo/settings.json'),
+        '{"original":true}',
+      );
+      vi.stubEnv('SANDBOX_MOUNTS', `${workspace}:/alias:rw`);
+      await expect(
+        start_sandbox({
+          enabled: true,
+          command: 'docker',
+          image: 'gemmo-sandbox:local',
+        }),
+      ).resolves.toBe(0);
+      const args = vi
+        .mocked(spawn)
+        .mock.calls.find(([, argv]) => argv?.[0] === 'run')?.[1];
+      expect(args).toEqual(
+        expect.arrayContaining([
+          '--mount',
+          `type=bind,source=${workspace}/.gemmo,target=/alias/.gemmo,readonly`,
+          '--mount',
+          `type=bind,source=${workspace}/.git/config,target=/alias/.git/config,readonly`,
+          '--mount',
+          `type=bind,source=${workspace}/.git/hooks,target=/alias/.git/hooks,readonly`,
+        ]),
+      );
+      expect(
+        fs.readFileSync(path.join(workspace, '.gemmo/settings.json'), 'utf8'),
+      ).toBe('{"original":true}');
+      expect(fs.existsSync(path.join(workspace, '.git/commondir'))).toBe(false);
+    });
+
     it.each([false, true])(
       'builds a source checkout with literal paths (custom Dockerfile=%s)',
       async (custom) => {

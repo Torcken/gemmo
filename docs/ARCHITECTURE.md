@@ -84,6 +84,15 @@ other's approvals. Ink debug exports reserve the JSON and snapshot text files
 under private project/session runtime storage before sending paths to the render
 worker; its overwrites preserve the reserved file modes.
 
+The container launcher collects workspace binds before planning control mounts.
+`sandboxWorkspaceMounts.ts` resolves repository/worktree metadata, protects
+config includes and hook paths, pins ancestors and applies protections to
+aliases. Source files and mutable Git state remain writable.
+`sandboxMountReservations.ts` uses a private atomic ledger and a short
+cross-process lock around preparation and cleanup; shared leases keep reserved
+bind sources alive for concurrent containers. Only unchanged paths created by
+the planner are removed.
+
 ## Key invariants
 
 For each new prompt, `core/src/utils/taskProjectContext.ts` can suggest nearest

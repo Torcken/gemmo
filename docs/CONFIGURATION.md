@@ -166,6 +166,23 @@ updates regularly. Image builds may download dependencies; running the sandbox
 keeps the existing network-off default and uses the filtered host Ollama bridge.
 The default local image is never pulled automatically by Gemmo at runtime.
 
+Container workspaces keep source files and ordinary Git status/add/commit/branch
+operations writable. Repository `.gemmo`, Git config/includes, hooks and
+worktree pointers are read-only, including through extra workspace aliases.
+Create new repositories, change worktree topology or update persistent
+hooks/config on the host. Submodule administration also stays on the host.
+Linked worktrees must have matching metadata backlinks. Symlinked or hardlinked
+control files and config includes outside mounted paths are refused. Git
+discovery scans at most 64 config files and 10,000 protected entries.
+
+Startup reserves missing control paths; unchanged reservations are removed when
+the last concurrent sandbox releases them. A private `sandbox-mounts` ledger in
+the global Gemmo runtime directory coordinates these leases and prunes dead
+parents at the next launch. Host changes to reserved files are preserved. Python
+sandbox virtual environments use private per-session state instead of a writable
+alias into project `.gemmo`. Already granted checkouts under `.gemmo/worktrees`
+retain their source access and protect their own settings.
+
 ## Environment variables
 
 | Variable                                                   | Effect                                                                                                |

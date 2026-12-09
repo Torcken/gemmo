@@ -19,6 +19,12 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Container sandboxes protect repository `.gemmo` settings, Git config/includes,
+  hooks and worktree pointers across workspace mount aliases. Existing checkout
+  source files, indexes, objects and refs remain writable. Missing control paths
+  use shared private reservation leases so concurrent sessions cannot remove
+  each other's bind sources; unchanged reservations are removed after the last
+  user. Container virtual environments now use private session state.
 - Extension archive downloads validate every redirect against HTTPS, public DNS
   and the owner's host permissions. GitHub tokens are sent only to
   `https://github.com` and `https://api.github.com`; custom request headers do

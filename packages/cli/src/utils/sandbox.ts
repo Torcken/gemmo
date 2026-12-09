@@ -49,6 +49,12 @@ import {
 } from './sandboxUtils.js';
 import { BUILTIN_SEATBELT_PROFILE_CONTENTS } from './sandboxBuiltinProfiles.js';
 import {
+  prepareWorkspaceMounts,
+  workspaceMountArgs,
+  type ContainerBindMount,
+  type WorkspaceMountPlan,
+} from './sandboxWorkspaceMounts.js';
+import {
   startOllamaBridge,
   type OllamaBridge,
 } from '../gemmo/sandboxOllamaBridge.js';
@@ -132,8 +138,11 @@ export async function start_sandbox(
   let sandboxTmpDir: string | null = null;
   let ollamaBridge: OllamaBridge | null = null;
   let ollamaSocketInContainer: string | undefined;
+  let workspaceMountPlan: WorkspaceMountPlan | undefined;
 
   const cleanup = () => {
+    workspaceMountPlan?.cleanup();
+    workspaceMountPlan = undefined;
     // Gemmo: stop relaying inference before the socket's directory goes.
     if (ollamaBridge) {
       const bridge = ollamaBridge;
@@ -577,7 +586,16 @@ export async function start_sandbox(
         `Running sandbox from a sensitive host directory '${cliConfig.getTargetDir()}' is strictly prohibited`,
       );
     }
-    args.push('--volume', `${workdir}:${containerWorkdir}`);
+    // Gemmo: collect all workspace aliases before applying immutable control
+    // mounts, so an extra bind cannot expose the same files writable elsewhere.
+    const workspaceMounts: ContainerBindMount[] = [
+      {
+        source: workdir,
+        target: containerWorkdir,
+        readOnly: false,
+        options: 'rw',
+      },
+    ];
 
     // Create ephemeral sandbox temp directory on host for sanitized configuration files
     if (!sandboxTmpDir) {
@@ -709,7 +727,12 @@ export async function start_sandbox(
             );
           }
           debugLogger.log(`SANDBOX_MOUNTS: ${from} -> ${to} (${opts})`);
-          args.push('--volume', mount);
+          workspaceMounts.push({
+            source: from,
+            target: to,
+            readOnly: opts.split(',').includes('ro'),
+            options: opts,
+          });
         }
       }
     }
@@ -728,7 +751,12 @@ export async function start_sandbox(
           debugLogger.log(
             `Config allowedPath: ${hostPath} -> ${containerPath} (ro)`,
           );
-          args.push('--volume', `${hostPath}:${containerPath}:ro`);
+          workspaceMounts.push({
+            source: hostPath,
+            target: containerPath,
+            readOnly: true,
+            options: 'ro',
+          });
         }
       }
     }
@@ -887,14 +915,18 @@ export async function start_sandbox(
         ?.toLowerCase()
         .startsWith(workdir.toLowerCase())
     ) {
-      const sandboxVenvPath = path.resolve(GEMINI_DIR, 'sandbox.venv');
+      // Gemmo: mutable environment state must not create a writable alias into
+      // the repository's now-protected settings directory.
+      const sandboxVenvPath = path.join(stateDir, 'sandbox.venv');
       if (!fs.existsSync(sandboxVenvPath)) {
         fs.mkdirSync(sandboxVenvPath, { recursive: true });
       }
-      args.push(
-        '--volume',
-        `${sandboxVenvPath}:${getContainerPath(process.env['VIRTUAL_ENV'])}`,
-      );
+      workspaceMounts.push({
+        source: sandboxVenvPath,
+        target: getContainerPath(process.env['VIRTUAL_ENV']),
+        readOnly: false,
+        options: 'rw',
+      });
       args.push(
         '--env',
         `VIRTUAL_ENV=${getContainerPath(process.env['VIRTUAL_ENV'])}`,
@@ -1025,6 +1057,11 @@ export async function start_sandbox(
       // When forcing a UID in the sandbox, $HOME can be reset to '/', so ensure $HOME is set to /home/node.
       args.push('--env', 'HOME=/home/node');
     }
+
+    // Gemmo: prepare protection after every workspace bind is known. The plan
+    // reserves missing control paths and owns only those empty reservations.
+    workspaceMountPlan = prepareWorkspaceMounts(workspaceMounts);
+    args.push(...workspaceMountArgs(workspaceMountPlan.mounts));
 
     // push container image name
     args.push(image);

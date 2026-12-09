@@ -51,6 +51,14 @@ vi.mock('./sandboxUtils.js', async (importOriginal) => {
 vi.mock('node:child_process');
 vi.mock('node:os');
 vi.mock('node:fs');
+// Gemmo: this suite mocks the whole filesystem. Real mount planning is covered
+// by sandboxWorkspaceMounts.test.ts and sandboxSecurity.test.ts.
+vi.mock('./sandboxWorkspaceMounts.js', async (original) => ({
+  ...(await original<typeof import('./sandboxWorkspaceMounts.js')>()),
+  prepareWorkspaceMounts: (
+    mounts: Array<import('./sandboxWorkspaceMounts.js').ContainerBindMount>,
+  ) => ({ mounts, cleanup() {} }),
+}));
 // Gemmo: the host Ollama bridge binds a real Unix socket; node:fs is
 // mocked here, so stub it and assert on how start_sandbox wires it.
 vi.mock('../gemmo/sandboxOllamaBridge.js', () => ({
