@@ -293,6 +293,16 @@ inherit proxies or global URL rewrites, and remote probes run outside extension
 Git configuration. Redirects are disabled. Optional GitHub credentials are
 passed as transient host-scoped headers rather than saved clone URLs.
 
+Extension archive downloads follow at most ten redirects. Every hop must be
+HTTPS without embedded credentials, resolve to public addresses and have a host
+already approved in user `security.network.allowedHosts`. No host is added
+automatically. `GITHUB_TOKEN` is sent only to the default HTTPS origins
+`github.com` and `api.github.com`; archive CDN hosts receive no automatic token.
+Caller-supplied headers are dropped when a redirect changes origin. Downloads
+have a 30-second idle timeout and a five-minute total deadline covering the
+redirect chain. A complete archive replaces its destination atomically; failed
+transfers remove private staging and preserve an existing destination.
+
 ## Skills
 
 Agent skills are folders with a `SKILL.md` under `~/.gemmo/skills/` or

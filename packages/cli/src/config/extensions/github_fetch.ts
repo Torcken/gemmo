@@ -5,37 +5,11 @@
  */
 
 import * as https from 'node:https';
-import type { LookupFunction } from 'node:net';
-import {
-  getErrorMessage,
-  safeLookup,
-  validateUrlDestination,
-} from '@gemmo/core';
+import { getErrorMessage, validateUrlDestination } from '@gemmo/core';
+// Gemmo: JSON and archive requests share exact credential origins and safe DNS.
+import { githubAuthorization, lookupPublicAddress } from './githubTransport.js';
 
-export function getGitHubToken(): string | undefined {
-  // An empty value counts as unset, so callers never see a blank token.
-  return process.env['GITHUB_TOKEN'] || undefined;
-}
-
-/**
- * DNS lookup for the HTTPS client. `validateUrlDestination` resolves the host
- * once before the request, but the client resolves it again when it connects,
- * and a host can answer differently the second time. Checking inside the
- * client's own lookup validates the addresses the socket will actually use.
- * Hosts given as IP literals skip the lookup and rely on the earlier check.
- *
- * Node's `LookupFunction` type allows `family` to be 'IPv4' | 'IPv6', which
- * `safeLookup` does not accept, so only a numeric family is forwarded.
- */
-const lookupPublicAddress: LookupFunction = (hostname, options, callback) =>
-  safeLookup(
-    hostname,
-    {
-      all: options.all,
-      family: typeof options.family === 'number' ? options.family : undefined,
-    },
-    callback,
-  );
+export { getGitHubToken } from './githubTransport.js';
 
 // Status codes that tell the client to repeat the GET at the Location URL.
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
@@ -51,21 +25,8 @@ export async function fetchJson<T>(
   const headers: { 'User-Agent': string; Authorization?: string } = {
     'User-Agent': 'gemini-cli',
   };
-  const token = getGitHubToken();
-  if (token) {
-    try {
-      const parsedUrl = new URL(url);
-      if (
-        parsedUrl.protocol === 'https:' &&
-        (parsedUrl.hostname === 'github.com' ||
-          parsedUrl.hostname.endsWith('.github.com'))
-      ) {
-        headers.Authorization = `token ${token}`;
-      }
-    } catch {
-      // Do not attach token if URL is invalid
-    }
-  }
+  const authorization = githubAuthorization(new URL(url));
+  if (authorization) headers.Authorization = authorization;
   return new Promise((resolve, reject) => {
     // A single failure can emit several lifecycle events (for example
     // 'aborted', then 'error', then 'close'). Settle the promise exactly once

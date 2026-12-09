@@ -62,6 +62,13 @@ Built-in remote Git operations validate HTTPS hosts before spawning a child and
 use controlled Git configuration; arbitrary approved child processes still need
 the policy/sandbox boundary because the TCP guard is process-local.
 
+Extension JSON/archive requests share exact GitHub token origins and a public
+address lookup. The archive transport checks the user's host policy and public
+HTTPS destination at every redirect, drops custom headers across origins and
+shares one absolute deadline across validation and transfer. It streams into a
+private sibling staging directory and renames only a complete archive, so a
+failed transfer cannot overwrite an existing destination.
+
 Podman runtime auth uses an exclusively created 0600 file inside the existing
 0700 per-session directory, removed after normal exit, failure or spawn errors.
 Source sandbox builds identify the root Gemmo manifest and build script from the

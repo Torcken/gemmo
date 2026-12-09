@@ -19,6 +19,12 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Extension archive downloads validate every redirect against HTTPS, public DNS
+  and the owner's host permissions. GitHub tokens are sent only to
+  `https://github.com` and `https://api.github.com`; custom request headers do
+  not cross origins. Transfers have idle and total deadlines, publish complete
+  private files atomically, and remove staging on failure while preserving an
+  existing archive. JSON release requests share the same token-origin boundary.
 - Startup no longer persists a Google auth choice from legacy cloud environment
   flags. Disabled telemetry bypasses export configuration parsing entirely, so
   malformed legacy telemetry variables or settings cannot prevent local startup.

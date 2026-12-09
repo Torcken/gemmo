@@ -14,13 +14,15 @@ import {
 } from '@gemmo/core';
 import { ExtensionUpdateState } from '../../ui/state/extensions.js';
 import * as os from 'node:os';
-import * as https from 'node:https';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as tar from 'tar';
 // Gemmo: ZIPs go through extractZipSafely to reject links and escaping paths.
 import { extractZipSafely } from '../../utils/safeZip.js';
-import { fetchJson, getGitHubToken } from './github_fetch.js';
+import { fetchJson } from './github_fetch.js';
+import { downloadFile } from './github_download.js';
+// Gemmo: keep the download API while isolating transport and credential safety.
+export { downloadFile, type DownloadOptions } from './github_download.js';
 import type { ExtensionConfig } from '../extension.js';
 import type { ExtensionManager } from '../extension-manager.js';
 import { findExtensionConfigFile } from './variables.js';
@@ -502,64 +504,6 @@ export function findReleaseAsset(assets: Asset[]): Asset | undefined {
   }
 
   return undefined;
-}
-
-export interface DownloadOptions {
-  headers?: Record<string, string>;
-}
-
-export async function downloadFile(
-  url: string,
-  dest: string,
-  options?: DownloadOptions,
-  redirectCount: number = 0,
-): Promise<void> {
-  const headers: Record<string, string> = {
-    'User-agent': 'gemini-cli',
-    Accept: 'application/octet-stream',
-    ...options?.headers,
-  };
-  const token = getGitHubToken();
-  if (token) {
-    headers['Authorization'] = `token ${token}`;
-  }
-
-  return new Promise((resolve, reject) => {
-    https
-      .get(url, { headers }, (res) => {
-        if (res.statusCode === 302 || res.statusCode === 301) {
-          if (redirectCount >= 10) {
-            return reject(new Error('Too many redirects'));
-          }
-
-          if (!res.headers.location) {
-            return reject(
-              new Error('Redirect response missing Location header'),
-            );
-          }
-          downloadFile(res.headers.location, dest, options, redirectCount + 1)
-            .then(resolve)
-            .catch(reject);
-          return;
-        }
-        if (res.statusCode !== 200) {
-          return reject(
-            new Error(`Request failed with status code ${res.statusCode}`),
-          );
-        }
-        const file = fs.createWriteStream(dest);
-        res.pipe(file);
-        // Gemmo: propagate close errors instead of passing Promise's resolver
-        // to a callback whose first argument is an optional filesystem error.
-        file.on('finish', () =>
-          file.close((error) => {
-            if (error) reject(error);
-            else resolve();
-          }),
-        );
-      })
-      .on('error', reject);
-  });
 }
 
 export async function extractFile(file: string, dest: string): Promise<void> {

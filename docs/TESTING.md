@@ -86,6 +86,13 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
+- GitHub token origins, redirect permissions, DNS rebinding, timeout handling
+  and private atomic archive publication — `github_download.test.ts` uses real
+  streams/files with mocked HTTPS responses; `github_fetch.test.ts` covers JSON
+  release requests. `e2e/extension-download.e2e.test.ts` runs the compiled
+  downloader with synthetic public DNS and a test-only loopback HTTP adapter to
+  inspect wire headers, real socket truncation/timeouts and staging cleanup. It
+  does not exercise public DNS or TLS certificate verification.
 - ignored legacy cloud-auth inputs and disabled telemetry export configuration —
   `main.test.tsx` and `config/config.test.ts`.
   `e2e/startup-invariants.e2e.test.ts` verifies owner settings remain untouched,

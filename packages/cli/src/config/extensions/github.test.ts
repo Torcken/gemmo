@@ -22,12 +22,10 @@ import { simpleGit, type SimpleGit } from 'simple-git';
 import { ExtensionUpdateState } from '../../ui/state/extensions.js';
 import * as os from 'node:os';
 import * as fs from 'node:fs';
-import * as https from 'node:https';
 import * as tar from 'tar';
 import { extractZipSafely } from '../../utils/safeZip.js';
 import type { ExtensionManager } from '../extension-manager.js';
 import { fetchJson } from './github_fetch.js';
-import { EventEmitter } from 'node:events';
 import type { GeminiCLIExtension, ExtensionInstallMetadata } from '@gemmo/core';
 import type { ExtensionConfig } from '../extension.js';
 
@@ -51,7 +49,8 @@ vi.mock('@gemmo/core', async (importOriginal) => {
 vi.mock('simple-git');
 vi.mock('node:os');
 vi.mock('node:fs');
-vi.mock('node:https');
+// Gemmo: release orchestration uses a separately tested real-stream downloader.
+vi.mock('./github_download.js');
 vi.mock('tar');
 // Gemmo: ZIPs go through extractZipSafely (tested in safeZip.test.ts).
 vi.mock('../../utils/safeZip.js');
@@ -402,130 +401,44 @@ describe('github.ts', () => {
       }
     });
 
-    it('should use correct headers for release assets', async () => {
-      vi.mocked(fetchJson).mockResolvedValue({
-        tag_name: 'v1.0.0',
-        assets: [{ name: 'asset.tar.gz', url: 'http://asset.url' }],
-      });
-      vi.mocked(os.platform).mockReturnValue('linux');
-      vi.mocked(os.arch).mockReturnValue('x64');
+    it.each([
+      [
+        'asset',
+        'https://api.github.com/assets/archive.tar.gz',
+        'archive.tar.gz',
+        'application/octet-stream',
+      ],
+      [
+        'source',
+        'https://api.github.com/repos/owner/repo/tarball/v1',
+        'v1.tar.gz',
+        'application/vnd.github+json',
+      ],
+    ])(
+      'uses the correct headers for a %s archive',
+      async (kind, url, filename, accept) => {
+        vi.mocked(fetchJson).mockResolvedValue({
+          tag_name: 'v1.0.0',
+          assets: kind === 'asset' ? [{ name: filename, url }] : [],
+          tarball_url: url,
+        });
+        vi.mocked(os.platform).mockReturnValue('linux');
+        vi.mocked(os.arch).mockReturnValue('x64');
+        vi.mocked(downloadFile).mockResolvedValue(undefined);
+        vi.mocked(fs.promises.readdir).mockResolvedValue([]);
+        vi.mocked(fs.promises.unlink).mockResolvedValue(undefined);
 
-      // Mock https.get and fs.createWriteStream for downloadFile
-      const mockReq = new EventEmitter();
-      const mockRes =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockRes, { statusCode: 200, pipe: vi.fn() });
-
-      vi.mocked(https.get).mockImplementation((url, options, cb) => {
-        if (typeof options === 'function') {
-          cb = options;
-        }
-        if (cb) cb(mockRes);
-        return mockReq as unknown as import('node:http').ClientRequest;
-      });
-
-      const mockStream = new EventEmitter() as unknown as fs.WriteStream;
-      Object.assign(mockStream, { close: vi.fn((cb) => cb && cb()) });
-      vi.mocked(fs.createWriteStream).mockReturnValue(mockStream);
-
-      // Mock fs.promises.readdir to return empty array (no cleanup needed)
-      vi.mocked(fs.promises.readdir).mockResolvedValue([]);
-      // Mock fs.promises.unlink
-      vi.mocked(fs.promises.unlink).mockResolvedValue(undefined);
-
-      const promise = downloadFromGitHubRelease(
-        {
-          type: 'github-release',
-          source: 'owner/repo',
-          ref: 'v1.0.0',
-        } as unknown as ExtensionInstallMetadata,
-        '/dest',
-        { owner: 'owner', repo: 'repo' },
-      );
-
-      // Wait for downloadFile to be called and stream to be created
-      await vi.waitUntil(
-        () => vi.mocked(fs.createWriteStream).mock.calls.length > 0,
-      );
-
-      // Trigger stream events to complete download
-      mockRes.emit('end');
-      mockStream.emit('finish');
-
-      await promise;
-
-      expect(https.get).toHaveBeenCalledWith(
-        'http://asset.url',
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Accept: 'application/octet-stream',
-          }),
-        }),
-        expect.anything(),
-      );
-    });
-
-    it('should use correct headers for source tarballs', async () => {
-      vi.mocked(fetchJson).mockResolvedValue({
-        tag_name: 'v1.0.0',
-        assets: [],
-        tarball_url: 'http://tarball.url',
-      });
-
-      // Mock https.get and fs.createWriteStream for downloadFile
-      const mockReq = new EventEmitter();
-      const mockRes =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockRes, { statusCode: 200, pipe: vi.fn() });
-
-      vi.mocked(https.get).mockImplementation((url, options, cb) => {
-        if (typeof options === 'function') {
-          cb = options;
-        }
-        if (cb) cb(mockRes);
-        return mockReq as unknown as import('node:http').ClientRequest;
-      });
-
-      const mockStream = new EventEmitter() as unknown as fs.WriteStream;
-      Object.assign(mockStream, { close: vi.fn((cb) => cb && cb()) });
-      vi.mocked(fs.createWriteStream).mockReturnValue(mockStream);
-
-      // Mock fs.promises.readdir to return empty array
-      vi.mocked(fs.promises.readdir).mockResolvedValue([]);
-      // Mock fs.promises.unlink
-      vi.mocked(fs.promises.unlink).mockResolvedValue(undefined);
-
-      const promise = downloadFromGitHubRelease(
-        {
-          type: 'github-release',
-          source: 'owner/repo',
-          ref: 'v1.0.0',
-        } as unknown as ExtensionInstallMetadata,
-        '/dest',
-        { owner: 'owner', repo: 'repo' },
-      );
-
-      // Wait for downloadFile to be called and stream to be created
-      await vi.waitUntil(
-        () => vi.mocked(fs.createWriteStream).mock.calls.length > 0,
-      );
-
-      // Trigger stream events to complete download
-      mockRes.emit('end');
-      mockStream.emit('finish');
-
-      await promise;
-
-      expect(https.get).toHaveBeenCalledWith(
-        'http://tarball.url',
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Accept: 'application/vnd.github+json',
-          }),
-        }),
-        expect.anything(),
-      );
-    });
+        const result = await downloadFromGitHubRelease(
+          { type: 'github-release', source: 'owner/repo', ref: 'v1.0.0' },
+          '/dest',
+          { owner: 'owner', repo: 'repo' },
+        );
+        expect(result.success).toBe(true);
+        expect(downloadFile).toHaveBeenCalledWith(url, `/dest/${filename}`, {
+          headers: { Accept: accept },
+        });
+      },
+    );
   });
 
   describe('findReleaseAsset', () => {
@@ -543,166 +456,6 @@ describe('github.ts', () => {
       vi.mocked(os.platform).mockReturnValue('darwin');
       const assets = [{ name: 'generic.tar.gz', url: 'url' }];
       expect(findReleaseAsset(assets)).toEqual(assets[0]);
-    });
-  });
-
-  describe('downloadFile', () => {
-    it('should download file successfully', async () => {
-      const mockReq = new EventEmitter();
-      const mockRes =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockRes, { statusCode: 200, pipe: vi.fn() });
-
-      vi.mocked(https.get).mockImplementation((url, options, cb) => {
-        if (typeof options === 'function') {
-          cb = options;
-        }
-        if (cb) cb(mockRes);
-        return mockReq as unknown as import('node:http').ClientRequest;
-      });
-
-      const mockStream = new EventEmitter() as unknown as fs.WriteStream;
-      Object.assign(mockStream, { close: vi.fn((cb) => cb && cb()) });
-      vi.mocked(fs.createWriteStream).mockReturnValue(mockStream);
-
-      const promise = downloadFile('url', '/dest');
-      mockRes.emit('end');
-      mockStream.emit('finish');
-
-      await expect(promise).resolves.toBeUndefined();
-    });
-
-    it('should fail on non-200 status', async () => {
-      const mockReq = new EventEmitter();
-      const mockRes =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockRes, { statusCode: 404 });
-
-      vi.mocked(https.get).mockImplementation((url, options, cb) => {
-        if (typeof options === 'function') {
-          cb = options;
-        }
-        if (cb) cb(mockRes);
-        return mockReq as unknown as import('node:http').ClientRequest;
-      });
-
-      await expect(downloadFile('url', '/dest')).rejects.toThrow(
-        'Request failed with status code 404',
-      );
-    });
-
-    it('should follow redirects', async () => {
-      const mockReq = new EventEmitter();
-      const mockResRedirect =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockResRedirect, {
-        statusCode: 302,
-        headers: { location: 'https://github.com/new/repo.git' },
-      });
-
-      const mockResSuccess =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockResSuccess, { statusCode: 200, pipe: vi.fn() });
-
-      vi.mocked(https.get)
-        .mockImplementationOnce((url, options, cb) => {
-          if (typeof options === 'function') cb = options;
-          if (cb) cb(mockResRedirect);
-          return mockReq as unknown as import('node:http').ClientRequest;
-        })
-        .mockImplementationOnce((url, options, cb) => {
-          if (typeof options === 'function') cb = options;
-          if (cb) cb(mockResSuccess);
-          return mockReq as unknown as import('node:http').ClientRequest;
-        });
-
-      const mockStream = new EventEmitter() as unknown as fs.WriteStream;
-      Object.assign(mockStream, { close: vi.fn((cb) => cb && cb()) });
-      vi.mocked(fs.createWriteStream).mockReturnValue(mockStream);
-
-      const promise = downloadFile('url', '/dest');
-      mockResSuccess.emit('end');
-      mockStream.emit('finish');
-
-      await expect(promise).resolves.toBeUndefined();
-      expect(https.get).toHaveBeenCalledTimes(2);
-      expect(https.get).toHaveBeenLastCalledWith(
-        'https://github.com/new/repo.git',
-        expect.anything(),
-        expect.anything(),
-      );
-    });
-
-    it('should fail after too many redirects', async () => {
-      const mockReq = new EventEmitter();
-      const mockResRedirect =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockResRedirect, {
-        statusCode: 302,
-        headers: { location: 'https://github.com/new/repo.git' },
-      });
-
-      vi.mocked(https.get).mockImplementation((url, options, cb) => {
-        if (typeof options === 'function') cb = options;
-        if (cb) cb(mockResRedirect);
-        return mockReq as unknown as import('node:http').ClientRequest;
-      });
-
-      await expect(downloadFile('url', '/dest')).rejects.toThrow(
-        'Too many redirects',
-      );
-    }, 10000); // Increase timeout for this test if needed, though with mocks it should be fast
-
-    it('should fail if redirect location is missing', async () => {
-      const mockReq = new EventEmitter();
-      const mockResRedirect =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockResRedirect, {
-        statusCode: 302,
-        headers: {}, // No location
-      });
-
-      vi.mocked(https.get).mockImplementation((url, options, cb) => {
-        if (typeof options === 'function') cb = options;
-        if (cb) cb(mockResRedirect);
-        return mockReq as unknown as import('node:http').ClientRequest;
-      });
-
-      await expect(downloadFile('url', '/dest')).rejects.toThrow(
-        'Redirect response missing Location header',
-      );
-    });
-
-    it('should pass custom headers', async () => {
-      const mockReq = new EventEmitter();
-      const mockRes =
-        new EventEmitter() as unknown as import('node:http').IncomingMessage;
-      Object.assign(mockRes, { statusCode: 200, pipe: vi.fn() });
-
-      vi.mocked(https.get).mockImplementation((url, options, cb) => {
-        if (typeof options === 'function') cb = options;
-        if (cb) cb(mockRes);
-        return mockReq as unknown as import('node:http').ClientRequest;
-      });
-
-      const mockStream = new EventEmitter() as unknown as fs.WriteStream;
-      Object.assign(mockStream, { close: vi.fn((cb) => cb && cb()) });
-      vi.mocked(fs.createWriteStream).mockReturnValue(mockStream);
-
-      const promise = downloadFile('url', '/dest', {
-        headers: { 'X-Custom': 'value' },
-      });
-      mockRes.emit('end');
-      mockStream.emit('finish');
-
-      await expect(promise).resolves.toBeUndefined();
-      expect(https.get).toHaveBeenCalledWith(
-        'url',
-        expect.objectContaining({
-          headers: expect.objectContaining({ 'X-Custom': 'value' }),
-        }),
-        expect.anything(),
-      );
     });
   });
 

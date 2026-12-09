@@ -132,6 +132,18 @@ adds no runtime endpoints. User-approved arbitrary child processes remain
 outside the in-process TCP guard and rely on approvals and optional OS
 isolation.
 
+Archive downloads separately validate each initial/redirect destination against
+the owner's existing host allowlist, HTTPS without URL credentials and public
+DNS. Their socket lookup repeats address validation to resist DNS rebinding.
+JSON release requests and archive downloads attach `GITHUB_TOKEN` only to
+`https://github.com` or `https://api.github.com` on port 443, never arbitrary
+subdomains or archive CDN origins. Custom archive headers are discarded at the
+first origin change. Downloads cap redirects at ten, idle waits at 30 seconds
+and the complete transfer/validation chain at five minutes. Archives are staged
+in a fresh `0700` directory with a `0600` file, then atomically renamed after
+complete transfer. Failures remove staging and preserve the previous archive.
+These changes introduce no runtime endpoints or automatic host opt-ins.
+
 ## Sandbox
 
 Optional OS-level isolation (`--sandbox`, setting `tools.sandbox`):
