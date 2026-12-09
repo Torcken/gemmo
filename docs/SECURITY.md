@@ -298,6 +298,12 @@ Gemmo stores a V8 compile cache (bytecode of its own bundled code, no user data)
 in `~/.gemmo/cache/compile` (mode 0700) to start faster; deleting it is safe,
 and `NODE_DISABLE_COMPILE_CACHE=1` turns it off.
 
+The CLI bypasses telemetry export configuration parsing, including malformed
+legacy target, protocol and header values. It does not retain configured export
+destinations, credentials or output files in the runtime telemetry config. Local
+usage counters remain available. Legacy cloud environment flags cannot persist a
+Google authentication choice into the owner's settings.
+
 Local data: settings and trust decisions in `~/.gemmo/`, session transcripts
 under `~/.gemmo/tmp/<project>/chats/` (they contain your prompts, model replies
 and tool results). Delete a session with `gemmo sessions delete <id>`, or remove

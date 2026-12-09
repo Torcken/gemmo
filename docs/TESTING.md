@@ -86,6 +86,11 @@ npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 
 Each lives next to the code it guards, with a comment naming the threat:
 
+- ignored legacy cloud-auth inputs and disabled telemetry export configuration —
+  `main.test.tsx` and `config/config.test.ts`.
+  `e2e/startup-invariants.e2e.test.ts` verifies owner settings remain untouched,
+  malformed telemetry values cannot break local inference, no export file or
+  collector request is created, and local token statistics still reach JSONL.
 - private bwrap arguments and failed-staging cleanup —
   `LinuxSandboxManager.files.test.ts`; policy-cache atomic failure recovery,
   legacy modes, malformed caches and concurrent updates — `integrity.test.ts`.

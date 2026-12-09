@@ -181,6 +181,12 @@ system defaults → built-in defaults. A small set of invariants is applied afte
 merging and cannot be overridden (see
 [CONFIGURATION.md](CONFIGURATION.md#non-overridable-settings)).
 
+CLI configuration supplies fixed disabled telemetry settings without invoking
+the retained upstream export resolver. Legacy exporter values, including invalid
+ones, never reach exporter configuration; local usage counters remain separate.
+Startup also avoids inferring or persisting Google auth from ambient cloud
+environment flags and uses the existing Ollama settings invariant.
+
 Before merging, project permission grants are removed: policy paths, automatic
 tool approval lists, trusted MCP flags and hook commands. Admin policy paths
 also ignore user settings; only administrator scopes and the CLI flag can create

@@ -31,7 +31,6 @@ import {
   DEFAULT_GEMINI_EMBEDDING_MODEL,
   DEFAULT_FILE_FILTERING_OPTIONS,
   FileDiscoveryService,
-  resolveTelemetrySettings,
   FatalConfigError,
   getErrorMessage,
   getPty,
@@ -808,28 +807,6 @@ export async function loadCliConfig(
     approvalMode = ApprovalMode.DEFAULT;
   }
 
-  let telemetrySettings;
-  try {
-    telemetrySettings = await resolveTelemetrySettings({
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-      env: process.env as unknown as Record<string, string | undefined>,
-      settings: settings.telemetry,
-    });
-  } catch (err) {
-    if (err instanceof FatalConfigError) {
-      throw new FatalConfigError(
-        `Invalid telemetry configuration: ${err.message}.`,
-      );
-    }
-    throw err;
-  }
-  // Gemmo: no telemetry. GEMINI_TELEMETRY_* / OTEL_* environment
-  // variables and settings could otherwise enable OpenTelemetry export,
-  // including to Google Cloud (`target: gcp`). The SDK only starts when
-  // `enabled` is true (core/telemetry/sdk.ts), so forcing it off here is
-  // sufficient.
-  telemetrySettings = { ...telemetrySettings, enabled: false };
-
   // -p/--prompt forces non-interactive (headless) mode
   // -i/--prompt-interactive forces interactive mode with an initial prompt
   const interactive =
@@ -1075,7 +1052,15 @@ export async function loadCliConfig(
       ...settings.ui?.accessibility,
       screenReader,
     },
-    telemetry: telemetrySettings,
+    // Gemmo: ignore export configuration entirely. Parsing disabled telemetry
+    // settings or legacy environment variables must not break local startup.
+    telemetry: {
+      enabled: false,
+      traces: false,
+      logPrompts: false,
+      useCollector: false,
+      useCliAuth: false,
+    },
     usageStatisticsEnabled: settings.privacy?.usageStatisticsEnabled,
     fileFiltering,
     checkpointing: settings.general?.checkpointing?.enabled,

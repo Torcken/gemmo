@@ -18,7 +18,6 @@ import {
   type CoreEvents,
   createSessionId,
   logUserPrompt,
-  AuthType,
   UserPromptEvent,
   coreEvents,
   CoreEvent,
@@ -58,7 +57,6 @@ import * as fsPromises from 'node:fs/promises';
 import { start_sandbox } from './utils/sandbox.js';
 import {
   loadSettings,
-  SettingScope,
   type DnsResolutionOrder,
   type LoadedSettings,
 } from './config/settings.js';
@@ -602,23 +600,8 @@ export async function main() {
     validateDnsResolutionOrder(settings.merged.advanced.dnsResolutionOrder),
   );
 
-  // Set a default auth type if one isn't set or is set to a legacy type
-  if (
-    !settings.merged.security.auth.selectedType ||
-    settings.merged.security.auth.selectedType === AuthType.LEGACY_CLOUD_SHELL
-  ) {
-    if (
-      process.env['CLOUD_SHELL'] === 'true' ||
-      process.env['GEMINI_CLI_USE_COMPUTE_ADC'] === 'true'
-    ) {
-      settings.setValue(
-        SettingScope.User,
-        'security.auth.selectedType',
-        AuthType.COMPUTE_ADC,
-      );
-    }
-  }
-
+  // Gemmo: settings select Ollama. Ambient legacy cloud flags must never
+  // persist an authentication choice into the owner's settings.
   const partialConfig = await loadCliConfig(settings.merged, sessionId, argv, {
     // Gemmo: workspace hook commands are excluded by settings scope policy.
     skipExtensions: true,

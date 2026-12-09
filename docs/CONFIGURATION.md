@@ -34,6 +34,15 @@ Applied after merging; no settings file can change them:
 | `privacy.usageStatisticsEnabled`                                   | `false`        | No telemetry.                |
 | `general.enableAutoUpdate`, `general.enableAutoUpdateNotification` | `false`        | No update polling.           |
 
+Legacy `CLOUD_SHELL` and `GEMINI_CLI_USE_COMPUTE_ADC` variables do not select or
+persist an authentication method. Startup uses the Ollama auth invariant without
+rewriting an imported auth choice in the owner's settings file.
+
+Telemetry export configuration (`telemetry.*`, `GEMINI_TELEMETRY_*`, `OTEL_*`)
+is ignored at runtime, including malformed target, protocol or header values.
+These inputs cannot enable exporters or telemetry output files and cannot
+prevent local startup. Local usage counters and `/stats` remain available.
+
 ### User-scope-only settings
 
 These are honoured **only** in `~/.gemmo/settings.json`, because a cloned

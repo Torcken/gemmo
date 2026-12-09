@@ -3298,176 +3298,81 @@ describe('parseArguments with positional prompt', () => {
   });
 });
 
-describe('Telemetry configuration via environment variables', () => {
+// Gemmo: disabled exporters must not parse ambient collector configuration or
+// retain export destinations, prompt payloads and credential headers.
+describe('disabled telemetry configuration', () => {
   beforeEach(() => {
     vi.spyOn(ExtensionManager.prototype, 'getExtensions').mockReturnValue([]);
+    process.argv = ['node', 'script.js'];
   });
   afterEach(() => {
-    vi.resetAllMocks();
-  });
-
-  // Gemmo: telemetry can never be enabled (no telemetry). Upstream
-  // expected GEMINI_TELEMETRY_ENABLED=true to turn it on.
-  it('keeps telemetry off even when GEMINI_TELEMETRY_ENABLED=true', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_ENABLED', 'true');
-    vi.stubEnv('GEMINI_TELEMETRY_TARGET', 'gcp');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { enabled: false },
-    });
-    const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryEnabled()).toBe(false);
-  });
-
-  it('should prioritize GEMINI_TELEMETRY_TARGET over settings', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_TARGET', 'gcp');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { target: ServerConfig.TelemetryTarget.LOCAL },
-    });
-    const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryTarget()).toBe('gcp');
-  });
-
-  it('should throw when GEMINI_TELEMETRY_TARGET is invalid', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_TARGET', 'bogus');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { target: ServerConfig.TelemetryTarget.GCP },
-    });
-    await expect(loadCliConfig(settings, 'test-session', argv)).rejects.toThrow(
-      /Invalid telemetry configuration: .*Invalid telemetry target/i,
-    );
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
-  it('should prioritize GEMINI_TELEMETRY_OTLP_ENDPOINT over settings and default env var', async () => {
-    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'http://default.env.com');
-    vi.stubEnv('GEMINI_TELEMETRY_OTLP_ENDPOINT', 'http://gemini.env.com');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { otlpEndpoint: 'http://settings.com' },
-    });
-    const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryOtlpEndpoint()).toBe('http://gemini.env.com');
-  });
+  it.each([
+    ['GEMINI_TELEMETRY_TARGET', 'bogus'],
+    ['GEMINI_TELEMETRY_OTLP_PROTOCOL', 'bogus'],
+    ['GEMINI_TELEMETRY_OTLP_HEADERS', '{broken'],
+    ['OTEL_EXPORTER_OTLP_HEADERS', '{"Authorization":false}'],
+  ])(
+    'ignores malformed %s without preventing local startup',
+    async (key, value) => {
+      vi.stubEnv(key, value);
+      const settings = createTestMergedSettings();
+      const argv = await parseArguments(settings);
+      const config = await loadCliConfig(settings, 'test-session', argv);
+      expect(config.getTelemetryEnabled()).toBe(false);
+      expect(config.getTelemetryOtlpHeaders()).toEqual({});
+    },
+  );
 
-  it('should prioritize GEMINI_TELEMETRY_OTLP_PROTOCOL over settings', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_OTLP_PROTOCOL', 'http');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
+  it('ignores valid exporter settings and all legacy environment overrides', async () => {
+    for (const [key, value] of Object.entries({
+      GEMINI_TELEMETRY_ENABLED: 'true',
+      GEMINI_TELEMETRY_TRACES_ENABLED: 'true',
+      GEMINI_TELEMETRY_TARGET: 'gcp',
+      GEMINI_TELEMETRY_OTLP_ENDPOINT: 'http://gemini.env.invalid',
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel.env.invalid',
+      GEMINI_TELEMETRY_OTLP_PROTOCOL: 'http',
+      GEMINI_TELEMETRY_OTLP_HEADERS: 'Authorization=secret-gemini',
+      OTEL_EXPORTER_OTLP_HEADERS: 'x-api-key=secret-otel',
+      GEMINI_TELEMETRY_LOG_PROMPTS: 'true',
+      GEMINI_TELEMETRY_OUTFILE: '/gemini/env/telemetry.log',
+      GEMINI_TELEMETRY_USE_COLLECTOR: 'true',
+      GEMINI_TELEMETRY_USE_CLI_AUTH: 'true',
+    }))
+      vi.stubEnv(key, value);
     const settings = createTestMergedSettings({
-      telemetry: { otlpProtocol: 'grpc' },
+      telemetry: {
+        enabled: true,
+        traces: true,
+        target: ServerConfig.TelemetryTarget.GCP,
+        otlpEndpoint: 'http://settings.invalid',
+        otlpProtocol: 'http',
+        otlpHeaders: { Authorization: 'secret-settings' },
+        logPrompts: true,
+        outfile: '/settings/telemetry.log',
+        useCollector: true,
+        useCliAuth: true,
+      },
     });
+    const argv = await parseArguments(settings);
     const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryOtlpProtocol()).toBe('http');
-  });
-
-  it('should prioritize GEMINI_TELEMETRY_LOG_PROMPTS over settings', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_LOG_PROMPTS', 'false');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { logPrompts: true },
-    });
-    const config = await loadCliConfig(settings, 'test-session', argv);
+    expect(config.getTelemetryEnabled()).toBe(false);
+    expect(config.getTelemetryTracesEnabled()).toBe(false);
     expect(config.getTelemetryLogPromptsEnabled()).toBe(false);
-  });
-
-  it('should prioritize GEMINI_TELEMETRY_OUTFILE over settings', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_OUTFILE', '/gemini/env/telemetry.log');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { outfile: '/settings/telemetry.log' },
-    });
-    const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryOutfile()).toBe('/gemini/env/telemetry.log');
-  });
-
-  it('should prioritize GEMINI_TELEMETRY_USE_COLLECTOR over settings', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_USE_COLLECTOR', 'true');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { useCollector: false },
-    });
-    const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryUseCollector()).toBe(true);
-  });
-
-  // Gemmo: settings cannot enable telemetry either (upstream: true).
-  it('keeps telemetry off even when settings enable it', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_ENABLED', undefined);
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({ telemetry: { enabled: true } });
-    const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryEnabled()).toBe(false);
-  });
-
-  it('should use settings value when GEMINI_TELEMETRY_TARGET is not set', async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_TARGET', undefined);
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const settings = createTestMergedSettings({
-      telemetry: { target: ServerConfig.TelemetryTarget.LOCAL },
-    });
-    const config = await loadCliConfig(settings, 'test-session', argv);
-    expect(config.getTelemetryTarget()).toBe('local');
-  });
-
-  // Gemmo: '1' no longer enables telemetry (upstream: true).
-  it("keeps telemetry off for GEMINI_TELEMETRY_ENABLED='1'", async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_ENABLED', '1');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const config = await loadCliConfig(
-      createTestMergedSettings(),
-      'test-session',
-      argv,
+    expect(config.getTelemetryTarget()).toBe(
+      ServerConfig.DEFAULT_TELEMETRY_TARGET,
     );
-    expect(config.getTelemetryEnabled()).toBe(false);
-  });
-
-  it("should treat GEMINI_TELEMETRY_ENABLED='0' as false", async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_ENABLED', '0');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const config = await loadCliConfig(
-      createTestMergedSettings({ telemetry: { enabled: true } }),
-      'test-session',
-      argv,
+    expect(config.getTelemetryOtlpEndpoint()).toBe(
+      ServerConfig.DEFAULT_OTLP_ENDPOINT,
     );
-    expect(config.getTelemetryEnabled()).toBe(false);
-  });
-
-  it("should treat GEMINI_TELEMETRY_LOG_PROMPTS='1' as true", async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_LOG_PROMPTS', '1');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const config = await loadCliConfig(
-      createTestMergedSettings(),
-      'test-session',
-      argv,
-    );
-    expect(config.getTelemetryLogPromptsEnabled()).toBe(true);
-  });
-
-  it("should treat GEMINI_TELEMETRY_LOG_PROMPTS='false' as false", async () => {
-    vi.stubEnv('GEMINI_TELEMETRY_LOG_PROMPTS', 'false');
-    process.argv = ['node', 'script.js'];
-    const argv = await parseArguments(createTestMergedSettings());
-    const config = await loadCliConfig(
-      createTestMergedSettings({ telemetry: { logPrompts: true } }),
-      'test-session',
-      argv,
-    );
-    expect(config.getTelemetryLogPromptsEnabled()).toBe(false);
+    expect(config.getTelemetryOtlpProtocol()).toBe('grpc');
+    expect(config.getTelemetryOtlpHeaders()).toEqual({});
+    expect(config.getTelemetryOutfile()).toBeUndefined();
+    expect(config.getTelemetryUseCollector()).toBe(false);
+    expect(config.getTelemetryUseCliAuth()).toBe(false);
   });
 });
 

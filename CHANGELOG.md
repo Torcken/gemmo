@@ -19,6 +19,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- Startup no longer persists a Google auth choice from legacy cloud environment
+  flags. Disabled telemetry bypasses export configuration parsing entirely, so
+  malformed legacy telemetry variables or settings cannot prevent local startup.
+  Export destinations, headers and output files are ignored; local usage
+  statistics remain available.
 - Bwrap arguments use exclusively created 0600 files in private per-command
   directories, with cleanup on failure and command completion. Policy-integrity
   approvals use private atomic writes and a cross-process lock to preserve

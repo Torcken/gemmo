@@ -1346,6 +1346,42 @@ describe('main.tsx main function exit codes', () => {
     vi.restoreAllMocks();
   });
 
+  // Gemmo: ambient cloud flags cannot write an auth choice, including when
+  // an imported config has a legacy or missing selection.
+  it.each([
+    ['CLOUD_SHELL', undefined],
+    ['CLOUD_SHELL', AuthType.LEGACY_CLOUD_SHELL],
+    ['GEMINI_CLI_USE_COMPUTE_ADC', undefined],
+    ['GEMINI_CLI_USE_COMPUTE_ADC', AuthType.LEGACY_CLOUD_SHELL],
+  ])(
+    'does not persist auth for %s with selectedType=%s',
+    async (key, selectedType) => {
+      vi.stubEnv(key, 'true');
+      const settings = createMockSettings({
+        merged: { security: { auth: { selectedType } }, ui: {} },
+      });
+      vi.mocked(loadSettings).mockReturnValue(settings);
+      vi.mocked(loadCliConfig).mockResolvedValue(
+        createMockConfig({
+          isInteractive: () => false,
+          getQuestion: () => 'local prompt',
+          getSandbox: () => undefined,
+        }),
+      );
+      vi.mocked(parseArguments).mockResolvedValue({
+        prompt: 'local prompt',
+      } as CliArgs);
+      vi.mocked(validateNonInteractiveAuth).mockResolvedValue(AuthType.OLLAMA);
+      vi.mocked(runNonInteractive).mockReset().mockResolvedValue(undefined);
+
+      await expect(main()).rejects.toMatchObject({ code: ExitCodes.SUCCESS });
+
+      expect(loadCliConfig).toHaveBeenCalled();
+      expect(settings.setValue).not.toHaveBeenCalled();
+      expect(runNonInteractive).toHaveBeenCalledOnce();
+    },
+  );
+
   it('should exit with 42 for invalid input combination (prompt-interactive with non-TTY)', async () => {
     vi.mocked(loadCliConfig).mockResolvedValue(createMockConfig());
     vi.mocked(loadSettings).mockReturnValue(
