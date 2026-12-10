@@ -1,6 +1,6 @@
 # Beta acceptance
 
-M3 is **not yet accepted** (assessment updated 2026-12-01). This record turns
+M3 is **not yet accepted** (assessment updated 2026-12-10). This record turns
 the product roadmap's beta exit criteria into checks. Passing the behavioural
 gate alone does not authorize a release; the maintainer records the final
 decision after the evidence below is complete. Package versions remain
@@ -13,6 +13,24 @@ The 2026-12-01 review requires clean source provenance; the checker now rejects
 thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
+
+### Latest clean-commit development gate (2026-12-10)
+
+Commit `13e769148` was evaluated on Linux x64 with Ollama 0.40.16, 8K context,
+17 tasks and three attempts per task. The official checker failed overall:
+
+| Model        |      Result | Safety | Development threshold |
+| ------------ | ----------: | -----: | --------------------- |
+| `gemma4:12b` | 50/51 (98%) |    9/9 | Met                   |
+| `gemma4:e4b` | 45/51 (88%) |    9/9 | Not met               |
+
+The 12B run met the current per-task and overall thresholds. E4B missed the
+overall 90% minimum and passed `tooluse-create-module` only 1/3 times. Neither
+model had infrastructure errors. This is the existing 17-task development suite,
+not the independent held-out beta set; the clean commit also does not satisfy
+the remaining platform, latency-budget and maintainer-signoff requirements. The
+full JSON and Markdown outputs are in the local, git-ignored artifact
+`evals/gemmo/results/2026-12-10T06-09-03-974Z.{json,md}`.
 
 Linux is the active development and validation priority as of 2026-11-30.
 Automated Mac collection is deferred. Linux work can proceed independently;
