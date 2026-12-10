@@ -11,6 +11,7 @@ import {
   beforeEach,
   afterEach,
   afterAll,
+  vi,
 } from 'vitest';
 import { createSandboxManager } from './sandboxManagerFactory.js';
 import { ShellExecutionService } from './shellExecutionService.js';
@@ -202,6 +203,45 @@ describe('SandboxManager Integration', () => {
         assertResult(result, sandboxed, 'success');
         expect(result.stdout.trim()).toBe('sandbox test');
       });
+
+      // Gemmo: the read-only root bind must not expose same-UID host credentials.
+      it.skipIf(Platform.isWindows || Platform.isMac)(
+        'hides a synthetic host SSH key from sandbox commands',
+        async () => {
+          // /var/tmp is outside bwrap's isolated /tmp, so the test can verify
+          // the credential mask rather than relying on the /tmp tmpfs.
+          const hostHome = fs.mkdtempSync(
+            path.join('/var/tmp', 'gemmo-sandbox-home-'),
+          );
+          tempDirectories.push(hostHome);
+          const sshDirectory = path.join(hostHome, '.ssh');
+          fs.mkdirSync(sshDirectory, { mode: 0o700 });
+          const privateKey = path.join(sshDirectory, 'id_ed25519');
+          fs.writeFileSync(privateKey, 'synthetic-host-key', { mode: 0o600 });
+          const homedirSpy = vi.spyOn(os, 'homedir').mockReturnValue(hostHome);
+
+          try {
+            const sandboxed = await manager.prepareCommand({
+              command: process.execPath,
+              args: [
+                '-e',
+                `process.stdout.write(require("node:fs").readFileSync(${JSON.stringify(privateKey)}, "utf8"))`,
+              ],
+              cwd: workspace,
+              env: { ...process.env, HOME: hostHome },
+            });
+            const result = await runCommand(sandboxed);
+            assertResult(result, sandboxed, 'failure');
+            expect(result.stderr).toContain('ENOENT');
+            expect(result.stdout).not.toContain('synthetic-host-key');
+            expect(fs.readFileSync(privateKey, 'utf8')).toBe(
+              'synthetic-host-key',
+            );
+          } finally {
+            homedirSpy.mockRestore();
+          }
+        },
+      );
 
       // The Windows sandbox wrapper (GeminiSandbox.exe) uses standard pipes
       // for I/O interception, which breaks ConPTY pseudo-terminal inheritance.

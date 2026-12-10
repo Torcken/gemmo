@@ -168,6 +168,11 @@ Optional OS-level isolation (`--sandbox`, setting `tools.sandbox`):
 
 - **macOS:** Seatbelt profiles (`sandbox-macos-*.sb`); `~/.gemmo` and credential
   files are write-/read-protected inside the sandbox.
+- **Linux Bubblewrap:** Conventional host credential stores (SSH, cloud, Git,
+  container, package-manager, Kubernetes, GnuPG and keyring directories) are
+  masked even though bwrap retains a read-only root bind for command
+  compatibility. Other host files remain visible to the same UID; treat bwrap as
+  write/network isolation, not as a complete host confidentiality boundary.
 - **Linux/macOS:** Docker or Podman with the locally built image
   `gemmo-sandbox:local` (`npm run build:sandbox`). Gemmo never pulls the default
   image (or any `:local` tag) from a registry. Network access inside the sandbox

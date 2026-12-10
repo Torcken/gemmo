@@ -25,6 +25,10 @@ All notable changes to Gemmo are documented here. The format follows
   use shared private reservation leases so concurrent sessions cannot remove
   each other's bind sources; unchanged reservations are removed after the last
   user. Container virtual environments now use private session state.
+- Linux bwrap masks standard host credential stores and refuses workspaces
+  inside them. Explicit policy grants cannot reopen paths within those stores.
+  Other host files remain readable through bwrap's read-only root bind; this is
+  not a complete host-filesystem confidentiality boundary.
 - Extension archive downloads validate every redirect against HTTPS, public DNS
   and the owner's host permissions. GitHub tokens are sent only to
   `https://github.com` and `https://api.github.com`; custom request headers do

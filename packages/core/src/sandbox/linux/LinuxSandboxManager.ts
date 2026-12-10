@@ -14,6 +14,7 @@ import {
   type SandboxRequest,
   type SandboxedCommand,
   type SandboxPermissions,
+  type ResolvedSandboxPaths,
   GOVERNANCE_FILES,
   type ParsedSandboxDenial,
   resolveSandboxPaths,
@@ -27,7 +28,11 @@ import {
   isStrictlyApproved,
   verifySandboxOverrides,
 } from '../utils/commandUtils.js';
-import { assertValidPathString } from '../../utils/paths.js';
+import {
+  assertValidPathString,
+  deduplicateAbsolutePaths,
+  isSubpath,
+} from '../../utils/paths.js';
 import {
   isKnownSafeCommand,
   isDangerousCommand,
@@ -47,6 +52,74 @@ import {
 } from '../../utils/shell-utils.js';
 
 let cachedBpfPath: string | undefined;
+
+// Gemmo: bwrap's read-only root is not a confidentiality boundary for files
+// owned by this UID. Hide conventional host credential stores explicitly.
+const HOST_CREDENTIAL_PATHS = [
+  '.ssh',
+  '.aws',
+  '.azure',
+  '.config/containers',
+  '.config/git/credentials',
+  '.config/gcloud',
+  '.config/gh',
+  '.docker',
+  '.gem/credentials',
+  '.gnupg',
+  '.kube',
+  '.local/share/keyrings',
+  '.netrc',
+  '.npmrc',
+  '.pypirc',
+  '.git-credentials',
+] as const;
+
+function applyHostCredentialMasks(paths: ResolvedSandboxPaths): void {
+  const home = os.homedir();
+  const candidates = HOST_CREDENTIAL_PATHS.map((relative) =>
+    join(home, relative),
+  );
+  const roots = candidates.filter(
+    (candidate) =>
+      fs.existsSync(candidate) || fs.existsSync(dirname(candidate)),
+  );
+  const expanded = roots.flatMap((candidate) => {
+    try {
+      const realPath = fs.realpathSync(candidate).toString();
+      return realPath === candidate ? [candidate] : [candidate, realPath];
+    } catch {
+      return [candidate];
+    }
+  });
+  const workspacePaths = [paths.workspace.original, paths.workspace.resolved];
+  if (
+    expanded.some((root) =>
+      workspacePaths.some((workspace) => isSubpath(root, workspace)),
+    )
+  ) {
+    throw new Error(
+      'Refusing to run a Linux sandbox from inside a host credential directory.',
+    );
+  }
+
+  // Gemmo: path grants below these roots cannot re-open data after bwrap masks
+  // the credential directory, including through file-level allowed paths.
+  const isCredentialPath = (candidate: string) =>
+    expanded.some((root) => isSubpath(root, candidate));
+  paths.forbidden = deduplicateAbsolutePaths([...paths.forbidden, ...expanded]);
+  paths.globalIncludes = paths.globalIncludes.filter(
+    (candidate) => !isCredentialPath(candidate),
+  );
+  paths.policyAllowed = paths.policyAllowed.filter(
+    (candidate) => !isCredentialPath(candidate),
+  );
+  paths.policyRead = paths.policyRead.filter(
+    (candidate) => !isCredentialPath(candidate),
+  );
+  paths.policyWrite = paths.policyWrite.filter(
+    (candidate) => !isCredentialPath(candidate),
+  );
+}
 
 function getSeccompBpfPath(): string {
   if (cachedBpfPath) return cachedBpfPath;
@@ -298,6 +371,7 @@ export class LinuxSandboxManager implements SandboxManager {
       req,
       mergedAdditional,
     );
+    applyHostCredentialMasks(resolvedPaths);
 
     this.ensureGovernanceFilesExist(resolvedPaths.workspace.resolved);
 

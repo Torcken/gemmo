@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LinuxSandboxManager } from './LinuxSandboxManager.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 
 vi.mock('node:fs', async () => {
   const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
@@ -114,6 +115,49 @@ describe('LinuxSandboxManager', () => {
         expect.stringContaining('gemmo-bwrap-args-'),
         { recursive: true, force: true },
       );
+    });
+
+    it('masks host credential stores even when a command requests them', async () => {
+      const sshDirectory = path.join(os.homedir(), '.ssh');
+      const privateKey = path.join(sshDirectory, 'id_ed25519');
+      await manager.prepareCommand({
+        command: 'cat',
+        args: [privateKey],
+        cwd: workspace,
+        env: {},
+        policy: { allowedPaths: [privateKey] },
+      });
+
+      const data = vi
+        .mocked(fs.writeFileSync)
+        .mock.calls.map(([, contents]) => contents)
+        .find((contents) => Buffer.isBuffer(contents));
+      expect(Buffer.isBuffer(data)).toBe(true);
+      if (!Buffer.isBuffer(data)) throw new Error('Expected bwrap args buffer');
+      const args = data.toString('utf8').split('\0');
+      expect(args).toEqual(
+        expect.arrayContaining([
+          '--tmpfs',
+          sshDirectory,
+          '--remount-ro',
+          sshDirectory,
+        ]),
+      );
+      expect(args).not.toContain(privateKey);
+    });
+
+    it('refuses a workspace inside a host credential store', async () => {
+      const sensitiveWorkspace = new LinuxSandboxManager({
+        workspace: path.join(os.homedir(), '.ssh', 'repository'),
+      });
+      await expect(
+        sensitiveWorkspace.prepareCommand({
+          command: 'ls',
+          args: [],
+          cwd: path.join(os.homedir(), '.ssh', 'repository'),
+          env: {},
+        }),
+      ).rejects.toThrow(/host credential directory/);
     });
 
     it('translates virtual commands', async () => {
