@@ -128,9 +128,11 @@ describe('allChecksCommand', () => {
     expect(allChecksCommand(detectProjectCommands(dir))).toBe(
       'npm run lint && npm test',
     );
-    expect(await formatProjectCommands([dir], policy)).toContain(
-      '  - all checks: `npm run lint && npm test`',
+    const hint = await formatProjectCommands([dir], policy);
+    expect(hint).toContain(
+      '  - all checks (run this when asked for all checks): `npm run lint && npm test`',
     );
+    expect(hint.indexOf('all checks')).toBeLessThan(hint.indexOf('test:'));
   });
 
   it('is omitted with a single check', async () => {

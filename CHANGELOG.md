@@ -31,6 +31,8 @@ All notable changes to Gemmo are documented here. The format follows
   not a complete host-filesystem confidentiality boundary.
 - Agent guidance now distinguishes actual structured file-tool calls from
   textual imitations and directs verification to requested project scripts.
+- Project-command hints put the combined, policy-approved check command first
+  when available, making it clearer how to run all detected checks.
 - Extension archive downloads validate every redirect against HTTPS, public DNS
   and the owner's host permissions. GitHub tokens are sent only to
   `https://github.com` and `https://api.github.com`; custom request headers do

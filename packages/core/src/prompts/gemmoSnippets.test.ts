@@ -156,6 +156,9 @@ describe('Gemmo system prompt', () => {
         'Use package.json scripts or project-command hints',
       );
       expect(editable).toContain(
+        'if an "all checks" hint is present and the user requests all checks, run that exact command',
+      );
+      expect(editable).toContain(
         'Do not print a textual imitation of a tool call',
       );
       expect(editable).toContain('only a successful actual tool result counts');

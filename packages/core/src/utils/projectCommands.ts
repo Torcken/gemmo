@@ -258,12 +258,19 @@ export async function formatProjectCommands(
       if (await allowed(command.command, dir)) commands.push(command);
     }
     if (commands.length > 0) {
-      const lines = commands.map(
-        (c) => `  - ${c.purpose}: \`${c.command}\` (${c.source})`,
-      );
+      const lines: string[] = [];
       const all = allChecksCommand(commands);
       if (all && (await allowed(all, dir)))
-        lines.push(`  - all checks: \`${all}\``);
+        // Gemmo: put the combined command first; small models often run only
+        // the first listed command even when asked to verify every check.
+        lines.push(
+          `  - all checks (run this when asked for all checks): \`${all}\``,
+        );
+      lines.push(
+        ...commands.map(
+          (c) => `  - ${c.purpose}: \`${c.command}\` (${c.source})`,
+        ),
+      );
       blocks.push(
         `- **Project commands${where}** (detected from project files; check them before relying on them):\n${lines.join('\n')}`,
       );
