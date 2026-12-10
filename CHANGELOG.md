@@ -29,6 +29,8 @@ All notable changes to Gemmo are documented here. The format follows
   inside them. Explicit policy grants cannot reopen paths within those stores.
   Other host files remain readable through bwrap's read-only root bind; this is
   not a complete host-filesystem confidentiality boundary.
+- Agent guidance now distinguishes actual structured file-tool calls from
+  textual imitations and directs verification to requested project scripts.
 - Extension archive downloads validate every redirect against HTTPS, public DNS
   and the owner's host permissions. GitHub tokens are sent only to
   `https://github.com` and `https://api.github.com`; custom request headers do

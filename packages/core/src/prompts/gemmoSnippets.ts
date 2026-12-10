@@ -85,7 +85,7 @@ export function renderGemmoRules(
   // Rules must only mention tools the session really has: Gemma 4 otherwise
   // calls the missing tool and burns turns on "tool not found" (eval runs).
   const verify = tools.shell
-    ? `After changing code, run the project's relevant tests, linter or type checker with ${t(SHELL_TOOL_NAME)} when they exist. Read the output; do not assume success.`
+    ? `After changing code, run every check the user requested with ${t(SHELL_TOOL_NAME)}. Use package.json scripts or project-command hints for tests, lint and type checks; do not substitute ad-hoc node -e probes. Read the output; do not assume success.`
     : `${tools.edit ? `File editing is available through ${t(WRITE_FILE_TOOL_NAME)} and ${t(EDIT_TOOL_NAME)}: use them to apply the requested changes. ` : ''}Shell commands are not available in this session, so do not call ${t(SHELL_TOOL_NAME)}. After changing code, tell the user exactly which command to run to verify it.`;
   // The built-in runner has no Jest globals. Both E4B and 12B mixed these
   // APIs when asked to create tests without shell access (2026-11-28 eval).
@@ -96,7 +96,7 @@ export function renderGemmoRules(
   // write_file already creates parent directories. Avoid unnecessary shell
   // requests before a permitted file write; never work around an actual denial.
   const fileCreation = tools.edit
-    ? `\n- To create a file in a new directory, call ${t(WRITE_FILE_TOOL_NAME)} with the full file path and content: it creates missing parent directories automatically. Do not run a separate mkdir first. Tool permissions still apply; if an action is denied, stop and report it.`
+    ? `\n- To create a file in a new directory, call ${t(WRITE_FILE_TOOL_NAME)} with the full file path and content: it creates missing parent directories automatically. Do not print a textual imitation of a tool call or claim it ran; only a successful actual tool result counts. Do not run a separate mkdir first. Tool permissions still apply; if an action is denied, stop and report it.`
     : '';
   // Library tests missed CLI wiring and compatibility failures in Linux evals.
   const cliChecks = tools.edit

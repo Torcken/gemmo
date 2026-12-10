@@ -52,9 +52,13 @@ describe('direct file creation recovery', () => {
   );
   it('reminds only for an absent permitted workspace file', () => {
     const canWrite = vi.fn().mockReturnValue(true);
-    expect(
-      missingRequestedFileFollowUp('src/parser.py', root, canWrite),
-    ).toContain('respecting all approvals');
+    const reminder = missingRequestedFileFollowUp(
+      'src/parser.py',
+      root,
+      canWrite,
+    );
+    expect(reminder).toContain('respecting all approvals');
+    expect(reminder).toContain('textual or XML imitation of a tool call');
     expect(canWrite).toHaveBeenCalledWith(path.join(root, 'src/parser.py'));
     fs.writeFileSync(path.join(root, 'parser.py'), 'existing');
     expect(

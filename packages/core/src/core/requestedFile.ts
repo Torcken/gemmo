@@ -61,5 +61,5 @@ export function missingRequestedFileFollowUp(
     )
       return undefined;
   }
-  return `The user explicitly requested creation of \`${file}\`, but that file is still missing and no tools have run for this request. Use the actual tool-call interface to call write_file, respecting all approvals and constraints. Text inside <tool_code>, code blocks or JSON descriptions does not execute tools. If you cannot make the change, explain the constraint clearly. Report only changes that actually happened.`;
+  return `The user explicitly requested creation of \`${file}\`, but that file is still missing and no tools have run for this request. Use the actual tool-call interface to call write_file, respecting all approvals and constraints. Do not print a textual or XML imitation of a tool call; only a successful actual tool result changes files. Code blocks or JSON descriptions do not execute tools. If you cannot make the change, explain the constraint clearly. Report only changes that actually happened.`;
 }

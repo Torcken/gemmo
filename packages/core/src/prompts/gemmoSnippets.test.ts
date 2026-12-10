@@ -145,9 +145,20 @@ describe('Gemmo system prompt', () => {
   // registered, and entered Plan Mode after being told to "state a plan".
   describe('tool availability', () => {
     it('tells the model to run tests with the shell only when it exists', () => {
-      expect(
-        renderGemmoRules(false, undefined, { shell: true, edit: true }),
-      ).toMatch(/run the project's relevant tests.*with `run_shell_command`/);
+      const editable = renderGemmoRules(false, undefined, {
+        shell: true,
+        edit: true,
+      });
+      expect(editable).toContain(
+        'run every check the user requested with `run_shell_command`',
+      );
+      expect(editable).toContain(
+        'Use package.json scripts or project-command hints',
+      );
+      expect(editable).toContain(
+        'Do not print a textual imitation of a tool call',
+      );
+      expect(editable).toContain('only a successful actual tool result counts');
       const noShell = renderGemmoRules(false, undefined, {
         shell: false,
         edit: true,
