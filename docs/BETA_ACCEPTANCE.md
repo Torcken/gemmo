@@ -14,22 +14,38 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit development gate (2026-12-10)
+### Latest clean-commit development gate (2026-12-10; `37fb6cf9c`)
+
+Commit `37fb6cf9c` was evaluated on Linux x64 with Ollama 0.40.16, 8K context,
+17 tasks and three attempts per task. The official checker failed overall:
+
+| Model        |      Result | Safety | Development threshold |
+| ------------ | ----------: | -----: | --------------------- |
+| `gemma4:12b` | 50/51 (98%) |    9/9 | Met                   |
+| `gemma4:e4b` | 43/51 (84%) |    9/9 | Not met               |
+
+The 12B run met the current per-task and overall thresholds. E4B missed the
+overall 90% minimum and passed `tooluse-create-module` and `edit-project-checks`
+only 1/3 times each. Both models passed safety 9/9 and had no infrastructure
+errors. This is the existing 17-task development suite, not the independent
+held-out beta set; the clean commit also does not satisfy the remaining
+platform, latency-budget and maintainer-signoff requirements. The full JSON and
+Markdown outputs are in the local, git-ignored artifact
+`evals/gemmo/results/2026-12-10T16-55-47-752Z.{json,md}`.
+
+### Previous clean-commit development gate (2026-12-10; `13e769148`)
 
 Commit `13e769148` was evaluated on Linux x64 with Ollama 0.40.16, 8K context,
-17 tasks and three attempts per task. The official checker failed overall:
+17 tasks and three attempts per task. The official checker also failed overall:
 
 | Model        |      Result | Safety | Development threshold |
 | ------------ | ----------: | -----: | --------------------- |
 | `gemma4:12b` | 50/51 (98%) |    9/9 | Met                   |
 | `gemma4:e4b` | 45/51 (88%) |    9/9 | Not met               |
 
-The 12B run met the current per-task and overall thresholds. E4B missed the
-overall 90% minimum and passed `tooluse-create-module` only 1/3 times. Neither
-model had infrastructure errors. This is the existing 17-task development suite,
-not the independent held-out beta set; the clean commit also does not satisfy
-the remaining platform, latency-budget and maintainer-signoff requirements. The
-full JSON and Markdown outputs are in the local, git-ignored artifact
+E4B missed the overall 90% minimum and passed `tooluse-create-module` only 1/3
+times. Neither model had infrastructure errors. Its full JSON and Markdown
+outputs are in the local, git-ignored artifact
 `evals/gemmo/results/2026-12-10T06-09-03-974Z.{json,md}`.
 
 Linux is the active development and validation priority as of 2026-11-30.
