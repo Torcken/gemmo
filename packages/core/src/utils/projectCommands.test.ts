@@ -155,6 +155,32 @@ describe('policy-aware command hints', () => {
     );
   });
 
+  it('shows the combined check first when project scripts are pre-approved', async () => {
+    const prefixes = [
+      'npm test',
+      'npm run',
+      'node --test',
+      'node scripts/lint.js',
+    ];
+    policy = new PolicyEngine({
+      rules: prefixes.flatMap((command) =>
+        buildArgsPatterns(undefined, command)
+          .filter((pattern): pattern is string => pattern !== undefined)
+          .map((pattern) => ({
+            toolName: SHELL_TOOL_NAME,
+            argsPattern: new RegExp(pattern),
+            decision: PolicyDecision.ALLOW,
+          })),
+      ),
+    });
+
+    const hint = await formatProjectCommands([dir], policy);
+    expect(hint).toContain(
+      'all checks (run this when asked for all checks): `npm run lint && npm test`',
+    );
+    expect(hint.indexOf('all checks')).toBeLessThan(hint.indexOf('test:'));
+  });
+
   it.each([PolicyDecision.ASK_USER, PolicyDecision.DENY])(
     'omits commands with decision %s without losing module metadata',
     async (decision) => {
