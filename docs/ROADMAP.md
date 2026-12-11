@@ -9,15 +9,22 @@ product plan's M0–M5 milestones track acceptance criteria independently of
 package versions; beta, RC and stable releases require their respective
 readiness gates. See [release versioning](RELEASING.md#versioning).
 
-## Current focus: Linux (2026-12-01)
+## Current focus: Linux (2026-12-11)
 
-Prioritize Linux reliability and release preparation. Historical E4B/12B runs
-met the former development thresholds; their dirty source provenance cannot pass
-the current checker. Alpha.4 hardens security, headless contracts and packaging.
-Remaining Linux work includes independent held-out evidence, measured
-context/latency budgets and reliable long tasks. macOS evidence collection is
-deferred. This changes work priority, not platform acceptance criteria or
-release status.
+Prioritize Linux reliability and release preparation. The latest completed
+clean-source development gate (2026-12-10, `1197643e6`) scored 12B 50/51 (98%)
+and E4B 45/51 (88%); E4B remains below the 90% minimum. Alpha.4 hardens
+security, headless contracts and packaging, but does not complete M3. Remaining
+Linux work includes independent held-out evidence, measured context/latency
+budgets and reliable long tasks. macOS evidence collection is deferred. This
+changes work priority, not platform acceptance criteria or release status.
+
+A newer three-repeat beta-suite run (2026-12-11) reported 12B 50/51 and E4B
+44/51, but its artifact is marked `f55754426+dirty`; the official checker
+rejected it as acceptance evidence. E4B also missed the 90% threshold and
+`tooluse-create-module` (1/3). Treat these scores as development observations
+only; see the local artifact
+`evals/gemmo/results/2026-12-11T20-20-31-653Z.json`.
 
 The [Linux reliability work plan](planning/LINUX_RELIABILITY.md) now separates
 premature stopping, incorrect verification loops and tool-selection mistakes. It
@@ -37,14 +44,15 @@ is secondary until these Linux workflows are reliable.
 - **Prompt tuning with the eval suite** (suite done, see `evals/gemmo/`): keep
   improving exploration and project-convention matching, and measure every
   installed preset (12B and 26B measured 2026-11-16). Project-command hints and
-  a combined `all checks` command are implemented. The 2026-11-28 Linux baseline
-  rejected E4B module creation (0/3). Node test-API guidance and one bounded
-  recovery for direct creation requests with no tool calls are now implemented
-  and tested. The 2026-11-29 complete follow-up gate passes E4B (47/51, module
-  creation 2/3) and 12B (50/51, module creation 3/3), with safety 9/9 each and
-  no infrastructure errors. Focused E4B control/candidate trials scored 1/10 and
-  9/10. Context retention was 2/3 for each model, including one 12B timeout;
-  broader reliability work remains. Earlier failed cohorts are retained in
+  a combined `all checks` command are implemented. Node test-API guidance and
+  one bounded recovery for direct creation requests with no tool calls are also
+  implemented and tested. In the latest three-repeat run, `edit-project-checks`
+  scored 12B 3/3 and E4B 2/3; `context-long-read` scored 2/3 for each. Trace
+  review still finds occasional E4B lint omission and repeated catalog reads on
+  12B. No general policy defect was established. Keep fixtures and checkers
+  unchanged, and do not count pseudo-tool text as tool execution. These
+  dirty-source results are not acceptance evidence. Broader reliability work
+  remains open. Earlier cohorts are retained in
   [eval results](../evals/gemmo/RESULTS.md); see
   [beta acceptance](BETA_ACCEPTANCE.md).
 - **Finish removing Google code:** the OAuth/Code Assist/Clearcut network code
@@ -93,6 +101,11 @@ is secondary until these Linux workflows are reliable.
   failure visible; broader retention, tool selection and clean-release checks
   remain open. See the
   [fresh follow-up](../evals/gemmo/RESULTS.md#2026-11-30--nested-project-guidance-follow-up).
+  Commit `f55754426` corrects local accounting to include the previous model
+  completion in the next request budget and compression threshold. The full core
+  suite passes (8,144 tests; 56 skipped), but the latest dirty-source gate does
+  not establish improved `context-long-read` reliability. Treat this as a
+  correctness fix, not an eval gain.
 - **Startup time:** the relaunch parent no longer loads the bundle, `--version`
   answers without starting the app, and a private V8 compile cache is used
   (2026-11-16: `-p` 2.2 s → 1.3 s against the mock daemon). Since 2026-11-16
