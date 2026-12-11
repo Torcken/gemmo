@@ -1565,6 +1565,7 @@ describe('GeminiChat', () => {
 
       // Verify that the prompt token count is correct
       expect(chat.getLastPromptTokenCount()).toBe(2000);
+      expect(chat.getLastCompletionTokenCount()).toBe(100);
 
       recordThoughtSpy.mockRestore();
       recordMessageTokensSpy.mockRestore();

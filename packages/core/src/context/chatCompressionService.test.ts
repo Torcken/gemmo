@@ -176,6 +176,7 @@ describe('ChatCompressionService', () => {
     mockChat = {
       getHistory: vi.fn(),
       getLastPromptTokenCount: vi.fn().mockReturnValue(500),
+      getLastCompletionTokenCount: vi.fn().mockReturnValue(0),
     } as unknown as GeminiChat;
 
     const mockGenerateContent = vi
@@ -295,6 +296,30 @@ describe('ChatCompressionService', () => {
   // Gemmo: behaviour against a local Ollama window.
   describe('with a local context window', () => {
     afterEach(() => setActiveContextWindow(undefined));
+
+    it('includes the previous model completion in compression accounting', async () => {
+      setActiveContextWindow(8192);
+      vi.mocked(tokenLimit).mockReturnValue(8192);
+      vi.mocked(mockChat.getHistory).mockReturnValue([
+        { role: 'user', parts: [{ text: 'Small request.' }] },
+      ]);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(5000);
+      vi.mocked(mockChat.getLastCompletionTokenCount).mockReturnValue(800);
+
+      const result = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        true,
+      );
+
+      expect(result.info.originalTokenCount).toBe(5800);
+      expect(
+        mockConfig.getBaseLlmClient().generateContent,
+      ).not.toHaveBeenCalled();
+    });
 
     // Gemmo: a long pinned request must not cause completed tests to be
     // re-summarized on every turn merely because full-prompt usage stays high.

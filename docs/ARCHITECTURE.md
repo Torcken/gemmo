@@ -145,7 +145,9 @@ tool. The filesystem behavior and approval checks live in `tools/write-file.ts`.
    text, but no failure is retried after a tool call was delivered to consumers.
 5. **Honest context accounting.** `tokenLimit()` equals the allocated `num_ctx`;
    token counts are estimates calibrated by real `prompt_eval_count`, and are
-   labelled as estimates.
+   labelled as estimates. Local context accounting adds previous model
+   completion tokens, which become part of the next prompt, before fitting the
+   next request.
 
 ## Protocol mapping (summary)
 

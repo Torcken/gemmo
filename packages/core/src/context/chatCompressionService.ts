@@ -589,9 +589,12 @@ export class ChatCompressionService {
     await config.getHookSystem()?.firePreCompressEvent(trigger);
 
     const lastPromptTokenCount = chat.getLastPromptTokenCount();
+    const lastCompletionTokenCount = local
+      ? (chat.getLastCompletionTokenCount?.() ?? 0)
+      : 0;
     const originalTokenCount =
       lastPromptTokenCount > 0
-        ? lastPromptTokenCount
+        ? lastPromptTokenCount + lastCompletionTokenCount
         : estimateTokenCountSync(curatedHistory.flatMap((c) => c.parts || []));
 
     // Don't compress if not forced and we are under the limit.

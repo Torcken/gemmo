@@ -660,8 +660,17 @@ export class GeminiClient {
     }
 
     const contextLimit = tokenLimit(modelForLimitCheck);
+    // The latest usage prompt count predates the model's response. Locally,
+    // that response becomes part of the next prompt, so include its reported
+    // completion tokens before adding the incoming request.
+    const previousCompletionTokenCount =
+      getActiveContextWindow() === undefined
+        ? 0
+        : (this.getChat().getLastCompletionTokenCount?.() ?? 0);
     let remainingTokenCount =
-      contextLimit - this.getChat().getLastPromptTokenCount();
+      contextLimit -
+      this.getChat().getLastPromptTokenCount() -
+      previousCompletionTokenCount;
 
     // Gemmo: preserve prior prompt accounting; setHistory counts only history.
     remainingTokenCount += await this.tryMaskToolOutputs(this.getHistory());
@@ -1481,15 +1490,16 @@ export class GeminiClient {
     // Gemmo: restarting a chat or calling setHistory counts history alone.
     // Preserve the prior full-prompt estimate's fixed cost across either reset,
     // including manual compression before the next processTurn budget check.
+    // The model's last completion is already in history but not prompt usage.
     const local = getActiveContextWindow() !== undefined;
+    const chat = this.getChat();
     const promptOverhead = local
       ? Math.max(
           0,
-          this.getChat().getLastPromptTokenCount() -
+          chat.getLastPromptTokenCount() +
+            (chat.getLastCompletionTokenCount?.() ?? 0) -
             estimateTokenCountSync(
-              this.getChat()
-                .getHistory()
-                .flatMap((content) => content.parts ?? []),
+              chat.getHistory().flatMap((content) => content.parts ?? []),
             ),
         )
       : 0;

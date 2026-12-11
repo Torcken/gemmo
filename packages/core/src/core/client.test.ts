@@ -1502,6 +1502,33 @@ describe('Gemini Client (client.ts)', () => {
       });
       afterEach(() => setActiveContextWindow(undefined));
 
+      it('includes the previous model completion in local context accounting', async () => {
+        client['chat'] = {
+          getLastPromptTokenCount: vi.fn().mockReturnValue(7200),
+          getLastCompletionTokenCount: vi.fn().mockReturnValue(900),
+          getHistory: vi.fn().mockReturnValue([]),
+          setTools: vi.fn(),
+        } as unknown as GeminiChat;
+        const request = [{ text: 'x'.repeat(1200) }];
+
+        const events = await fromAsync(
+          client.sendMessageStream(
+            request,
+            new AbortController().signal,
+            'local-completion-accounting',
+          ),
+        );
+
+        expect(events).toContainEqual({
+          type: GeminiEventType.ContextWindowWillOverflow,
+          value: {
+            estimatedRequestTokenCount: 300,
+            remainingTokenCount: 92,
+          },
+        });
+        expect(mockTurnRunFn).not.toHaveBeenCalled();
+      });
+
       it('recovers predicted overflow by truncating old tool output once', async () => {
         const original = JSON.stringify(history);
         client['hasFailedCompressionAttempt'] = true;
