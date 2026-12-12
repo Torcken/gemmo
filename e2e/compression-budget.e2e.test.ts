@@ -92,6 +92,16 @@ it('bounds a pending file result on the wire after compression and retains the c
   ]);
   expect(result.code, result.stderr).toBe(0);
   expect(JSON.parse(result.stdout).response).toBe('Read complete.');
+  const compression = JSON.parse(result.stdout).stats.ollama.compression;
+  expect(compression).toMatchObject({
+    summaries: 1,
+    consecutiveSummaries: 0,
+    failedSummaries: 0,
+  });
+  // Savings are bounded by the removed primer exchange, not the fixed
+  // system/tool prefix (which the next request still has to send).
+  expect(compression.estimatedTokensSaved).toBeGreaterThan(0);
+  expect(compression.estimatedTokensSaved).toBeLessThan(2000);
   const requests = env.mock
     .chatRequests()
     .map((request) => request.body as OllamaChatRequest);
@@ -182,4 +192,130 @@ it('bounds a pending file result on the wire after compression and retains the c
   expect(env.read('primer.txt')).toBe(primer);
   expect(env.read('large.txt')).toBe(large);
   expect(env.read('math.js')).toContain('a - b');
+});
+
+it('sends both real reads but only summarizes identical contents once', async () => {
+  const source = 'A distinct source line.\n'.repeat(240);
+  env.write('source.txt', source);
+  env.write('other.txt', 'second source');
+  fs.mkdirSync(path.join(env.home, '.gemmo'), { recursive: true });
+  fs.writeFileSync(
+    path.join(env.home, '.gemmo/settings.json'),
+    JSON.stringify({ ollama: { numCtx: 8192 } }),
+  );
+  const read = (id: string, file: string, prompt: number) => ({
+    frames: [
+      toolCallFrame({ id, name: 'read_file', args: { file_path: file } }),
+      doneFrame({ prompt }),
+    ],
+  });
+  env.mock.enqueueChat(
+    read('first', 'source.txt', 5100),
+    read('repeat', 'source.txt', 7350),
+    {
+      frames: [
+        textFrame('<state_snapshot>Continue inspection.</state_snapshot>'),
+        doneFrame(),
+      ],
+    },
+    read('other', 'other.txt', 7250),
+    { frames: [textFrame('Done.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '--output-format',
+    'json',
+    '-p',
+    'Inspect the reference material. Keep the original constraint.',
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout).stats.ollama.compression).toMatchObject({
+    summaries: 1,
+    compactedReads: 1,
+    failedSummaries: 0,
+  });
+  const requests = env.mock
+    .chatRequests()
+    .map((r) => r.body as OllamaChatRequest);
+  expect(requests).toHaveLength(5);
+  for (const [index, id] of [
+    [1, 'first'],
+    [3, 'repeat'],
+  ] as const) {
+    expect(requests[index].messages.at(-1)).toMatchObject({
+      role: 'tool',
+      tool_call_id: expect.stringContaining(id),
+      content: source,
+    });
+  }
+  const outgoing = requests[4].messages;
+  expect(outgoing).toContainEqual(
+    expect.objectContaining({
+      role: 'assistant',
+      content: expect.stringMatching(
+        /Earlier successful read_file.*source\.txt/,
+      ),
+    }),
+  );
+  expect(outgoing).toContainEqual(
+    expect.objectContaining({
+      role: 'tool',
+      tool_call_id: expect.stringContaining('repeat'),
+      content: expect.stringContaining('Repeated output omitted'),
+    }),
+  );
+  expect(outgoing.at(-1)).toMatchObject({
+    role: 'tool',
+    tool_call_id: expect.stringContaining('other'),
+    content: 'second source',
+  });
+  expect(
+    outgoing.some((m) => m.content.includes('Keep the original constraint.')),
+  ).toBe(true);
+  expect(env.read('source.txt')).toBe(source);
+});
+
+it('delivers one reminder alongside the real result when reads repeat across a long cycle', async () => {
+  const files = Array.from({ length: 7 }, (_, i) => `item-${i}.txt`);
+  files.forEach((file) => env.write(file, `data: ${file}`));
+  const reads = [...files, ...files, ...files];
+  env.mock.enqueueChat(
+    ...reads.map((file, i) => ({
+      frames: [
+        toolCallFrame({
+          id: `read-${i}`,
+          name: 'read_file',
+          args: { file_path: file },
+        }),
+        doneFrame({ prompt: 4800 }),
+      ],
+    })),
+    { frames: [textFrame('Inspection finished.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '--output-format',
+    'json',
+    '-p',
+    'Inspect these text files.',
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  const output = JSON.parse(result.stdout);
+  expect(output.response).toBe('Inspection finished.');
+  expect(output.stats.ollama.fileProgressHints).toBe(1);
+  const requests = env.mock
+    .chatRequests()
+    .map((r) => r.body as OllamaChatRequest);
+  expect(requests).toHaveLength(reads.length + 1);
+  const reminders = requests.filter((r) =>
+    r.messages.at(-1)?.content.startsWith('Repeated reads'),
+  );
+  expect(reminders).toHaveLength(1);
+  expect(reminders[0].messages.at(-2)).toMatchObject({
+    role: 'tool',
+    tool_name: 'read_file',
+    tool_call_id: expect.stringContaining('read-'),
+    content: expect.stringContaining('data: item-'),
+  });
+  expect(reminders[0].messages.at(-1)?.content).not.toContain('item-');
 });

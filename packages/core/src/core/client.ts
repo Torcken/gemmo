@@ -47,8 +47,11 @@ import type { ContentGenerator } from './contentGenerator.js';
 import { LoopDetectionService } from '../services/loopDetectionService.js';
 import {
   ChatCompressionService,
+  fixedPromptCost,
+  localReplyReserve,
   truncateHistoryToBudget,
 } from '../context/chatCompressionService.js';
+import { ReadLedger } from '../context/readLedger.js';
 import { AgentHistoryProvider } from '../context/agentHistoryProvider.js';
 import type { ContextManager } from '../context/contextManager.js';
 import type { HistoryTurn } from './agentChatHistory.js';
@@ -67,6 +70,7 @@ import { ToolOutputMaskingService } from '../context/toolOutputMaskingService.js
 import {
   calculateRequestTokenCount,
   estimateTokenCountSync,
+  MSG_OVERHEAD_TOKENS,
 } from '../utils/tokenCalculation.js';
 import {
   applyModelSelection,
@@ -88,14 +92,18 @@ import {
 } from './citedFiles.js';
 import {
   EDIT_TOOL_NAMES,
+  GLOB_TOOL_NAME,
   GREP_TOOL_NAME,
+  LS_TOOL_NAME,
   READ_FILE_TOOL_NAME,
   WRITE_FILE_TOOL_NAME,
 } from '../tools/tool-names.js';
 // Gemmo: recover once when an explicit new-file request produced no actions.
 import {
+  announcesTargetRead,
   missingRequestedFileFollowUp,
   requestedCreationPath,
+  requestedEditTarget,
 } from './requestedFile.js';
 import { ApprovalMode } from '../policy/types.js';
 // Gemmo: task-aware navigation to nested project boundaries, without file contents.
@@ -108,6 +116,14 @@ import {
 import { CoreToolCallStatus } from '../scheduler/types.js';
 
 const MAX_TURNS = 100;
+// Gemmo: navigation alone is not an edit attempt. A successful read_file
+// result is still required and any error permanently disqualifies recovery.
+const INSPECTION_TOOLS = new Set<string>([
+  READ_FILE_TOOL_NAME,
+  LS_TOOL_NAME,
+  GLOB_TOOL_NAME,
+  GREP_TOOL_NAME,
+]);
 
 type BeforeAgentHookReturn =
   | {
@@ -126,6 +142,7 @@ export class GeminiClient {
   private sessionTurnCount = 0;
 
   private readonly loopDetector: LoopDetectionService;
+  private readonly readLedger = new ReadLedger();
   private readonly compressionService: ChatCompressionService;
   private readonly agentHistoryProvider: AgentHistoryProvider;
   private readonly toolOutputMaskingService: ToolOutputMaskingService;
@@ -145,7 +162,7 @@ export class GeminiClient {
   /** Gemmo: a denied or attempted call must never be retried by this check. */
   private promptHadToolCalls = false;
   private requestedFileChecked = false;
-  /** Gemmo: only successful file reads may precede an unfinished-edit reminder. */
+  /** Gemmo: only successful inspection may precede an unfinished-edit reminder. */
   private unfinishedEdit = {
     request: '',
     read: false,
@@ -158,10 +175,12 @@ export class GeminiClient {
    * being forced and did it fail?
    */
   private hasFailedCompressionAttempt = false;
+  // Gemmo: local diagnostic only; manual compression breaks an automatic streak.
+  private previousSummaryPromptId?: string;
 
   constructor(private readonly context: AgentLoopContext) {
     this.loopDetector = new LoopDetectionService(this.config);
-    this.compressionService = new ChatCompressionService();
+    this.compressionService = new ChatCompressionService(this.readLedger);
     this.agentHistoryProvider = new AgentHistoryProvider(
       this.config.agentHistoryProviderConfig,
       this.config,
@@ -401,6 +420,7 @@ export class GeminiClient {
   }
 
   async resetChat(): Promise<void> {
+    this.readLedger.clear();
     this.chat = await this.startChat();
     this.updateTelemetryTokenCount();
     // Reset JIT context loaded paths so subdirectory context can be
@@ -426,6 +446,7 @@ export class GeminiClient {
     history: ReadonlyArray<Content | HistoryTurn>,
     resumedSessionData?: ResumedSessionData,
   ): Promise<void> {
+    this.readLedger.clear();
     if (resumedSessionData?.filePath) {
       const previousRecordingService = this.chat?.getChatRecordingService?.();
       if (
@@ -673,7 +694,8 @@ export class GeminiClient {
       previousCompletionTokenCount;
 
     // Gemmo: preserve prior prompt accounting; setHistory counts only history.
-    remainingTokenCount += await this.tryMaskToolOutputs(this.getHistory());
+    const beforeMasking = this.getHistory();
+    remainingTokenCount += await this.tryMaskToolOutputs(beforeMasking);
 
     // Estimate tokens. For text-only requests, we estimate based on character length.
     // For requests with non-text parts (like images, tools), we use the countTokens API.
@@ -683,23 +705,38 @@ export class GeminiClient {
       modelForLimitCheck,
     );
 
+    // Gemmo: aim to leave generation room after a tool result by reclaiming
+    // older output first. This is a soft target: never reject an otherwise
+    // fitting turn or shorten a new result merely to meet the reserve.
+    const localHistory =
+      getActiveContextWindow() !== undefined &&
+      !this.config.getContextManagementConfig().enabled;
+    const last = beforeMasking.at(-1);
+    const reserve =
+      localHistory &&
+      last?.role === 'model' &&
+      last.parts?.some((part) => part.functionCall) &&
+      createUserContent(request).parts?.some((part) => part.functionResponse)
+        ? localReplyReserve()
+        : 0;
     // Gemmo: deterministic recovery, with no extra summary call or recursive turn.
     // Managed API history has its own budget/override and must not be rewritten here.
     let recoveredHistory: Content[] | undefined;
     if (
-      estimatedRequestTokenCount > remainingTokenCount &&
-      getActiveContextWindow() !== undefined &&
-      !this.config.getContextManagementConfig().enabled
+      localHistory &&
+      estimatedRequestTokenCount + reserve > remainingTokenCount
     ) {
       const history = this.getHistory();
       const parts = history.flatMap((content) => content.parts ?? []);
       const toolTokens = estimateTokenCountSync(
         parts.filter((part) => !!part.functionResponse),
       );
-      const toolBudget =
+      const hardBudget =
         toolTokens + remainingTokenCount - estimatedRequestTokenCount;
+      const toolBudget =
+        hardBudget > reserve ? hardBudget - reserve : hardBudget;
       // If user text/fixed overhead alone cannot fit, keep history untouched.
-      if (toolBudget > 0) {
+      if (toolTokens > 0 && toolBudget > 0) {
         const truncated = await truncateHistoryToBudget(history, this.config, {
           toolTokens: toolBudget,
           // Leave space for the offloaded-output notice and additional results.
@@ -730,8 +767,12 @@ export class GeminiClient {
         const pendingToolTokens = estimateTokenCountSync(
           (pending.parts ?? []).filter((part) => !!part.functionResponse),
         );
-        const pendingToolBudget =
+        const pendingHardBudget =
           pendingToolTokens + remainingTokenCount - estimatedRequestTokenCount;
+        const pendingToolBudget =
+          pendingHardBudget > reserve
+            ? pendingHardBudget - reserve
+            : pendingHardBudget;
         if (pendingToolTokens > 0 && pendingToolBudget > 0) {
           const [bounded] = await truncateHistoryToBudget(
             [pending],
@@ -804,8 +845,42 @@ export class GeminiClient {
       );
     }
 
+    const history = this.getChat().getHistory(/*curated=*/ true);
+    // Gemmo: attach optional feedback to a completed exchange, never in
+    // place of the result or as a recursive turn. It must fit without
+    // offloading any extra output or changing managed history.
+    if (localHistory) {
+      this.readLedger.record(history.at(-1), request);
+      const progress = this.loopDetector.fileProgressHint(
+        history.at(-1),
+        request,
+      );
+      // Gemmo: a second window of unchanged results can use the same one
+      // reminder as a premature final answer. Only spend it if it fits.
+      const stalledEdit = this.loopDetector.stalledReads
+        ? this.pendingEditTarget(boundedTurns)
+        : undefined;
+      const hint = stalledEdit?.direct
+        ? `Repeated inspection has returned no new information. The requested change to \`${stalledEdit.file}\` is still pending. Check only missing information and continue the requested work using normal tools and approvals, or explain the blocker. Do not retry denied actions.`
+        : progress;
+      if (hint) {
+        const feedback = { text: hint };
+        const cost =
+          estimateTokenCountSync([feedback]) + MSG_OVERHEAD_TOKENS + 1;
+        if (estimatedRequestTokenCount + cost <= remainingTokenCount) {
+          if (stalledEdit?.direct) this.requestedFileChecked = true;
+          request = [
+            ...(Array.isArray(request) ? request : [request]),
+            feedback,
+          ];
+          uiTelemetryService.recordFileProgressHint();
+          debugLogger.debug('Gemmo: added a file-progress reminder.');
+        }
+      }
+    }
+
     const routingContext: RoutingContext = {
-      history: this.getChat().getHistory(/*curated=*/ true),
+      history,
       request,
       signal,
       requestedModel: this.config.getModel(),
@@ -909,7 +984,7 @@ export class GeminiClient {
     for (const call of turn.pendingToolCalls) {
       this.promptHadToolCalls = true;
       // Gemmo: never resume after an edit, shell call, denial or other action.
-      if (call.name !== READ_FILE_TOOL_NAME) this.unfinishedEdit.blocked = true;
+      if (!INSPECTION_TOOLS.has(call.name)) this.unfinishedEdit.blocked = true;
       this.promptOpenedFiles?.record(call.name, call.args);
     }
 
@@ -1057,11 +1132,20 @@ export class GeminiClient {
       const fr = part.functionResponse;
       // Gemmo: an error (including a rejected read) permanently suppresses
       // unfinished-edit recovery for this prompt. Never retry a denial.
-      if (fr?.response?.['error'] !== undefined)
+      if (!fr) continue;
+      if (
+        !fr.name ||
+        !INSPECTION_TOOLS.has(fr.name) ||
+        !fr.response ||
+        fr.response['error'] !== undefined
+      )
         this.unfinishedEdit.blocked = true;
-      else if (fr?.name === READ_FILE_TOOL_NAME)
+      else if (
+        fr.name === READ_FILE_TOOL_NAME &&
+        fr.response['output'] !== undefined
+      )
         this.unfinishedEdit.read = true;
-      if (fr?.name !== GREP_TOOL_NAME) continue;
+      if (fr.name !== GREP_TOOL_NAME) continue;
       const output = fr.response?.['output'];
       if (typeof output === 'string') {
         this.promptOpenedFiles.recordSearchOutput(output);
@@ -1069,48 +1153,22 @@ export class GeminiClient {
     }
   }
 
-  /** Gemmo: one reminder for an explicit edit request that ended at a promise. */
-  private unfinishedEditFollowUpFor(
-    turn: Turn,
-    turns: number,
-  ): string | undefined {
+  /** Gemmo: share the permission and progress checks for both recovery paths. */
+  private pendingEditTarget(turns: number) {
     const state = this.unfinishedEdit;
-    const answer = turn.getResponseText() ?? '';
-    // The successful read may be setup inspection, not the requested target.
-    const file = state.request.match(
-      /(?<![\w:/.\\-])((?:\.\/)?[\w@-][\w@./-]*\.[a-z][a-z0-9]{0,9})(?![\w/-]|\.\w)/i,
-    )?.[1];
-    const escapedFile = file?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // Protect no-edit requests without rejecting "do not change tests" when
-    // the requested target is a source file.
-    const noEdit = new RegExp(
-      `\\b(?:do not|don't)\\s+(?:edit|modify|change|write)(?:\\s+(?:any\\s+)?(?:files?|code|anything)\\b|\\s+["'\x60]?${escapedFile}(?![\\w/-]|\\.\\w)|\\s*(?:[.;]|$))`,
-      'i',
-    ).test(state.request);
     if (
       this.requestedFileChecked ||
       turns <= 1 ||
       state.blocked ||
       !state.read ||
-      !file ||
-      file.startsWith('@') ||
-      file.split('/').includes('..') ||
-      this.config.getApprovalMode?.() === ApprovalMode.PLAN ||
-      !/^\s*(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create)\b/i.test(
-        state.request,
-      ) ||
-      noEdit ||
-      /\b(?:without|only|just|show|explain|describe|review|example|plan)\b/i.test(
-        state.request,
-      ) ||
-      !/\bI(?:\s+will|'ll)\b[\s\S]{0,160}\b(?:edit|fix|update|change|modify|implement|replace|write)\b/i.test(
-        answer,
-      ) ||
-      /\b(?:not|cannot|can't|unable|denied|approval|permission|confirm|would|could)\b/i.test(
-        answer,
-      ) ||
+      this.config.getApprovalMode?.() === ApprovalMode.PLAN
+    )
+      return;
+    const target = requestedEditTarget(state.request);
+    if (
+      !target ||
       this.config.validatePathAccess(
-        path.resolve(this.config.getTargetDir(), file),
+        path.resolve(this.config.getTargetDir(), target.file),
         'write',
       ) !== null ||
       !this.context.toolRegistry
@@ -1118,6 +1176,42 @@ export class GeminiClient {
         .some((tool) => tool.name && EDIT_TOOL_NAMES.has(tool.name))
     )
       return undefined;
+    return target;
+  }
+
+  /** Gemmo: one reminder for an explicit edit request that ended at a promise. */
+  private unfinishedEditFollowUpFor(
+    turn: Turn,
+    turns: number,
+  ): string | undefined {
+    const answer = turn.getResponseText() ?? '';
+    if (
+      !answer ||
+      /\b(?:not|cannot|can't|unable|denied|approval|permission|confirm|would|could)\b/i.test(
+        answer,
+      )
+    )
+      return;
+    const target = this.pendingEditTarget(turns);
+    if (!target) return;
+    if (target.direct && announcesTargetRead(answer, target.file)) {
+      const absolute = path.resolve(this.config.getTargetDir(), target.file);
+      if (
+        this.promptOpenedFiles?.has(absolute) ||
+        this.config.validatePathAccess(absolute, 'read') !== null ||
+        !this.context.toolRegistry
+          .getFunctionDeclarations()
+          .some((tool) => tool.name === READ_FILE_TOOL_NAME)
+      )
+        return;
+      return `You announced inspection of the requested edit target \`${target.file}\`, but have not opened it or attempted the edit. Continue using the normal tools and approvals, or explain why you cannot proceed. Do not retry denied actions.`;
+    }
+    if (
+      !/\bI(?:\s+will|'ll)\b[\s\S]{0,160}\b(?:edit|fix|update|change|modify|implement|replace|write)\b/i.test(
+        answer,
+      )
+    )
+      return;
     return `You announced an edit but have only read files for this request. Continue the requested change using the normal tools and approvals, or explain why you cannot proceed. Do not retry denied actions. Report only work actually completed.`;
   }
 
@@ -1139,6 +1233,7 @@ export class GeminiClient {
     // headless prompt reuses.
     const isNewPrompt = this.citedFilesPromptId !== prompt_id;
     if (isNewPrompt) {
+      this.readLedger.clear();
       this.promptBudget?.dispose();
       this.promptBudget = new PromptBudget(
         this.config.getMaxPromptDurationMs?.() ?? 0,
@@ -1487,33 +1582,34 @@ export class GeminiClient {
     // before the model is chosen would result in an error.
     const model = this._getActiveModelForCurrentTurn();
 
-    // Gemmo: restarting a chat or calling setHistory counts history alone.
-    // Preserve the prior full-prompt estimate's fixed cost across either reset,
-    // including manual compression before the next processTurn budget check.
-    // The model's last completion is already in history but not prompt usage.
     const local = getActiveContextWindow() !== undefined;
     const chat = this.getChat();
-    const promptOverhead = local
-      ? Math.max(
-          0,
-          chat.getLastPromptTokenCount() +
-            (chat.getLastCompletionTokenCount?.() ?? 0) -
-            estimateTokenCountSync(
-              chat.getHistory().flatMap((content) => content.parts ?? []),
-            ),
-        )
-      : 0;
+    const started = performance.now();
+    const backingOff = !force && this.hasFailedCompressionAttempt;
 
-    const { newHistory, info, summaryFailed } =
-      await this.compressionService.compress(
-        this.getChat(),
-        prompt_id,
-        force,
-        model,
-        this.config,
-        this.hasFailedCompressionAttempt,
-        abortSignal,
-      );
+    const {
+      newHistory,
+      info: estimate,
+      summaryFailed,
+      skipped,
+      compactedReads,
+    } = await this.compressionService.compress(
+      chat,
+      prompt_id,
+      force,
+      model,
+      this.config,
+      this.hasFailedCompressionAttempt,
+      abortSignal,
+    );
+    let info = estimate;
+
+    // Gemmo: restore fixed costs after the history-only restart or reset.
+    // Only scan the prior history if we are actually replacing it.
+    const promptOverhead =
+      local && newHistory
+        ? fixedPromptCost(info.originalTokenCount, chat.getHistory())
+        : 0;
 
     // Gemmo: a failed local summary backs off even if truncation saved no space.
     if (summaryFailed) this.hasFailedCompressionAttempt = true;
@@ -1550,20 +1646,48 @@ export class GeminiClient {
       }
     }
 
-    if (
-      newHistory &&
-      (info.compressionStatus === CompressionStatus.COMPRESSED ||
-        info.compressionStatus === CompressionStatus.CONTENT_TRUNCATED)
-    ) {
+    const applied = info.compressionStatus === CompressionStatus.COMPRESSED;
+    const truncated =
+      info.compressionStatus === CompressionStatus.CONTENT_TRUNCATED;
+    if (newHistory && (applied || truncated)) {
       if (local) {
-        const chat = this.getChat();
-        chat.setPromptTokenCountEstimate(
-          chat.getLastPromptTokenCount() + promptOverhead,
-        );
+        const updated = this.getChat();
+        const newTokenCount =
+          updated.getLastPromptTokenCount() + promptOverhead;
+        updated.setPromptTokenCountEstimate(newTokenCount);
+        info = { ...info, newTokenCount };
       }
       this.updateTelemetryTokenCount();
     }
 
+    if (local) {
+      const failed = !!summaryFailed && !backingOff;
+      const consecutive =
+        !force && applied && this.previousSummaryPromptId === prompt_id;
+      this.previousSummaryPromptId = !force && applied ? prompt_id : undefined;
+      if (
+        skipped ||
+        failed ||
+        info.compressionStatus !== CompressionStatus.NOOP
+      ) {
+        const outcome = skipped ?? CompressionStatus[info.compressionStatus];
+        uiTelemetryService.recordOllamaCompression({
+          applied,
+          truncated,
+          compactedReads,
+          skipped,
+          consecutive,
+          summaryFailed: failed || (!applied && !truncated && !skipped),
+          estimatedTokensSaved: newHistory
+            ? Math.max(0, info.originalTokenCount - info.newTokenCount)
+            : 0,
+          durationMs: Math.round(performance.now() - started),
+        });
+        debugLogger.debug(
+          `[Local compression] ${outcome} (${force ? 'manual' : 'auto'}): ${info.originalTokenCount} -> ${info.newTokenCount} estimated tokens`,
+        );
+      }
+    }
     return info;
   }
 

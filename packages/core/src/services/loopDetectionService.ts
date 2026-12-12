@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { Content } from '@google/genai';
+import type { Content, PartListUnion } from '@google/genai';
 import { createHash } from 'node:crypto';
 import { GeminiEventType, type ServerGeminiStreamEvent } from '../core/turn.js';
 import {
@@ -25,6 +25,7 @@ import {
 } from '../utils/messageInspectors.js';
 import { debugLogger } from '../utils/debugLogger.js';
 import type { AgentLoopContext } from '../config/agent-loop-context.js';
+import { FileProgress } from './fileProgress.js';
 
 const TOOL_CALL_LOOP_THRESHOLD = 5;
 const CONTENT_LOOP_THRESHOLD = 10;
@@ -137,6 +138,9 @@ export class LoopDetectionService {
 
   // Tool call tracking
   private toolCallHistory: string[] = [];
+  // Gemmo: independent of the exact-call detector and its hard-stop strikes.
+  private fileProgress: FileProgress | undefined = new FileProgress();
+  private fileHintOffered = false;
 
   // Content streaming tracking
   private streamContentHistory = '';
@@ -175,6 +179,37 @@ export class LoopDetectionService {
     const argsString = JSON.stringify(toolCall.args);
     const keyString = `${toolCall.name}:${argsString}`;
     return createHash('sha256').update(keyString).digest('hex');
+  }
+
+  /**
+   * Gemmo: offer one advisory on the next normal turn after repeated successful
+   * work. Do not echo filenames, tool output or generated code as instructions.
+   */
+  fileProgressHint(
+    previous: Content | undefined,
+    request: PartListUnion,
+  ): string | undefined {
+    if (
+      this.disabledForSession ||
+      this.context.config.getDisableLoopDetection() ||
+      this.detectedCount
+    ) {
+      this.fileProgress = undefined;
+      return;
+    }
+    const kind = this.fileProgress?.observe(previous, request);
+    // Gemmo: stop sending generic hints, but keep measuring whether the
+    // read streak breaks. Compression may have replaced every prior turn.
+    if (!kind || this.fileHintOffered) return;
+    this.fileHintOffered = true;
+    return kind === 'read'
+      ? 'Repeated reads returned unchanged results. Use what you have learned to address the remaining request instead of repeating the same inspection.'
+      : 'Repeated full-file writes appear similar. Review what is still missing, avoid cosmetic rewrites, and report only completed changes and actual checks.';
+  }
+
+  /** Gemmo: evidence for the client's separately bounded unfinished-edit check. */
+  get stalledReads(): boolean {
+    return this.fileProgress?.stalledReads ?? false;
   }
 
   /**
@@ -745,6 +780,8 @@ export class LoopDetectionService {
     this.promptId = promptId;
     this.userPrompt = userPrompt ?? '';
     this.resetToolCallCount();
+    this.fileProgress = new FileProgress();
+    this.fileHintOffered = false;
     this.resetContentTracking();
     this.resetLlmCheckTracking();
     this.loopDetected = false;

@@ -349,6 +349,9 @@ export class ShellToolInvocation extends BaseToolInvocation<
       return super.shouldConfirmExecute(abortSignal, forcedDecision);
     }
 
+    // Gemmo: load the parser only when a shell decision will parse the command.
+    void initializeShellParsers().catch(() => {});
+
     if (this.hasTaintedOrBuildFileRisk()) {
       return this.getConfirmationDetails(abortSignal);
     }
@@ -471,6 +474,7 @@ export class ShellToolInvocation extends BaseToolInvocation<
     _abortSignal: AbortSignal,
     proactivePermissions?: SandboxPermissions,
   ): Promise<ToolCallConfirmationDetails | false> {
+    void initializeShellParsers().catch(() => {});
     const command = stripShellWrapper(this.params.command);
 
     const parsed = parseCommandDetails(command);
@@ -583,6 +587,7 @@ export class ShellToolInvocation extends BaseToolInvocation<
       shellExecutionConfig,
       setExecutionIdCallback,
     } = options;
+    void initializeShellParsers().catch(() => {});
     const strippedCommand = stripShellWrapper(this.params.command);
 
     if (detectCommandSubstitution(strippedCommand)) {
@@ -1258,9 +1263,8 @@ export class ShellTool extends BaseDeclarativeTool<
     private readonly context: AgentLoopContext,
     messageBus: MessageBus,
   ) {
-    void initializeShellParsers().catch(() => {
-      // Errors are surfaced when parsing commands.
-    });
+    // Gemmo: do not load the tree-sitter WASM at construction. Headless runs
+    // register the tool but never call it; parse only on confirmation/execution.
     const definition = getShellDefinition(
       context.config.isInteractiveShellEnabled(),
       context.config.getEnableShellOutputEfficiency(),

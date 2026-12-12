@@ -75,6 +75,19 @@ export interface SessionMetrics {
   ollama?: {
     totalRequests: number;
     recentRequests: OllamaRequestMetrics[];
+    /** Gemmo: constant-size local totals, independent of the request ring buffer. */
+    compression?: {
+      summaries: number;
+      consecutiveSummaries: number;
+      truncations: number;
+      compactedReads: number;
+      deferred: number;
+      noSavings: number;
+      failedSummaries: number;
+      estimatedTokensSaved: number;
+      durationMs: number;
+    };
+    fileProgressHints?: number;
   };
   models: Record<string, ModelMetrics>;
   tools: {
@@ -214,12 +227,54 @@ export class UiTelemetryService extends EventEmitter {
     return this.#metrics;
   }
 
-  /** Record bounded local timing metadata even when external telemetry is off. */
-  recordOllamaRequest(request: OllamaRequestMetrics): void {
-    const metrics = (this.#metrics.ollama ??= {
+  private ollamaMetrics(): NonNullable<SessionMetrics['ollama']> {
+    return (this.#metrics.ollama ??= {
       totalRequests: 0,
       recentRequests: [],
     });
+  }
+
+  /** Gemmo: count only reminders that fit in a regular local tool-result turn. */
+  recordFileProgressHint(): void {
+    const metrics = this.ollamaMetrics();
+    metrics.fileProgressHints = (metrics.fileProgressHints ?? 0) + 1;
+  }
+
+  /** Gemmo: aggregate local decisions without recording identifiers, paths or content. */
+  recordOllamaCompression(decision: {
+    applied: boolean;
+    truncated: boolean;
+    compactedReads?: number;
+    skipped?: 'deferred' | 'noSavings';
+    consecutive: boolean;
+    summaryFailed: boolean;
+    estimatedTokensSaved: number;
+    durationMs: number;
+  }): void {
+    const stats = (this.ollamaMetrics().compression ??= {
+      summaries: 0,
+      consecutiveSummaries: 0,
+      truncations: 0,
+      compactedReads: 0,
+      deferred: 0,
+      noSavings: 0,
+      failedSummaries: 0,
+      estimatedTokensSaved: 0,
+      durationMs: 0,
+    });
+    if (decision.applied) stats.summaries++;
+    if (decision.truncated) stats.truncations++;
+    stats.compactedReads += decision.compactedReads ?? 0;
+    if (decision.skipped) stats[decision.skipped]++;
+    if (decision.summaryFailed) stats.failedSummaries++;
+    if (decision.consecutive) stats.consecutiveSummaries++;
+    stats.estimatedTokensSaved += decision.estimatedTokensSaved;
+    stats.durationMs += decision.durationMs;
+  }
+
+  /** Record bounded local timing metadata even when external telemetry is off. */
+  recordOllamaRequest(request: OllamaRequestMetrics): void {
+    const metrics = this.ollamaMetrics();
     metrics.totalRequests++;
     metrics.recentRequests.push(request);
     if (metrics.recentRequests.length > 64) metrics.recentRequests.shift();

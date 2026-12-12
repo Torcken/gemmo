@@ -264,6 +264,138 @@ describe('LoopDetectionService', () => {
     });
   });
 
+  // Gemmo: these are completed exchanges, not streamed tool requests. Each
+  // pair can be the only history left after an intervening compression.
+  describe('file progress across turns', () => {
+    let serial = 0;
+    function completed(
+      name: string,
+      args: Record<string, unknown>,
+      output = 'ok',
+    ) {
+      const id = String(++serial);
+      return service.fileProgressHint(
+        { role: 'model', parts: [{ functionCall: { id, name, args } }] },
+        [{ functionResponse: { id, name, response: { output } } }],
+      );
+    }
+    const read = (file: number, output = 'unchanged', start = 1) =>
+      completed(
+        'read_file',
+        { file_path: `path-${file}`, start_line: start },
+        output,
+      );
+    const write = (file: string, content: string) =>
+      completed('write_file', { file_path: file, content });
+
+    it('recognizes shuffled rereads beyond the five-call cycle limit, once per prompt without a strike', () => {
+      for (const prompt of ['one', 'two']) {
+        service.reset(prompt);
+        for (let i = 0; i < 8; i++) expect(read(i)).toBeUndefined();
+        const hints = [4, 1, 2, 6, 5, 3, 0, 7, 1, 4, 2, 5, 0]
+          .map((i) => read(i))
+          .filter(Boolean);
+        expect(hints).toHaveLength(1);
+        expect(hints[0]).toContain('Repeated reads');
+        expect(hints[0]).not.toContain('path-');
+        expect(
+          service.addAndCheck(createToolCallRequestEvent('replace', {})),
+        ).toEqual({ count: 0 });
+        expect(loggers.logLoopDetected).not.toHaveBeenCalled();
+      }
+    });
+
+    it('credits changes on disk, new ranges, and intervening checks', () => {
+      for (let i = 0; i < 12; i++) {
+        expect(read(0, `revision ${i}`)).toBeUndefined();
+        expect(read(1, 'same lines', i + 1)).toBeUndefined();
+        for (const n of [2, 3, 2, 3]) expect(read(n)).toBeUndefined();
+        expect(
+          completed('run_shell_command', { command: 'npm test' }),
+        ).toBeUndefined();
+        for (const n of [2, 3, 2, 3]) expect(read(n)).toBeUndefined();
+      }
+    });
+
+    it('keeps tracking after the advisory and clears a persistent stall on new information', () => {
+      for (let i = 0; i < 7; i++) read(i);
+      for (let i = 0; i < 11; i++) read(i % 7);
+      expect(service.stalledReads).toBe(false);
+      expect(read(4)).toBeUndefined();
+      expect(service.stalledReads).toBe(true);
+      read(5, 'external change');
+      expect(service.stalledReads).toBe(false);
+      for (let i = 0; i < 12; i++) read(i % 4);
+      expect(service.stalledReads).toBe(true);
+      read(0, 'unchanged', 20);
+      expect(service.stalledReads).toBe(false);
+      for (let i = 0; i < 12; i++) read(i % 4);
+      completed('replace', { file_path: 'path-0' });
+      expect(service.stalledReads).toBe(false);
+      service.reset('next');
+      expect(service.stalledReads).toBe(false);
+    });
+
+    it('recognizes documentation-only rewrites alternating with another file', () => {
+      const hints = [];
+      for (let i = 0; i < 5; i++) {
+        hints.push(
+          write(
+            'a.ts',
+            `/** Revision ${i} */\nfunction answer() {\n  // ${i}\n  return 42;\n}`,
+          ),
+        );
+        hints.push(write('a.test.ts', `check(${i});`));
+      }
+      expect(hints.filter(Boolean)).toEqual([
+        expect.stringContaining('Repeated full-file writes'),
+      ]);
+    });
+
+    it('does not flag incremental writes, changing code or batches of distinct files', () => {
+      for (let i = 0; i < 24; i++) {
+        expect(
+          write('file.js', `function f() {\n  return ${i};\n}`),
+        ).toBeUndefined();
+        expect(write(`batch/${i}.js`, 'shared content')).toBeUndefined();
+      }
+    });
+
+    it('breaks a streak on errors, unmatched results and mixed batches', () => {
+      const name = 'write_file';
+      const args = { file_path: 'a', content: 'duplicate' };
+      const call = {
+        role: 'model',
+        parts: [{ functionCall: { name, args, id: 'a' } }],
+      };
+      const ok = {
+        functionResponse: { name, id: 'a', response: { output: 'ok' } },
+      };
+      const denied = {
+        functionResponse: { name, id: 'a', response: { error: 'denied' } },
+      };
+      for (const parts of [
+        [denied],
+        [ok, denied],
+        [{ functionResponse: { ...ok.functionResponse, id: 'b' } }],
+      ]) {
+        for (let i = 0; i < 3; i++)
+          expect(completed(name, args)).toBeUndefined();
+        expect(service.fileProgressHint(call, parts)).toBeUndefined();
+      }
+      expect(completed(name, args)).toBeUndefined();
+    });
+
+    it('respects config and session opt-outs', () => {
+      vi.spyOn(mockConfig, 'getDisableLoopDetection').mockReturnValue(true);
+      for (let i = 0; i < 12; i++) expect(read(i % 3)).toBeUndefined();
+      vi.mocked(mockConfig.getDisableLoopDetection).mockReturnValue(false);
+      service.disableForSession();
+      service.reset('new');
+      for (let i = 0; i < 12; i++) expect(write('a', 'same')).toBeUndefined();
+    });
+  });
+
   describe('Content Loop Detection', () => {
     const generateRandomString = (length: number) => {
       let result = '';

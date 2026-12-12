@@ -10,9 +10,67 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  announcesTargetRead,
   missingRequestedFileFollowUp,
   requestedCreationPath,
+  requestedEditTarget,
 } from './requestedFile.js';
+
+describe('pending edit recovery', () => {
+  it('distinguishes an explicit target from a reference in the request', () => {
+    expect(requestedEditTarget('Task: Please update `lib/parser.py`.')).toEqual(
+      {
+        file: 'lib/parser.py',
+        direct: true,
+      },
+    );
+    expect(
+      requestedEditTarget(
+        'Requirements first: add to lib/api.go a public method.',
+      ),
+    ).toEqual({
+      file: 'lib/api.go',
+      direct: true,
+    });
+    expect(requestedEditTarget('Fix the bug described in notes.md.')).toEqual({
+      file: 'notes.md',
+      direct: false,
+    });
+  });
+
+  it.each([
+    'Explain how to fix lib/api.go.',
+    'Example: update lib/api.go.',
+    'Task: change lib/api.go only after approval.',
+    'Update lib/api.go. Do not edit `lib/api.go`.',
+    'Update lib/api.go without changing the files.',
+    'Update @request.txt.',
+    'Change ../../private.txt.',
+    'Change /tmp/private.txt.',
+  ])('does not promote an ambiguous or restricted request: %s', (request) => {
+    expect(requestedEditTarget(request)).toBeUndefined();
+  });
+
+  it('only recognizes a promise to inspect the exact target', () => {
+    const target = 'lib/api.go';
+    expect(
+      announcesTargetRead(
+        'Now I will read `lib/api.go` to find the insertion point.',
+        target,
+      ),
+    ).toBe(true);
+    expect(
+      announcesTargetRead("I'll open lib/api.go.bak instead.", target),
+    ).toBe(false);
+    expect(announcesTargetRead('I will inspect lib/other.go.', target)).toBe(
+      false,
+    );
+    expect(
+      announcesTargetRead('I will read lib/api.go if you agree.', target),
+    ).toBe(false);
+    expect(announcesTargetRead('May I read lib/api.go?', target)).toBe(false);
+  });
+});
 
 describe('direct file creation recovery', () => {
   let root: string;

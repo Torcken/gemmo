@@ -8,6 +8,15 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Added
 
+- `npm run bench:gemmo` measures bundle launch, loaded JS, fixed context
+  overhead and, from retained reports, real first-token and task latency against
+  explicit provisional budgets.
+- The local agent can flag repeated unchanged file reads and similar whole-file
+  rewrites once per prompt. `/stats` and headless output now show file-loop
+  reminders and local compression costs, including estimated tokens saved.
+- Local summaries retain a bounded list of completed file inspections. After an
+  identical reread reaches the model, Gemmo can compact its historical output
+  without generating another summary.
 - Opt-in release publication through the protected GitHub `npm` environment
   using OIDC and npm provenance. The publish job verifies and publishes the
   exact tested artifact; prereleases use `next`, stable versions use `latest`.
@@ -19,6 +28,18 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Fixed
 
+- ACP, sandbox and tree-sitter shell-parser startup code load only when that
+  mode or a shell decision needs them; default tool descriptions and schemas no
+  longer carry redundant prose, reducing launch time and fixed context overhead
+  in editable sessions.
+- Successful directory navigation no longer disables unfinished-edit recovery.
+  Persistent unchanged reads and a premature promise to inspect the requested
+  file share one bounded edit reminder.
+- Automatic recompression excludes the previous snapshot from new work. Local
+  summaries and fallback truncation now account for fixed prompt costs when
+  deciding whether a replacement actually saves space.
+- Local tool turns reclaim older output to leave room for a reply. A fresh
+  result that already fits is preserved even when the target cannot be met.
 - Container sandboxes protect repository `.gemmo` settings, Git config/includes,
   hooks and worktree pointers across workspace mount aliases. Existing checkout
   source files, indexes, objects and refs remain writable. Missing control paths

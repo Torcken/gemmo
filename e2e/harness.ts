@@ -66,7 +66,11 @@ export interface E2EEnv {
  * commit so git-aware features behave as in a user project.
  */
 export async function createEnv(
-  options: { models?: MockModel[]; pullable?: MockModel[] } = {},
+  options: {
+    models?: MockModel[];
+    pullable?: MockModel[];
+    cliEntry?: string;
+  } = {},
 ): Promise<E2EEnv> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemmo-e2e-'));
   const repo = path.join(root, 'repo');
@@ -106,7 +110,7 @@ export async function createEnv(
     new Promise((resolve) => {
       const child = spawn(
         process.execPath,
-        ['--no-deprecation', CLI_ENTRY, ...args],
+        ['--no-deprecation', options.cliEntry ?? CLI_ENTRY, ...args],
         {
           cwd: repo,
           env: {

@@ -157,6 +157,8 @@ vi.mock('../telemetry/uiTelemetry.js', () => ({
   uiTelemetryService: {
     setLastPromptTokenCount: vi.fn(),
     getLastPromptTokenCount: vi.fn(),
+    recordFileProgressHint: vi.fn(),
+    recordOllamaCompression: vi.fn(),
   },
 }));
 vi.mock('../hooks/hookSystem.js');
@@ -1502,6 +1504,136 @@ describe('Gemini Client (client.ts)', () => {
       });
       afterEach(() => setActiveContextWindow(undefined));
 
+      it.each([true, false])(
+        'reclaims old output for a reply without losing a fitting fresh read (offload succeeds: %s)',
+        async (success) => {
+          const call = { name: 'read_file', id: 'pending' };
+          history.push({
+            role: 'model',
+            parts: [{ functionCall: { ...call, args: { file_path: 'b.ts' } } }],
+          });
+          vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(7000);
+          if (!success)
+            vi.mocked(fileUtils.saveTruncatedToolOutput).mockRejectedValue(
+              new Error('unavailable'),
+            );
+          const pending: Part[] = [
+            {
+              functionResponse: {
+                ...call,
+                response: { output: 'fresh'.repeat(560) },
+              },
+            },
+          ];
+          const original = structuredClone(pending);
+          const events = await fromAsync(
+            client.sendMessageStream(
+              pending,
+              controller.signal,
+              'reply-reserve',
+            ),
+          );
+          expect(events).not.toContainEqual(
+            expect.objectContaining({
+              type: GeminiEventType.ContextWindowWillOverflow,
+            }),
+          );
+          expect(mockTurnRunFn.mock.calls[0][1]).toEqual(original);
+          expect(fileUtils.saveTruncatedToolOutput).toHaveBeenCalledTimes(1);
+          if (success) {
+            const cost = (items: Content[]) =>
+              estimateTokenCountSync(items.flatMap((item) => item.parts ?? []));
+            const saved = cost(history) - cost(currentHistory);
+            expect(
+              8192 - 7000 + saved - estimateTokenCountSync(pending),
+            ).toBeGreaterThanOrEqual(1024);
+          } else {
+            expect(chat.setHistory).not.toHaveBeenCalled();
+          }
+        },
+      );
+
+      it('never displaces a tool result to fit an optional progress reminder', async () => {
+        const pending: Part[] = [
+          {
+            functionResponse: {
+              name: 'read_file',
+              id: 'last',
+              response: { output: 'near the limit' },
+            },
+          },
+        ];
+        vi.mocked(chat.getLastPromptTokenCount).mockReturnValue(
+          8192 - estimateTokenCountSync(pending),
+        );
+        vi.spyOn(
+          client.getLoopDetectionService(),
+          'fileProgressHint',
+        ).mockReturnValue('A reminder.');
+        await fromAsync(
+          client.sendMessageStream(
+            pending,
+            controller.signal,
+            'no-reminder-space',
+          ),
+        );
+        expect(mockTurnRunFn).toHaveBeenCalledTimes(1);
+        expect(mockTurnRunFn.mock.calls[0][1]).toEqual(pending);
+        expect(fileUtils.saveTruncatedToolOutput).not.toHaveBeenCalled();
+        expect(
+          uiTelemetryService.recordFileProgressHint,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('counts back-to-back automatic summaries only on adjacent turns of the same prompt', async () => {
+        vi.mocked(client.tryCompressChat).mockRestore();
+        const realChat = new GeminiChat(mockConfig, '', [], history);
+        client['chat'] = realChat;
+        vi.spyOn(client, 'startChat').mockResolvedValue(realChat);
+        const compress = vi.spyOn(ChatCompressionService.prototype, 'compress');
+        const summary = {
+          newHistory: history,
+          info: {
+            compressionStatus: CompressionStatus.COMPRESSED,
+            originalTokenCount: 5200,
+            newTokenCount: 4800,
+          },
+        };
+        compress.mockResolvedValue(summary);
+        await client.tryCompressChat('first');
+        await client.tryCompressChat('first');
+        await client.tryCompressChat('second');
+        compress.mockResolvedValueOnce({
+          skipped: 'deferred',
+          newHistory: null,
+          info: {
+            compressionStatus: CompressionStatus.NOOP,
+            originalTokenCount: 5200,
+            newTokenCount: 5200,
+          },
+        });
+        await client.tryCompressChat('second');
+        await client.tryCompressChat('second');
+        await client.tryCompressChat('second', true);
+        await client.tryCompressChat('second');
+        const decisions = vi
+          .mocked(uiTelemetryService.recordOllamaCompression)
+          .mock.calls.map(([record]) => record);
+        expect(decisions.map((d) => d.consecutive)).toEqual([
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+        ]);
+        expect(decisions[3]).toMatchObject({
+          skipped: 'deferred',
+          estimatedTokensSaved: 0,
+        });
+      });
+
       it('includes the previous model completion in local context accounting', async () => {
         client['chat'] = {
           getLastPromptTokenCount: vi.fn().mockReturnValue(7200),
@@ -1991,6 +2123,13 @@ describe('Gemini Client (client.ts)', () => {
         ).toHaveBeenLastCalledWith(overhead + truncatedTokens);
         expect(client['hasFailedCompressionAttempt']).toBe(true);
         expect(JSON.stringify(history)).toBe(original);
+        expect(uiTelemetryService.recordOllamaCompression).toHaveBeenCalledWith(
+          expect.objectContaining({
+            summaryFailed: true,
+            truncated: true,
+            estimatedTokensSaved: 7000 - overhead - truncatedTokens,
+          }),
+        );
       });
 
       it('keeps the complete pending tool result and its matching call', async () => {

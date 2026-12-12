@@ -368,6 +368,33 @@ export const StatsDisplay: React.FC<StatsDisplayProps> = ({
               </StatRow>
             );
           })()}
+        {/* Gemmo: these are local session totals, not tokenizer measurements. */}
+        {metrics.ollama?.compression && (
+          <>
+            <StatRow title="Context summaries:">
+              <Text color={theme.text.primary}>
+                {metrics.ollama.compression.summaries} applied,{' '}
+                {metrics.ollama.compression.consecutiveSummaries} back-to-back,{' '}
+                {metrics.ollama.compression.deferred} deferred
+              </Text>
+            </StatRow>
+            <SubStatRow title="Compression:">
+              <Text color={theme.text.primary}>
+                {formatDuration(metrics.ollama.compression.durationMs)}; ~
+                {metrics.ollama.compression.estimatedTokensSaved} tokens saved
+                {metrics.ollama.compression.compactedReads > 0 &&
+                  `; ${metrics.ollama.compression.compactedReads} duplicate reads compacted`}
+              </Text>
+            </SubStatRow>
+          </>
+        )}
+        {!!metrics.ollama?.fileProgressHints && (
+          <StatRow title="File loop reminders:">
+            <Text color={theme.text.primary}>
+              {metrics.ollama.fileProgressHints}
+            </Text>
+          </StatRow>
+        )}
         <StatRow title="Wall Time:">
           <Text color={theme.text.primary}>{duration}</Text>
         </StatRow>

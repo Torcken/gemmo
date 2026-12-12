@@ -86,6 +86,32 @@ describe('<StatsDisplay />', () => {
     expect(output).toMatchSnapshot();
   });
 
+  it('shows local compression totals even when the recent request list is empty', async () => {
+    const { lastFrame } = await renderWithMockedStats(
+      createTestMetrics({
+        ollama: {
+          totalRequests: 0,
+          recentRequests: [],
+          fileProgressHints: 1,
+          compression: {
+            summaries: 3,
+            consecutiveSummaries: 2,
+            deferred: 4,
+            truncations: 0,
+            compactedReads: 0,
+            noSavings: 0,
+            failedSummaries: 0,
+            estimatedTokensSaved: 1350,
+            durationMs: 3000,
+          },
+        },
+      }),
+    );
+    expect(lastFrame()).toContain('3 applied, 2 back-to-back, 4 deferred');
+    expect(lastFrame()).toContain('~1350 tokens saved');
+    expect(lastFrame()).toContain('File loop reminders:');
+  });
+
   it('renders a table with two models correctly', async () => {
     const metrics = createTestMetrics({
       models: {

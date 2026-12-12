@@ -321,6 +321,113 @@ describe('ChatCompressionService', () => {
       ).not.toHaveBeenCalled();
     });
 
+    it('does not count an existing long snapshot as new work on every tool turn', async () => {
+      setActiveContextWindow(8192);
+      vi.mocked(tokenLimit).mockReturnValue(8192);
+      const history: Content[] = [
+        {
+          role: 'user',
+          parts: [
+            { text: '<session_context>Environment</session_context>' },
+            {
+              text: `${LOCAL_SUMMARY_PREAMBLE}\n<state_snapshot>${'state '.repeat(430)}</state_snapshot>`,
+            },
+          ],
+        },
+        { role: 'model', parts: [{ text: 'Got it.' }] },
+        { role: 'user', parts: [{ text: 'Check the code.' }] },
+        {
+          role: 'model',
+          parts: [{ functionCall: { name: 'read_file', id: 'one' } }],
+        },
+        {
+          role: 'user',
+          parts: [
+            {
+              functionResponse: {
+                name: 'read_file',
+                id: 'one',
+                response: { output: 'first result' },
+              },
+            },
+          ],
+        },
+        {
+          role: 'model',
+          parts: [{ functionCall: { name: 'read_file', id: 'two' } }],
+        },
+      ];
+      vi.mocked(mockChat.getHistory).mockReturnValue(history);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(6200);
+      const result = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(result).toMatchObject({
+        skipped: 'deferred',
+        newHistory: null,
+        info: { compressionStatus: CompressionStatus.NOOP },
+      });
+      expect(
+        mockConfig.getBaseLlmClient().generateContent,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not replace history or claim savings from fixed overhead alone', async () => {
+      setActiveContextWindow(8192);
+      vi.mocked(tokenLimit).mockReturnValue(8192);
+      const history: Content[] = [
+        { role: 'user', parts: [{ text: 'Inspect the code.' }] },
+        { role: 'model', parts: [{ text: 'A short finding.' }] },
+      ];
+      vi.mocked(mockChat.getHistory).mockReturnValue(history);
+      vi.mocked(mockChat.getLastPromptTokenCount).mockReturnValue(6000);
+      const result = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(result).toMatchObject({
+        skipped: 'noSavings',
+        newHistory: null,
+        info: {
+          compressionStatus: CompressionStatus.NOOP,
+          newTokenCount: 6000,
+        },
+      });
+      expect(result.summaryFailed).toBeUndefined();
+      const backoff = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        true,
+      );
+      expect(backoff.newHistory).toBeNull();
+      expect(backoff.info.compressionStatus).toBe(CompressionStatus.NOOP);
+
+      history[1].parts = [{ text: 'More detailed findings. '.repeat(120) }];
+      const grown = await service.compress(
+        mockChat,
+        mockPromptId,
+        false,
+        mockModel,
+        mockConfig,
+        false,
+      );
+      expect(grown.info.compressionStatus).toBe(CompressionStatus.COMPRESSED);
+      expect(grown.info.newTokenCount).toBeGreaterThan(5000);
+      expect(grown.info.newTokenCount).toBeLessThan(6000);
+    });
+
     // Gemmo: a long pinned request must not cause completed tests to be
     // re-summarized on every turn merely because full-prompt usage stays high.
     it('keeps completed tool results instead of automatically recompressing a small amount of new work', async () => {

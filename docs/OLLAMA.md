@@ -107,7 +107,20 @@ The KV cache grows linearly with `num_ctx`. Start with the default 32768.
   maximum, shown by `gemmo models info`).
 
 When the conversation approaches the window, Gemmo compresses older history
-using the same local model.
+using the same local model. `/stats` shows how many summaries were applied, how
+often automatic summaries occurred on consecutive turns of one prompt, and how
+often recompression was deferred. Time includes processing the compression
+decision; estimated savings are cumulative, not free space in the current
+window.
+
+Headless JSON and stream-JSON results include these optional session totals
+under `stats.ollama.compression`, plus counts of unhelpful summaries
+(`noSavings`), failed summaries and history truncations. A failure followed by a
+successful truncation counts in both categories. `compactedReads` counts
+historical copies of identical reads shortened in place of another summary. Each
+new read still runs through the normal permission checks.
+`stats.ollama.fileProgressHints` counts reminders about repeated file
+operations. These local counters contain no paths or file contents.
 
 ## Thinking
 

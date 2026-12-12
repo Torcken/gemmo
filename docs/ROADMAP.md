@@ -9,15 +9,24 @@ product plan's M0–M5 milestones track acceptance criteria independently of
 package versions; beta, RC and stable releases require their respective
 readiness gates. See [release versioning](RELEASING.md#versioning).
 
-## Current focus: Linux (2026-12-11)
+## Current focus: Linux + M4 performance (2026-12-12)
 
-Prioritize Linux reliability and release preparation. The latest completed
-clean-source development gate (2026-12-10, `1197643e6`) scored 12B 50/51 (98%)
-and E4B 45/51 (88%); E4B remains below the 90% minimum. Alpha.4 hardens
-security, headless contracts and packaging, but does not complete M3. Remaining
-Linux work includes independent held-out evidence, measured context/latency
-budgets and reliable long tasks. macOS evidence collection is deferred. This
-changes work priority, not platform acceptance criteria or release status.
+Prioritize Linux reliability, release preparation and M4 performance. The latest
+completed clean-source development gate (2026-12-10, `1197643e6`) scored 12B
+50/51 (98%) and E4B 45/51 (88%); E4B remains below the 90% minimum. Alpha.4
+hardens security, headless contracts and packaging, but does not complete M3.
+Remaining Linux work includes independent held-out evidence, measured
+context/latency budgets and reliable long tasks. macOS evidence collection is
+deferred. This changes work priority, not platform acceptance criteria or
+release status.
+
+M4 development now has a repeatable benchmark (`npm run bench:gemmo`). On
+2026-12-12, deferring ACP/sandbox startup code and the tree-sitter shell parser
+until they are needed cut mock headless p50 launch from 1,197 ms to 1,034 ms and
+loaded JS from 13.5 MiB to 11.2 MiB; trimming redundant tool schema text cut
+editable fixed context overhead from 63.1% to 47.0% of an 8K window. All
+provisional mock budgets now pass. These are development budgets, not beta
+acceptance.
 
 A newer three-repeat beta-suite run (2026-12-11) reported 12B 50/51 and E4B
 44/51, but its artifact is marked `f55754426+dirty`; the official checker

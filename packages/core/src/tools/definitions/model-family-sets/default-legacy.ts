@@ -138,37 +138,32 @@ export const DEFAULT_LEGACY_SET: CoreToolSet = {
       type: 'object',
       properties: {
         [PARAM_PATTERN]: {
-          description: `The regular expression (regex) pattern to search for within file contents (e.g., 'function\\s+myFunction', 'import\\s+\\{.*\\}\\s+from\\s+.*').`,
+          description: 'Regex pattern to search for in file contents.',
           type: 'string',
         },
         [PARAM_DIR_PATH]: {
-          description:
-            'Optional: The absolute path to the directory to search within. If omitted, searches the current working directory.',
+          description: 'Optional directory to search; defaults to cwd.',
           type: 'string',
         },
         [GREP_PARAM_INCLUDE_PATTERN]: {
-          description: `Optional: A glob pattern to filter which files are searched (e.g., '*.js', '*.{ts,tsx}', 'src/**'). If omitted, searches all files (respecting potential global ignores).`,
+          description: "Optional glob filter (e.g., '*.ts', 'src/**').",
           type: 'string',
         },
         [GREP_PARAM_EXCLUDE_PATTERN]: {
-          description:
-            'Optional: A regular expression pattern to exclude from the search results. If a line matches both the pattern and the exclude_pattern, it will be omitted.',
+          description: 'Optional regex excluded from results.',
           type: 'string',
         },
         [GREP_PARAM_NAMES_ONLY]: {
-          description:
-            'Optional: If true, only the file paths of the matches will be returned, without the line content or line numbers. This is useful for gathering a list of files.',
+          description: 'If true, return only matching paths.',
           type: 'boolean',
         },
         [GREP_PARAM_MAX_MATCHES_PER_FILE]: {
-          description:
-            'Optional: Maximum number of matches to return per file. Use this to prevent being overwhelmed by repetitive matches in large files.',
+          description: 'Optional per-file match cap.',
           type: 'integer',
           minimum: 1,
         },
         [GREP_PARAM_TOTAL_MAX_MATCHES]: {
-          description:
-            'Optional: Maximum number of total matches to return. Use this to limit the overall size of the response. Defaults to 100 if omitted.',
+          description: 'Optional total match cap; default 100.',
           type: 'integer',
           minimum: 1,
         },
@@ -260,34 +255,28 @@ export const DEFAULT_LEGACY_SET: CoreToolSet = {
 
   glob: {
     name: GLOB_TOOL_NAME,
-    description:
-      'Efficiently finds files matching specific glob patterns (e.g., `src/**/*.ts`, `**/*.md`), returning absolute paths sorted by modification time (newest first). Ideal for quickly locating files based on their name or path structure, especially in large codebases.',
+    description: 'Finds files matching a glob pattern, newest first.',
     parametersJsonSchema: {
       type: 'object',
       properties: {
         [PARAM_PATTERN]: {
-          description:
-            "The glob pattern to match against (e.g., '**/*.py', 'docs/*.md').",
+          description: "Glob pattern to match (e.g., 'src/**/*.ts').",
           type: 'string',
         },
         [PARAM_DIR_PATH]: {
-          description:
-            'Optional: The absolute path to the directory to search within. If omitted, searches the root directory.',
+          description: 'Optional directory; defaults to root.',
           type: 'string',
         },
         [PARAM_CASE_SENSITIVE]: {
-          description:
-            'Optional: Whether the search should be case-sensitive. Defaults to false.',
+          description: 'Case-sensitive search; default false.',
           type: 'boolean',
         },
         [PARAM_RESPECT_GIT_IGNORE]: {
-          description:
-            'Optional: Whether to respect .gitignore patterns when finding files. Only available in git repositories. Defaults to true.',
+          description: 'Respect .gitignore; default true.',
           type: 'boolean',
         },
         [PARAM_RESPECT_GEMINI_IGNORE]: {
-          description:
-            'Optional: Whether to respect .geminiignore patterns when finding files. Defaults to true.',
+          description: 'Respect .geminiignore; default true.',
           type: 'boolean',
         },
       },
@@ -297,8 +286,7 @@ export const DEFAULT_LEGACY_SET: CoreToolSet = {
 
   list_directory: {
     name: LS_TOOL_NAME,
-    description:
-      'Lists the names of files and subdirectories directly within a specified directory path. Can optionally ignore entries matching provided glob patterns.',
+    description: 'Lists files and subdirectories directly in a directory.',
     parametersJsonSchema: {
       type: 'object',
       properties: {
@@ -314,18 +302,15 @@ export const DEFAULT_LEGACY_SET: CoreToolSet = {
           type: 'array',
         },
         [PARAM_FILE_FILTERING_OPTIONS]: {
-          description:
-            'Optional: Whether to respect ignore patterns from .gitignore or .geminiignore',
+          description: 'Ignore-file filtering options.',
           type: 'object',
           properties: {
             [PARAM_RESPECT_GIT_IGNORE]: {
-              description:
-                'Optional: Whether to respect .gitignore patterns when listing files. Only available in git repositories. Defaults to true.',
+              description: 'Respect .gitignore; default true.',
               type: 'boolean',
             },
             [PARAM_RESPECT_GEMINI_IGNORE]: {
-              description:
-                'Optional: Whether to respect .geminiignore patterns when listing files. Defaults to true.',
+              description: 'Respect .geminiignore; default true.',
               type: 'boolean',
             },
           },
@@ -348,18 +333,7 @@ export const DEFAULT_LEGACY_SET: CoreToolSet = {
 
   replace: {
     name: EDIT_TOOL_NAME,
-    description: `Replaces text within a file. By default, the tool expects to find and replace exactly ONE occurrence of \`old_string\`. If you want to replace multiple occurrences of the exact same string, set \`allow_multiple\` to true. This tool requires providing significant context around the change to ensure precise targeting. Always use the ${READ_FILE_TOOL_NAME} tool to examine the file's current content before attempting a text replacement.
-      
-      The user has the ability to modify the \`new_string\` content. If modified, this will be stated in the response.
-      
-      Expectation for required parameters:
-      1. \`old_string\` MUST be the exact literal text to replace (including all whitespace, indentation, newlines, and surrounding code etc.).
-      2. \`new_string\` MUST be the exact literal text to replace \`old_string\` with (also including all whitespace, indentation, newlines, and surrounding code etc.). Ensure the resulting code is correct and idiomatic and that \`old_string\` and \`new_string\` are different.
-      3. \`instruction\` is the detailed instruction of what needs to be changed. It is important to Make it specific and detailed so developers or large language models can understand what needs to be changed and perform the changes on their own if necessary. 
-      4. NEVER escape \`old_string\` or \`new_string\`, that would break the exact literal text requirement.
-      **Important:** If ANY of the above are not satisfied, the tool will fail. CRITICAL for \`old_string\`: Must uniquely identify the instance(s) to change. Include at least 3 lines of context BEFORE and AFTER the target text, matching whitespace and indentation precisely. If this string matches multiple locations and \`allow_multiple\` is not true, the tool will fail.
-      5. Prefer to break down complex and long changes into multiple smaller atomic calls to this tool. Always check the content of the file after changes or not finding a string to match.
-      **Multiple replacements:** Set \`allow_multiple\` to true if you want to replace ALL occurrences that match \`old_string\` exactly.`,
+    description: `Replaces text in a file. Default: exactly one occurrence of \`old_string\`; set \`allow_multiple\` for all exact matches. Read the file first, include enough context to make \`old_string\` unique, and provide exact literal \`old_string\`/\`new_string\` (never escaped). \`instruction\` must be self-contained: why, where, what change, desired outcome. User edits to \`new_string\` are reported.`,
     parametersJsonSchema: {
       type: 'object',
       properties: {
@@ -368,37 +342,24 @@ export const DEFAULT_LEGACY_SET: CoreToolSet = {
           type: 'string',
         },
         [EDIT_PARAM_INSTRUCTION]: {
-          description: `A clear, semantic instruction for the code change, acting as a high-quality prompt for an expert LLM assistant. It must be self-contained and explain the goal of the change.
-
-A good instruction should concisely answer:
-1.  WHY is the change needed? (e.g., "To fix a bug where users can be null...")
-2.  WHERE should the change happen? (e.g., "...in the 'renderUserProfile' function...")
-3.  WHAT is the high-level change? (e.g., "...add a null check for the 'user' object...")
-4.  WHAT is the desired outcome? (e.g., "...so that it displays a loading spinner instead of crashing.")
-
-**GOOD Example:** "In the 'calculateTotal' function, correct the sales tax calculation by updating the 'taxRate' constant from 0.05 to 0.075 to reflect the new regional tax laws."
-
-**BAD Examples:**
-- "Change the text." (Too vague)
-- "Fix the bug." (Doesn't explain the bug or the fix)
-- "Replace the line with this new line." (Brittle, just repeats the other parameters)
-`,
+          description:
+            'Self-contained change instruction: why, where, what change, desired outcome.',
           type: 'string',
         },
         [EDIT_PARAM_OLD_STRING]: {
           description:
-            'The exact literal text to replace, preferably unescaped. For single replacements (default), include at least 3 lines of context BEFORE and AFTER the target text, matching whitespace and indentation precisely. If this string is not the exact literal text (i.e. you escaped it) or does not match exactly, the tool will fail.',
+            'Exact literal text to replace (unescaped), unique unless allow_multiple; include surrounding context.',
           type: 'string',
         },
         [EDIT_PARAM_NEW_STRING]: {
           description:
-            "The exact literal text to replace `old_string` with, preferably unescaped. Provide the EXACT text. Ensure the resulting code is correct and idiomatic. Do not use omission placeholders like '(rest of methods ...)', '...', or 'unchanged code'; provide exact literal code.",
+            'Exact literal replacement (unescaped); no placeholders; keep code correct and idiomatic.',
           type: 'string',
         },
         [EDIT_PARAM_ALLOW_MULTIPLE]: {
           type: 'boolean',
           description:
-            'If true, the tool will replace all occurrences of `old_string`. If false (default), it will only succeed if exactly one occurrence is found.',
+            'True replaces all exact matches; false requires exactly one.',
         },
       },
       required: [

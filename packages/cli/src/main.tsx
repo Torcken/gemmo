@@ -54,7 +54,6 @@ import os from 'node:os';
 import dns from 'node:dns';
 import * as path from 'node:path';
 import * as fsPromises from 'node:fs/promises';
-import { start_sandbox } from './utils/sandbox.js';
 import {
   loadSettings,
   type DnsResolutionOrder,
@@ -89,7 +88,6 @@ import { validateAuthMethod } from './config/auth.js';
 import { installGemmoNetworkPolicy } from './gemmo/networkPolicy.js';
 import { readlineConfirm, runPreflight } from './gemmo/preflight.js';
 import { resolveRuntime } from './gemmo/runtime.js';
-import { runAcpClient } from './acp/acpStdioTransport.js';
 import { validateNonInteractiveAuth } from './validateNonInterActiveAuth.js';
 import { appEvents, AppEvent } from './utils/events.js';
 import {
@@ -685,6 +683,8 @@ export async function main() {
         await runExitCleanup();
         process.exit(ExitCodes.FATAL_AUTHENTICATION_ERROR);
       }
+      // Gemmo: the sandbox launcher and bridge are only needed for relaunch.
+      const { start_sandbox } = await import('./utils/sandbox.js');
       // Gemmo: buffer ordinary piped input once so restarts can replay it over
       // a private stdin pipe. ACP is a live protocol and inherits stdin directly.
       const stdinData =
@@ -891,6 +891,8 @@ export async function main() {
     // type is always Ollama; see applyGemmoInvariants).
 
     if (config.getAcpMode()) {
+      // Gemmo: keep the ACP SDK and session machinery off the normal CLI path.
+      const { runAcpClient } = await import('./acp/acpStdioTransport.js');
       return runAcpClient(config, settings, argv);
     }
 

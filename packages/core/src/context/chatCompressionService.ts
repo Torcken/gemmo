@@ -43,6 +43,8 @@ import {
   LATEST_GEMINI_FLASH_LITE_MODEL,
 } from '../config/models.js';
 import { PreCompressTrigger } from '../hooks/types.js';
+import type { ReadLedger } from './readLedger.js';
+import { READ_FILE_TOOL_NAME } from '../tools/tool-names.js';
 
 /**
  * Default threshold for compression token count as a fraction of the model's
@@ -552,6 +554,10 @@ function separateGeneratedContext(history: Content[]): Content[] {
 }
 
 export class ChatCompressionService {
+  // Gemmo: the main client owns the ledger so it survives summary restarts
+  // but never leaks across prompts or into another agent.
+  constructor(private readonly reads?: ReadLedger) {}
+
   async compress(
     chat: GeminiChat,
     promptId: string,
@@ -565,11 +571,14 @@ export class ChatCompressionService {
     info: ChatCompressionInfo;
     /** Gemmo: latch automatic-summary backoff even when truncation is a NOOP. */
     summaryFailed?: boolean;
+    /** Gemmo: distinguish a deferral from a generated but unhelpful summary. */
+    skipped?: 'deferred' | 'noSavings';
+    compactedReads?: number;
   }> {
     abortSignal?.throwIfAborted();
     const local = getActiveContextWindow() !== undefined;
     const history = chat.getHistory(true);
-    const curatedHistory = local ? separateGeneratedContext(history) : history;
+    let curatedHistory = local ? separateGeneratedContext(history) : history;
 
     // Regardless of `force`, don't do anything if the history is empty.
     if (curatedHistory.length === 0) {
@@ -623,6 +632,39 @@ export class ChatCompressionService {
       }
     }
 
+    // Gemmo: summary and truncation candidates contain history only. Include
+    // the same estimated system/tools cost on both sides of the comparison.
+    const fixed = local
+      ? fixedPromptCost(originalTokenCount, curatedHistory)
+      : 0;
+
+    // Gemmo: an identical reread already went to the main model in full.
+    // Reclaim that historical copy without paying for the same summary
+    // again. If pressure is still high, summarize the compacted view.
+    const compacted =
+      local && !force ? this.reads?.compact(curatedHistory) : undefined;
+    if (compacted) {
+      const newTokenCount =
+        fixed +
+        estimateTokenCountSync(
+          compacted.history.flatMap((turn) => turn.parts ?? []),
+        );
+      if (newTokenCount < originalTokenCount) {
+        if (newTokenCount <= tokenLimit(model) - localReplyReserve()) {
+          return {
+            compactedReads: compacted.count,
+            newHistory: compacted.history,
+            info: {
+              originalTokenCount,
+              newTokenCount,
+              compressionStatus: CompressionStatus.CONTENT_TRUNCATED,
+            },
+          };
+        }
+        curatedHistory = compacted.history;
+      }
+    }
+
     // Apply token-based truncation to the entire history before splitting.
     // This ensures that even the "to compress" portion is within safe limits for the summarization model.
     const truncatedHistory = await truncateHistoryToBudget(
@@ -635,9 +677,9 @@ export class ChatCompressionService {
     // Gemmo: share the existing deterministic truncation path with model
     // failures. It preserves user messages and matching tool calls/results.
     const truncationFallback = () => {
-      const truncatedTokenCount = estimateTokenCountSync(
-        truncatedHistory.flatMap((c) => c.parts || []),
-      );
+      const truncatedTokenCount =
+        fixed +
+        estimateTokenCountSync(truncatedHistory.flatMap((c) => c.parts || []));
       const reduced = truncatedTokenCount < originalTokenCount;
       return {
         summaryFailed: true,
@@ -702,8 +744,8 @@ export class ChatCompressionService {
     // Gemmo: a long pinned request can keep full-prompt usage above the
     // trigger even just after compression. Avoid rewriting completed tool
     // results for little gain: wait until the compressible prefix (excluding
-    // pinned requests and regenerated environment context) exceeds one summary's
-    // existing output budget. Manual compression can still retry immediately.
+    // pinned requests, the previous snapshot and regenerated context) exceeds
+    // one summary's output budget. Manual compression can still retry immediately.
     if (
       local &&
       !force &&
@@ -711,26 +753,31 @@ export class ChatCompressionService {
         (content) =>
           content.role === 'user' &&
           content.parts?.some((part) =>
-            part.text?.startsWith(LOCAL_SUMMARY_PREAMBLE),
+            part.text?.trimStart().startsWith(LOCAL_SUMMARY_PREAMBLE),
           ),
       )
     ) {
       const reclaimableParts = historyToCompressTruncated.flatMap(
         (content, index) => {
-          const environmentContext =
+          const generatedContext =
             content.role === 'user' &&
-            content.parts?.some((part) =>
-              part.text?.trimStart().startsWith('<session_context>'),
-            );
+            content.parts?.some((part) => {
+              const text = part.text?.trimStart();
+              return (
+                text?.startsWith('<session_context>') ||
+                text?.startsWith(LOCAL_SUMMARY_PREAMBLE)
+              );
+            });
           return index === requestIndices[0] ||
             index === requestIndices.at(-1) ||
-            environmentContext
+            generatedContext
             ? []
             : (content.parts ?? []);
         },
       );
       if (estimateTokenCountSync(reclaimableParts) <= localSummaryMaxTokens()) {
         return {
+          skipped: 'deferred',
           newHistory: null,
           info: {
             originalTokenCount,
@@ -771,6 +818,21 @@ export class ChatCompressionService {
       ? 'A previous <state_snapshot> exists in the history. You MUST integrate all still-relevant information from that snapshot into the new one, updating it with the more recent events. Do not lose established constraints or critical knowledge.'
       : 'Generate a new <state_snapshot> based on the provided history.';
 
+    // Gemmo: during back-to-back large reads, ask for a shorter snapshot
+    // if the previous turn already consumed the next reply's reserve. Do
+    // not lower the hard cap and cut off established constraints mid-tag.
+    const nextRead = curatedHistory
+      .at(-1)
+      ?.parts?.some((part) => part.functionCall?.name === READ_FILE_TOOL_NAME);
+    const summaryBudget = localSummaryMaxTokens();
+    const deficit =
+      local && !force && nextRead
+        ? Math.max(
+            0,
+            originalTokenCount + localReplyReserve() - tokenLimit(model),
+          )
+        : 0;
+    const target = Math.max(summaryBudget / 2, summaryBudget - deficit);
     // Gemmo: locally the snapshot is written directly (no scratchpad)
     // and its length is capped; see getLocalCompressionPrompt.
     let summaryResponse: GenerateContentResponse;
@@ -790,7 +852,7 @@ export class ChatCompressionService {
             ],
           },
         ],
-        systemInstruction: { text: compressionPrompt(config) },
+        systemInstruction: { text: compressionPrompt(config, target) },
         promptId,
         // TODO(joshualitt): wire up a sensible abort signal,
         abortSignal: abortSignal ?? new AbortController().signal,
@@ -800,7 +862,7 @@ export class ChatCompressionService {
         // capped output reasoning and the snapshot was cut off (seen at 8K:
         // the tax-exempt rule was lost and the task failed).
         ...(local && {
-          maxOutputTokens: localSummaryMaxTokens(),
+          maxOutputTokens: summaryBudget,
           disableThinking: true,
         }),
       });
@@ -836,13 +898,17 @@ export class ChatCompressionService {
           index === requestIndices[0] ||
           index === requestIndices.at(-1),
       );
-      return this.finishCompression(
+      const result = await this.finishCompression(
         config,
         model,
         summary.trim(),
         retainedHistory,
         originalTokenCount,
+        { fixed, force },
       );
+      const snapshot = result.newHistory?.[0]?.parts?.[0]?.text;
+      if (snapshot) this.reads?.accept(historyForSummarizer, snapshot);
+      return result;
     }
 
     // Phase 3: The "Probe" Verification (Self-Correction)
@@ -896,7 +962,12 @@ export class ChatCompressionService {
     finalSummary: string,
     historyToKeepTruncated: Content[],
     originalTokenCount: number,
-  ): Promise<{ newHistory: Content[] | null; info: ChatCompressionInfo }> {
+    local?: { fixed: number; force: boolean },
+  ): Promise<{
+    newHistory: Content[] | null;
+    info: ChatCompressionInfo;
+    skipped?: 'noSavings';
+  }> {
     if (!finalSummary) {
       logChatCompression(
         config,
@@ -939,7 +1010,13 @@ export class ChatCompressionService {
         : [
             {
               role: 'model',
-              parts: [{ text: 'Got it. Thanks for the additional context!' }],
+              parts: [
+                {
+                  text:
+                    (local && this.reads?.acknowledgement()) ??
+                    'Got it. Thanks for the additional context!',
+                },
+              ],
             },
           ]),
       ...historyToKeepTruncated,
@@ -948,13 +1025,34 @@ export class ChatCompressionService {
     // Use a shared utility to construct the initial history for an accurate token count.
     const fullNewHistory = await getInitialChatHistory(config, extraHistory);
 
-    const newTokenCount = await calculateRequestTokenCount(
+    const historyTokens = await calculateRequestTokenCount(
       fullNewHistory.flatMap(
         (c) => ('content' in c ? c.content.parts : c.parts) || [],
       ),
       config.getContentGenerator(),
       model,
     );
+    const newTokenCount = (local?.fixed ?? 0) + historyTokens;
+
+    // Gemmo: a small automatic summary can cost more than the prefix it
+    // replaces. Preserve the raw exchange and allow a later attempt after
+    // more work, rather than permanently disabling automatic compression.
+    if (
+      local &&
+      !local.force &&
+      historyTokens <= originalTokenCount &&
+      newTokenCount >= originalTokenCount
+    ) {
+      return {
+        skipped: 'noSavings',
+        newHistory: null,
+        info: {
+          originalTokenCount,
+          newTokenCount: originalTokenCount,
+          compressionStatus: CompressionStatus.NOOP,
+        },
+      };
+    }
 
     logChatCompression(
       config,
@@ -1054,6 +1152,17 @@ export function extractStateSnapshot(text: string): string {
   return blocks ? blocks[blocks.length - 1] : text;
 }
 
+/** Gemmo: estimate the part of the prompt that history compression cannot shrink. */
+export function fixedPromptCost(
+  promptTokens: number,
+  history: readonly Content[],
+): number {
+  const historyTokens = estimateTokenCountSync(
+    history.flatMap((c) => c.parts ?? []),
+  );
+  return Math.max(0, promptTokens - historyTokens);
+}
+
 /**
  * Gemmo: prompt size at which compression starts.
  *
@@ -1074,10 +1183,7 @@ export function compressionTriggerTokens(
   history: Content[],
 ): number {
   if (getActiveContextWindow() === undefined) return threshold * limit;
-  const historyTokens = estimateTokenCountSync(
-    history.flatMap((c) => c.parts ?? []),
-  );
-  const fixed = Math.min(limit, Math.max(0, promptTokens - historyTokens));
+  const fixed = Math.min(limit, fixedPromptCost(promptTokens, history));
   // The history estimate (≈4 characters per token) undercounts code full of
   // numbers, which overstates the fixed part and pushed the trigger to the
   // brink of overflow (seen in the eval at 8K: no compression at 80% full).
@@ -1097,6 +1203,11 @@ export const LOCAL_SUMMARY_PREAMBLE =
 
 /** Gemmo: latest point (share of the window) to start compressing. */
 const MAX_LOCAL_TRIGGER_SHARE = 0.7;
+
+/** Gemmo: best-effort generation room on local tool turns, capped at 1,536 tokens. */
+export function localReplyReserve(): number {
+  return windowBudget(1536, 1 / 8);
+}
 
 /**
  * Gemmo: output cap for a local summary, as a share of the window and
@@ -1127,12 +1238,15 @@ const WORDS_PER_TOKEN = 0.6;
  * Gemmo: the compression system prompt. Locally a direct, length-bounded
  * prompt (see getLocalCompressionPrompt); otherwise upstream's.
  */
-function compressionPrompt(config: Config): string {
+function compressionPrompt(
+  config: Config,
+  target = localSummaryMaxTokens(),
+): string {
   if (getActiveContextWindow() === undefined) {
     return getCompressionPrompt(config);
   }
   return getLocalCompressionPrompt(
     config.getApprovedPlanPath?.(),
-    Math.round(localSummaryMaxTokens() * WORDS_PER_TOKEN),
+    Math.round(target * WORDS_PER_TOKEN),
   );
 }

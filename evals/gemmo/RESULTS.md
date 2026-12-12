@@ -13,6 +13,64 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-11 — read-ledger compaction
+
+Focused `context-long-read` run after adding a bounded read ledger: identical
+historical rereads can be compacted after a successful summary without another
+summarizer call. Same Linux host, Ollama 0.40.16, Q4_K_M and unchanged
+8,192-token task/checker; three attempts each. E4B passed 0/3 (median 82.6 s);
+12B passed 3/3 (median 120 s). All E4B workspaces stayed unedited; no timeouts,
+tool errors or policy denials. This is development evidence only. Local artifact
+on `e94061562+dirty`: `results/2026-12-11T23-38-58-083Z.{json,md}`. Bundle entry
+SHA-256: `35e3d569086afcbf088194875d391bab45aefe5f8ba0b1e297f8cfb34f686092`.
+
+## 2026-12-11 — persistent read-loop recovery
+
+Focused `context-long-read` follow-up with a second, edit-specific reminder
+sharing the premature-stop recovery budget. Same Linux host, Ollama 0.40.16,
+Q4_K_M models and unchanged 8,192-token task and checker. Three attempts each:
+
+| Model | Pass | Median time | Timeouts |
+| ----- | ---- | ----------- | -------- |
+| E4B   | 0/3  | 123.4 s     | 0        |
+| 12B   | 2/3  | 400.1 s     | 1        |
+
+All four failed workspaces retained the original target. E4B stopped twice while
+announcing another catalog read, before either inline reminder fired. The third
+attempt received both reminders but made 47 reads and applied 43 summaries. Its
+final answer ended mid-sentence; reported prompt and output counts summed to
+8,192 (7,557 + 635). The 12B passes recorded one and two inline reminders
+respectively. The timeout at 480 s had no final counters. No tool errors, policy
+denials or infrastructure errors were recorded.
+
+This is a separate development sample, not a controlled comparison. It does not
+demonstrate a reliability gain. Local artifact on `e94061562+dirty`:
+`results/2026-12-11T22-58-52-479Z.{json,md}`. Bundle entry SHA-256:
+`63d385acd3378bc43c8e5dc23eda80a22879382ae9fa83ae4beeae235e4e6d6f`.
+
+## 2026-12-11 — file progress and local compression diagnostics
+
+Focused development run on `e94061562+dirty`, Linux x64, Node 22.22.2, Ollama
+0.40.16, Q4_K_M, 8,192 tokens. Three attempts per task and model using the same
+bundle and unchanged tasks and checkers. All 12 processes exited successfully;
+no timeouts, policy denials or infrastructure errors.
+
+| Model | `tooluse-create-module` | `context-long-read` | Median long-read time |
+| ----- | ----------------------- | ------------------- | --------------------- |
+| E4B   | 2/3                     | 2/3                 | 86.3 s                |
+| 12B   | 3/3                     | 3/3                 | 173.6 s               |
+
+E4B printed a simulated write without making any tool calls in one module
+attempt. In the failed long read it identified the exemptions correctly but
+never edited the target. It made 34 file reads and applied 33 summaries, 32
+back-to-back. Compression consumed 102.3 s of 230.2 s. Two long-read attempts
+received a file-progress reminder: that E4B failure and one 12B pass. No module
+attempt triggered a reminder. This small sample has no concurrent control and
+establishes neither an improvement nor beta acceptance.
+
+Local artifact: `results/2026-12-11T21-49-53-369Z.{json,md}`. Bundle entry
+SHA-256: `c83e82fc8e6caaf982cdbad5d18d3b96d980d6a2f44c9cea6a5ac65ab0963ebd`.
+
 ## 2026-11-30 — simple CLI verification rule
 
 One editable-session rule now requests real entry-point tests for default and

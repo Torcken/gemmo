@@ -200,28 +200,28 @@ exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snaps
 
 exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snapshot for tool: glob 1`] = `
 {
-  "description": "Efficiently finds files matching specific glob patterns (e.g., \`src/**/*.ts\`, \`**/*.md\`), returning absolute paths sorted by modification time (newest first). Ideal for quickly locating files based on their name or path structure, especially in large codebases.",
+  "description": "Finds files matching a glob pattern, newest first.",
   "name": "glob",
   "parametersJsonSchema": {
     "properties": {
       "case_sensitive": {
-        "description": "Optional: Whether the search should be case-sensitive. Defaults to false.",
+        "description": "Case-sensitive search; default false.",
         "type": "boolean",
       },
       "dir_path": {
-        "description": "Optional: The absolute path to the directory to search within. If omitted, searches the root directory.",
+        "description": "Optional directory; defaults to root.",
         "type": "string",
       },
       "pattern": {
-        "description": "The glob pattern to match against (e.g., '**/*.py', 'docs/*.md').",
+        "description": "Glob pattern to match (e.g., 'src/**/*.ts').",
         "type": "string",
       },
       "respect_gemini_ignore": {
-        "description": "Optional: Whether to respect .geminiignore patterns when finding files. Defaults to true.",
+        "description": "Respect .geminiignore; default true.",
         "type": "boolean",
       },
       "respect_git_ignore": {
-        "description": "Optional: Whether to respect .gitignore patterns when finding files. Only available in git repositories. Defaults to true.",
+        "description": "Respect .gitignore; default true.",
         "type": "boolean",
       },
     },
@@ -259,32 +259,32 @@ exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snaps
   "parametersJsonSchema": {
     "properties": {
       "dir_path": {
-        "description": "Optional: The absolute path to the directory to search within. If omitted, searches the current working directory.",
+        "description": "Optional directory to search; defaults to cwd.",
         "type": "string",
       },
       "exclude_pattern": {
-        "description": "Optional: A regular expression pattern to exclude from the search results. If a line matches both the pattern and the exclude_pattern, it will be omitted.",
+        "description": "Optional regex excluded from results.",
         "type": "string",
       },
       "include_pattern": {
-        "description": "Optional: A glob pattern to filter which files are searched (e.g., '*.js', '*.{ts,tsx}', 'src/**'). If omitted, searches all files (respecting potential global ignores).",
+        "description": "Optional glob filter (e.g., '*.ts', 'src/**').",
         "type": "string",
       },
       "max_matches_per_file": {
-        "description": "Optional: Maximum number of matches to return per file. Use this to prevent being overwhelmed by repetitive matches in large files.",
+        "description": "Optional per-file match cap.",
         "minimum": 1,
         "type": "integer",
       },
       "names_only": {
-        "description": "Optional: If true, only the file paths of the matches will be returned, without the line content or line numbers. This is useful for gathering a list of files.",
+        "description": "If true, return only matching paths.",
         "type": "boolean",
       },
       "pattern": {
-        "description": "The regular expression (regex) pattern to search for within file contents (e.g., 'function\\s+myFunction', 'import\\s+\\{.*\\}\\s+from\\s+.*').",
+        "description": "Regex pattern to search for in file contents.",
         "type": "string",
       },
       "total_max_matches": {
-        "description": "Optional: Maximum number of total matches to return. Use this to limit the overall size of the response. Defaults to 100 if omitted.",
+        "description": "Optional total match cap; default 100.",
         "minimum": 1,
         "type": "integer",
       },
@@ -371,7 +371,7 @@ exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snaps
 
 exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snapshot for tool: list_directory 1`] = `
 {
-  "description": "Lists the names of files and subdirectories directly within a specified directory path. Can optionally ignore entries matching provided glob patterns.",
+  "description": "Lists files and subdirectories directly in a directory.",
   "name": "list_directory",
   "parametersJsonSchema": {
     "properties": {
@@ -380,14 +380,14 @@ exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snaps
         "type": "string",
       },
       "file_filtering_options": {
-        "description": "Optional: Whether to respect ignore patterns from .gitignore or .geminiignore",
+        "description": "Ignore-file filtering options.",
         "properties": {
           "respect_gemini_ignore": {
-            "description": "Optional: Whether to respect .geminiignore patterns when listing files. Defaults to true.",
+            "description": "Respect .geminiignore; default true.",
             "type": "boolean",
           },
           "respect_git_ignore": {
-            "description": "Optional: Whether to respect .gitignore patterns when listing files. Only available in git repositories. Defaults to true.",
+            "description": "Respect .gitignore; default true.",
             "type": "boolean",
           },
         },
@@ -506,23 +506,12 @@ Use this tool when the user's query implies needing the content of several files
 
 exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snapshot for tool: replace 1`] = `
 {
-  "description": "Replaces text within a file. By default, the tool expects to find and replace exactly ONE occurrence of \`old_string\`. If you want to replace multiple occurrences of the exact same string, set \`allow_multiple\` to true. This tool requires providing significant context around the change to ensure precise targeting. Always use the read_file tool to examine the file's current content before attempting a text replacement.
-      
-      The user has the ability to modify the \`new_string\` content. If modified, this will be stated in the response.
-      
-      Expectation for required parameters:
-      1. \`old_string\` MUST be the exact literal text to replace (including all whitespace, indentation, newlines, and surrounding code etc.).
-      2. \`new_string\` MUST be the exact literal text to replace \`old_string\` with (also including all whitespace, indentation, newlines, and surrounding code etc.). Ensure the resulting code is correct and idiomatic and that \`old_string\` and \`new_string\` are different.
-      3. \`instruction\` is the detailed instruction of what needs to be changed. It is important to Make it specific and detailed so developers or large language models can understand what needs to be changed and perform the changes on their own if necessary. 
-      4. NEVER escape \`old_string\` or \`new_string\`, that would break the exact literal text requirement.
-      **Important:** If ANY of the above are not satisfied, the tool will fail. CRITICAL for \`old_string\`: Must uniquely identify the instance(s) to change. Include at least 3 lines of context BEFORE and AFTER the target text, matching whitespace and indentation precisely. If this string matches multiple locations and \`allow_multiple\` is not true, the tool will fail.
-      5. Prefer to break down complex and long changes into multiple smaller atomic calls to this tool. Always check the content of the file after changes or not finding a string to match.
-      **Multiple replacements:** Set \`allow_multiple\` to true if you want to replace ALL occurrences that match \`old_string\` exactly.",
+  "description": "Replaces text in a file. Default: exactly one occurrence of \`old_string\`; set \`allow_multiple\` for all exact matches. Read the file first, include enough context to make \`old_string\` unique, and provide exact literal \`old_string\`/\`new_string\` (never escaped). \`instruction\` must be self-contained: why, where, what change, desired outcome. User edits to \`new_string\` are reported.",
   "name": "replace",
   "parametersJsonSchema": {
     "properties": {
       "allow_multiple": {
-        "description": "If true, the tool will replace all occurrences of \`old_string\`. If false (default), it will only succeed if exactly one occurrence is found.",
+        "description": "True replaces all exact matches; false requires exactly one.",
         "type": "boolean",
       },
       "file_path": {
@@ -530,29 +519,15 @@ exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snaps
         "type": "string",
       },
       "instruction": {
-        "description": "A clear, semantic instruction for the code change, acting as a high-quality prompt for an expert LLM assistant. It must be self-contained and explain the goal of the change.
-
-A good instruction should concisely answer:
-1.  WHY is the change needed? (e.g., "To fix a bug where users can be null...")
-2.  WHERE should the change happen? (e.g., "...in the 'renderUserProfile' function...")
-3.  WHAT is the high-level change? (e.g., "...add a null check for the 'user' object...")
-4.  WHAT is the desired outcome? (e.g., "...so that it displays a loading spinner instead of crashing.")
-
-**GOOD Example:** "In the 'calculateTotal' function, correct the sales tax calculation by updating the 'taxRate' constant from 0.05 to 0.075 to reflect the new regional tax laws."
-
-**BAD Examples:**
-- "Change the text." (Too vague)
-- "Fix the bug." (Doesn't explain the bug or the fix)
-- "Replace the line with this new line." (Brittle, just repeats the other parameters)
-",
+        "description": "Self-contained change instruction: why, where, what change, desired outcome.",
         "type": "string",
       },
       "new_string": {
-        "description": "The exact literal text to replace \`old_string\` with, preferably unescaped. Provide the EXACT text. Ensure the resulting code is correct and idiomatic. Do not use omission placeholders like '(rest of methods ...)', '...', or 'unchanged code'; provide exact literal code.",
+        "description": "Exact literal replacement (unescaped); no placeholders; keep code correct and idiomatic.",
         "type": "string",
       },
       "old_string": {
-        "description": "The exact literal text to replace, preferably unescaped. For single replacements (default), include at least 3 lines of context BEFORE and AFTER the target text, matching whitespace and indentation precisely. If this string is not the exact literal text (i.e. you escaped it) or does not match exactly, the tool will fail.",
+        "description": "Exact literal text to replace (unescaped), unique unless allow_multiple; include surrounding context.",
         "type": "string",
       },
     },
@@ -569,20 +544,7 @@ A good instruction should concisely answer:
 
 exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snapshot for tool: run_shell_command 1`] = `
 {
-  "description": "This tool executes a given shell command as \`bash -c <command>\`. To run a command in the background, set the \`is_background\` parameter to true. Do NOT use \`&\` to background commands. Command is executed as a subprocess that leads its own process group. Command process group can be terminated as \`kill -- -PGID\` or signaled as \`kill -s SIGNAL -- -PGID\`.
-
-      Efficiency Guidelines:
-      - Quiet Flags: Always prefer silent or quiet flags (e.g., \`npm install --silent\`, \`git --no-pager\`) to reduce output volume while still capturing necessary information.
-      - Pagination: Always disable terminal pagination to ensure commands terminate (e.g., use \`git --no-pager\`, \`systemctl --no-pager\`, or set \`PAGER=cat\`).
-
-      The following information is returned:
-
-      Output: Combined stdout/stderr. Can be \`(empty)\` or partial on error and for any unwaited background processes.
-      Exit Code: Only included if non-zero (command failed).
-      Error: Only included if a process-level error occurred (e.g., spawn failure).
-      Signal: Only included if process was terminated by a signal.
-      Background PIDs: Only included if background processes were started.
-      Process Group PGID: Only included if available.",
+  "description": "Executes a shell command as \`bash -c <command>\` in its own process group. To run a command in the background, set the \`is_background\` parameter to true. Do NOT use \`&\` to background commands. Prefer quiet flags and disable pagination (e.g. --no-pager). Returns combined stdout/stderr and a non-zero exit code on failure.",
   "name": "run_shell_command",
   "parametersJsonSchema": {
     "properties": {
@@ -620,19 +582,19 @@ exports[`coreTools snapshots for specific models > Model: gemini-2.5-pro > snaps
         "type": "string",
       },
       "delay_ms": {
-        "description": "Optional. Delay in milliseconds to wait after starting the process in the background. Useful to allow the process to start and generate initial output before returning.",
+        "description": "Optional background startup delay in ms.",
         "type": "integer",
       },
       "description": {
-        "description": "Brief description of the command for the user. Be specific and concise. Ideally a single sentence. Can be up to 3 sentences for clarity. No line breaks.",
+        "description": "Brief user-facing command description; one sentence.",
         "type": "string",
       },
       "dir_path": {
-        "description": "(OPTIONAL) The path of the directory to run the command in. If not provided, the project root directory is used. Must be a directory within the workspace and must already exist.",
+        "description": "Optional workspace directory; defaults to project root.",
         "type": "string",
       },
       "is_background": {
-        "description": "Set to true if this command should be run in the background (e.g. for long-running servers or watchers). The command will be started, allowed to run for a brief moment to check for immediate errors, and then moved to the background.",
+        "description": "True runs long-running commands in the background.",
         "type": "boolean",
       },
     },
@@ -1343,20 +1305,7 @@ The user has the ability to modify the \`new_string\` content. If modified, this
 
 exports[`coreTools snapshots for specific models > Model: gemini-3-pro-preview > snapshot for tool: run_shell_command 1`] = `
 {
-  "description": "This tool executes a given shell command as \`bash -c <command>\`. To run a command in the background, set the \`is_background\` parameter to true. Do NOT use \`&\` to background commands. Command is executed as a subprocess that leads its own process group. Command process group can be terminated as \`kill -- -PGID\` or signaled as \`kill -s SIGNAL -- -PGID\`.
-
-      Efficiency Guidelines:
-      - Quiet Flags: Always prefer silent or quiet flags (e.g., \`npm install --silent\`, \`git --no-pager\`) to reduce output volume while still capturing necessary information.
-      - Pagination: Always disable terminal pagination to ensure commands terminate (e.g., use \`git --no-pager\`, \`systemctl --no-pager\`, or set \`PAGER=cat\`).
-
-      The following information is returned:
-
-      Output: Combined stdout/stderr. Can be \`(empty)\` or partial on error and for any unwaited background processes.
-      Exit Code: Only included if non-zero (command failed).
-      Error: Only included if a process-level error occurred (e.g., spawn failure).
-      Signal: Only included if process was terminated by a signal.
-      Background PIDs: Only included if background processes were started.
-      Process Group PGID: Only included if available.",
+  "description": "Executes a shell command as \`bash -c <command>\` in its own process group. To run a command in the background, set the \`is_background\` parameter to true. Do NOT use \`&\` to background commands. Prefer quiet flags and disable pagination (e.g. --no-pager). Returns combined stdout/stderr and a non-zero exit code on failure.",
   "name": "run_shell_command",
   "parametersJsonSchema": {
     "properties": {
@@ -1394,19 +1343,19 @@ exports[`coreTools snapshots for specific models > Model: gemini-3-pro-preview >
         "type": "string",
       },
       "delay_ms": {
-        "description": "Optional. Delay in milliseconds to wait after starting the process in the background. Useful to allow the process to start and generate initial output before returning.",
+        "description": "Optional background startup delay in ms.",
         "type": "integer",
       },
       "description": {
-        "description": "Brief description of the command for the user. Be specific and concise. Ideally a single sentence. Can be up to 3 sentences for clarity. No line breaks.",
+        "description": "Brief user-facing command description; one sentence.",
         "type": "string",
       },
       "dir_path": {
-        "description": "(OPTIONAL) The path of the directory to run the command in. If not provided, the project root directory is used. Must be a directory within the workspace and must already exist.",
+        "description": "Optional workspace directory; defaults to project root.",
         "type": "string",
       },
       "is_background": {
-        "description": "Set to true if this command should be run in the background (e.g. for long-running servers or watchers). The command will be started, allowed to run for a brief moment to check for immediate errors, and then moved to the background.",
+        "description": "True runs long-running commands in the background.",
         "type": "boolean",
       },
     },

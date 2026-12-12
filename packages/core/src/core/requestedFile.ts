@@ -5,12 +5,69 @@
  */
 
 /**
- * @fileoverview Conservative recovery for a direct file-creation request that
- * ended without tool use. This is a reminder to the model, not authorization;
+ * @fileoverview Conservative recovery for explicit file changes that ended
+ * before an edit. This is a reminder to the model, not authorization;
  * the caller checks tool availability and enforces a one-follow-up limit.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+
+/**
+ * Recognize an edit directive in the original user text, optionally after
+ * a short task heading. Only an adjacent literal path can be named in a
+ * reminder; a later path may just be a file to inspect for background.
+ */
+export function requestedEditTarget(
+  request: string,
+): { file: string; direct: boolean } | undefined {
+  const directive = request.match(
+    /^\s*(?:(?:task|goal|request|objective|instructions?|requirements?)(?:[ \t]+[a-z]{1,12})?[ \t]*:\s*)?(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create)\b/i,
+  );
+  if (
+    !directive ||
+    /\b(?:without|only|just|show|explain|describe|review|example|plan|hypothetical|never|unless|if|read-only|approval|permission)\b/i.test(
+      request,
+    )
+  )
+    return;
+  const rest = request.slice(directive[0].length);
+  const match = rest.match(
+    /(?<![\w:/.\\-])((?:\.\/)?[\w@-][\w@./-]*\.[a-z][a-z0-9]{0,9})(?![\w/-]|\.\w)/i,
+  );
+  if (!match) return;
+  const file = match[1];
+  if (
+    file.length > 240 ||
+    file.startsWith('@') ||
+    file.split('/').includes('..')
+  )
+    return;
+  // Keep "do not change tests" eligible for a source edit, while honoring
+  // prohibitions against editing the named target or making any changes.
+  const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const noEdit = new RegExp(
+    `\\b(?:do not|don't)\\s+(?:edit|modify|change|write|update|create|add)(?:\\s+(?:any\\s+)?(?:files?|code|anything)\\b|\\s+["'\x60]?${escaped}(?![\\w/-]|\\.\\w)|\\s*(?:[.;]|$))`,
+    'i',
+  );
+  if (noEdit.test(request)) return;
+  return {
+    file,
+    direct: /^\s+(?:(?:in|to)\s+)?(?:the\s+file\s+)?[`'"]?$/i.test(
+      rest.slice(0, match.index),
+    ),
+  };
+}
+
+/** A concrete next step, not a general plan, question or request for approval. */
+export function announcesTargetRead(answer: string, file: string): boolean {
+  const match = answer.match(
+    /\bI(?:\s+will|'ll)\s+(?:now\s+)?(?:read|inspect|open)\s+(?:the\s+file\s+)?[`'"]?((?:\.\/)?[\w@-][\w@./-]*\.[a-z][a-z0-9]{0,9})(?![\w/-]|\.\w)/i,
+  );
+  return (
+    match?.[1] === file &&
+    !/\b(?:if|unless|after approval|please confirm)\b|\?/i.test(answer)
+  );
+}
 
 /**
  * Recognize an explicit leading "Create src/file.ext" request. Explanations,

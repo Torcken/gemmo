@@ -122,6 +122,28 @@ directories. This avoids an unnecessary shell prerequisite before file creation;
 an actual denied action must still stop rather than be retried through another
 tool. The filesystem behavior and approval checks live in `tools/write-file.ts`.
 
+`services/fileProgress.ts` watches single, matched file calls and their text
+results across compression restarts. It keeps fingerprints of up to 16 read
+targets (path and range) or ten full writes. Six consecutive rereads returning
+unchanged output, or four similar writes to one target in a window of at most
+two distinct targets, can trigger one reminder per prompt. For small C-style
+source files the write heuristic ignores blank lines and common documentation
+comments. Errors, unmatched results, mixed batches and other tools break the
+streak. The reminder contains no file data. It accompanies the actual tool
+result only when it fits in the default local context. It never skips a call,
+starts an extra turn or counts as a strike in the existing loop detector.
+
+For an explicit edit, the detector keeps checking results after that advisory.
+If six more consecutive rereads return unchanged data, the next normal turn can
+also flag the pending edit. Only a literal path directly attached to an edit
+directive in the original user text can be named. If the model instead finishes
+with a promise to open that still-unread target, the client can send one
+follow-up. Both paths share the existing unfinished-edit reminder budget.
+Listing, globbing and searching may precede a successful file read. A failed
+inspection, denial, shell call, mutation attempt or other tool blocks edit
+recovery. Plan mode, unavailable edit tools, path access and turn limits are
+checked before recovery; the scheduler still handles any actual tool call.
+
 1. **No hosted inference path.** `createContentGenerator` can only build the
    Ollama generator (or test fakes). The endpoint is validated before any
    traffic; non-loopback endpoints need a _user-scope_ opt-in.
@@ -183,6 +205,28 @@ size, the client restores the prior estimate of fixed prompt overhead before
 checking the next request. This also applies to manual compression. The next
 successful model response replaces the estimate with reported usage.
 
+Automatic recompression waits for more than one summary budget of compressible
+work, excluding the prior snapshot, pinned requests and regenerated environment
+context. Manual compression can still be requested. Local comparisons include
+the same estimated fixed prefix before and after compression. If adding that
+prefix eliminates the apparent savings, the automatic path keeps the raw history
+and can retry when more work accumulates. A failed summarizer still backs off;
+unchanged fallback history is no longer reported as a reduction.
+
+The default local client keeps a prompt-scoped `ReadLedger` for up to 16
+successful whole-file text reads. The assistant acknowledgement after a summary
+can list recent relative paths (about 384 characters of JSON, data only). It
+never lists file contents. Ranges, ambiguous batches, errors, truncated results
+and non-navigation actions clear these receipts, as do new prompts and chat
+resets.
+
+An exact read must have reached a successful summarizer after input fitting, and
+the matching snapshot must still be in history, before a repeated result can be
+compacted. The key includes the path and a SHA-256 of the delivered text; call
+IDs pair each read with its result. The scheduler still executes every read.
+Only a prior copy in history is replaced with a notice, keeping the tool pair
+intact. If that saves enough space, the client skips the summary call.
+
 Before a local request overflows, the client tries reclaiming older tool output.
 If that is insufficient, it can offload pending tool responses to local
 temporary files and send bounded excerpts with file notices. It preserves
@@ -190,6 +234,13 @@ non-tool parts and call IDs, then counts the whole request again. Failure to
 save or fit the result keeps the existing overflow stop; cancellation and run
 limits are checked before inference. Managed-history rendering keeps its own
 budgeting path.
+
+On local tool continuations, the client targets one eighth of the allocated
+window (capped at 1,536 tokens) for generation. It can offload older output
+before a hard overflow and ask for a shorter summary when the previous turn used
+that space and another read is pending. The summary generation cap and actual
+context limit stay unchanged. The reserve alone cannot reject a request or
+truncate a fitting incoming tool result.
 
 ## Configuration precedence
 

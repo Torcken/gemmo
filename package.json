@@ -29,6 +29,7 @@
     "schema:settings": "tsx ./scripts/generate-settings-schema.ts",
     "eval:gemmo": "tsx evals/gemmo/run.ts",
     "eval:gemmo:check": "tsx evals/gemmo/check.ts",
+    "bench:gemmo": "tsx e2e/benchmark.ts",
     "collect:evidence": "node scripts/gemmo/collect-evidence.js",
     "build": "node scripts/build.js",
     "build-and-start": "npm run build && npm run start --",

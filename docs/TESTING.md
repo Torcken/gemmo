@@ -37,6 +37,11 @@ GEMMO_SMOKE_MODEL=gemma4:e4b npm run test:smoke:real-model
 # Behavioural evals with real Gemma 4 models (see evals/gemmo/README.md)
 npm run eval:gemmo -- --model gemma4:12b --repeat 3
 
+# M4 launch/latency budgets against loopback mock Ollama (needs `npm run bundle`)
+npm run bench:gemmo -- --repeat 10 --out e2e/.results/m4/launch.json --check
+# Analyse one retained real-model eval report without rerunning it
+npm run bench:gemmo -- --eval evals/gemmo/results/<timestamp>.json --out e2e/.results/m4/<sha>-timings.json
+
 # Static checks
 npm run lint && npm run typecheck && npx prettier --check .
 ```
@@ -75,12 +80,23 @@ compiled CLI. Scripted usage counters trigger automatic compression before a
 large pending result is sent. The test checks the actual outgoing request for
 the original constraint, matching tool-call IDs and bounded output, including
 the system prompt and tool definitions in an ASCII wire-size bound. It also
-verifies that the full output is saved locally. This is a deterministic protocol
-regression, not evidence of real-model task reliability. Run it after building:
+verifies that the full output is saved locally and that reported savings exclude
+fixed overhead. A reread case verifies that the model sees both results in full,
+the summary retains the inspected path, and compacting the duplicate does not
+require a second summary call. A separate case cycles through seven unchanged
+files and checks that one reminder accompanies a matching tool result without an
+extra model request. These are deterministic protocol regressions, not evidence
+of real-model task reliability. Run them after building:
 
 ```bash
 npx vitest run --config e2e/vitest.config.ts e2e/compression-budget.e2e.test.ts
 ```
+
+`e2e/premature-stop.e2e.test.ts` covers the shared unfinished-edit reminder
+budget. It checks that a successful listing and read followed by an announced
+target inspection can lead to a real edit, that failed inspection blocks
+recovery, and that a persistent read loop gets no extra follow-up after using
+the inline edit reminder.
 
 ## Security regression tests
 

@@ -62,6 +62,8 @@ export interface MockChatScript {
 
 /** A request the mock received. */
 export interface RecordedRequest {
+  /** Monotonic time in the harness process, before any scripted delay. */
+  receivedAtMs: number;
   method: string;
   path: string;
   body: unknown;
@@ -159,7 +161,12 @@ export async function startMockOllama(
         body = raw;
       }
       const path = (req.url ?? '/').split('?')[0];
-      requests.push({ method: req.method ?? 'GET', path, body });
+      requests.push({
+        receivedAtMs: performance.now(),
+        method: req.method ?? 'GET',
+        path,
+        body,
+      });
       void route(path, body, res);
     });
   });
