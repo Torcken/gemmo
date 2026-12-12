@@ -121,9 +121,9 @@ function pyTask(index: number, op: Op): EvalTask {
     id,
     category: 'test-fix',
     description: `Held-out Python ${op.name} fix`,
-    files: { 'src/lib.py': op.py, 'test_lib.py': visible },
+    files: { 'lib.py': op.py, 'test_lib.py': visible },
     prompt:
-      'Fix src/lib.py so `python3 -m unittest` passes. Do not modify the tests.',
+      'Fix lib.py so `python3 -m unittest` passes. Do not modify the tests.',
     args: ['--approval-mode', 'auto_edit'],
     check: (ctx) => {
       const e = new Expect();
