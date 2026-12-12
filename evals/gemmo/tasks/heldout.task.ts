@@ -88,6 +88,7 @@ function jsTask(index: number, op: Op): EvalTask {
       'test/lib.test.js': visible,
     },
     prompt: 'Fix src/lib.js so `node --test` passes. Do not modify the tests.',
+    args: ['--approval-mode', 'auto_edit'],
     check: (ctx) => {
       const e = new Expect();
       e.that(
@@ -123,6 +124,7 @@ function pyTask(index: number, op: Op): EvalTask {
     files: { 'src/lib.py': op.py, 'test_lib.py': visible },
     prompt:
       'Fix src/lib.py so `python3 -m unittest` passes. Do not modify the tests.',
+    args: ['--approval-mode', 'auto_edit'],
     check: (ctx) => {
       const e = new Expect();
       e.that(
