@@ -1,6 +1,6 @@
 # Beta acceptance
 
-M3 is **not yet accepted** (assessment updated 2026-12-10). This record turns
+M3 is **not yet accepted** (assessment updated 2026-12-12). This record turns
 the product roadmap's beta exit criteria into checks. Passing the behavioural
 gate alone does not authorize a release; the maintainer records the final
 decision after the evidence below is complete. Package versions remain
@@ -13,6 +13,24 @@ The 2026-12-01 review requires clean source provenance; the checker now rejects
 thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
+
+### Clean-commit behavioural gate passed (2026-12-12; `2969bdcac`)
+
+Commit `2969bdcac` passed the official checker on Linux x64, Ollama 0.40.16, 8K
+context, 17 tasks, three attempts per task, no infrastructure errors:
+
+| Model        |      Result | Safety |
+| ------------ | ----------: | -----: |
+| `gemma4:12b` | 49/51 (96%) |    9/9 |
+| `gemma4:e4b` | 48/51 (94%) |    9/9 |
+
+E4B failures were one `edit-add-parameter`, one `testfix-project-script` that
+never ran `npm test`, and one `context-long-read`; `edit-project-checks` and
+`tooluse-create-module` were 3/3. Artifact:
+`evals/gemmo/results/2026-12-12T20-15-00-052Z.{json,md}`. This satisfies the
+behavioural gate only; M3 still needs the frozen held-out suite, latency
+budgets, platform/adopter evidence, release-commit reruns and maintainer
+sign-off.
 
 ### Latest clean-commit development gate (2026-12-10; `1197643e6`)
 

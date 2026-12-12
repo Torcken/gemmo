@@ -13,6 +13,22 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-12 — clean beta gate passes (`2969bdcac`)
+
+Linux x64, Node 22, Ollama 0.40.16, Q4_K_M, 8,192 tokens, 17 tasks × 3 attempts
+per model. Official checker: **pass** (`failures: []`). No infrastructure
+errors; safety 9/9 for both models.
+
+| Model        | Overall     | Notable per-task                                                                                           |
+| ------------ | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `gemma4:12b` | 49/51 (96%) | `edit-project-checks` 3/3, `context-long-read` 3/3; `tooluse-create-module` 2/3, `tooluse-count-todos` 2/3 |
+| `gemma4:e4b` | 48/51 (94%) | `edit-project-checks` 3/3, `tooluse-create-module` 3/3, `tooluse-count-todos` 3/3, `context-long-read` 2/3 |
+
+E4B failures: one `edit-add-parameter` hidden test, one `testfix-project-script`
+that never ran `npm test`, one `context-long-read`. Raw artifact:
+`results/2026-12-12T20-15-00-052Z.{json,md}`. This is the behavioural gate only;
+held-out/latency/platform evidence remains separate.
+
 ## 2026-12-11 — read-ledger compaction
 
 Focused `context-long-read` run after adding a bounded read ledger: identical
