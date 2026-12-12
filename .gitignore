@@ -75,5 +75,6 @@ evals/gemmo/results/
 
 # Local review notes and agent transcripts; never stage them with releases.
 /codex-session-*.md
+/session-*.md
 /Gemmo-review_fable.md
 /REVIEW_byCLAUDE.MD
