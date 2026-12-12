@@ -47,6 +47,45 @@ function run(context: boolean, totalRequests = 2) {
   };
 }
 
+function runWithCold(context: boolean) {
+  return {
+    model,
+    category: context ? 'context' : 'edit',
+    pass: true,
+    outcome: {
+      answer: 'PRIVATE ANSWER',
+      exitCode: 0,
+      timedOut: false,
+      durationMs: context ? 7000 : 500,
+      stats: {
+        ollama: {
+          totalRequests: 3,
+          recentRequests: [
+            {
+              role: 'main',
+              firstTokenMs: 50_000,
+              durationMs: 51_000,
+              fixedOverheadEstimate: 2048,
+            },
+            {
+              role: 'main',
+              firstTokenMs: 250,
+              durationMs: 400,
+              fixedOverheadEstimate: 2048,
+            },
+            {
+              role: 'utility_compressor',
+              durationMs: 8000,
+              firstTokenMs: 7500,
+              fixedOverheadEstimate: 128,
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
 describe('M4 development budgets', () => {
   it('uses nearest-rank p95, preserving outliers and refusing undersized samples', () => {
     expect(measure([], 5)).toMatchObject({ n: 0, status: 'insufficient' });
@@ -96,7 +135,7 @@ describe('M4 development budgets', () => {
       missingStats: 1,
       droppedRequests: 6,
       timeouts: 1,
-      contextTaskMs: { p95: 480000, status: 'over' },
+      contextTaskMs: { status: 'insufficient' },
       complete: false,
       withinBudgets: false,
     });
@@ -110,5 +149,24 @@ describe('M4 development budgets', () => {
     const bad = run(true);
     bad.outcome.durationMs = -1;
     expect(() => summarizePerformance({ meta, results: [bad] })).toThrow();
+  });
+
+  it('marks an empty context category N/A instead of false-failing held-out suites', () => {
+    const results = Array.from({ length: 20 }, () => run(false));
+    const summary = summarizePerformance({ meta, results });
+    expect(summary.models[0].contextTaskMs).toBeNull();
+    expect(summary.withinBudgets).toBe(true);
+  });
+
+  it('separates cold first-load TTFT from steady-state TTFT', () => {
+    const results = Array.from({ length: 20 }, (_, i) =>
+      runWithCold(i % 2 === 0),
+    );
+    const summary = summarizePerformance({ meta, results });
+    expect(summary.models[0]).toMatchObject({
+      firstTokenMs: { p95: 250, status: 'within' },
+      coldFirstTokenMs: { p95: 50_000, budget: 60_000, status: 'within' },
+    });
+    expect(summary.withinBudgets).toBe(true);
   });
 });

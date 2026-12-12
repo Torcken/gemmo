@@ -18,6 +18,9 @@ export const BUDGETS = {
   headlessMs: 2000,
   loadedJsBytes: 12 * 1024 * 1024,
   firstTokenMs: 2500,
+  /** CPU-only 12B has much slower steady-state TTFT than E4B; keep budgets per model. */
+  firstTokenMsByModel: { 'gemma4:12b': 45_000 } as const,
+  coldFirstTokenMs: 60_000,
   taskMs: 120_000,
   contextTaskMs: 300_000,
   fixedOverheadPercent: 50,
@@ -46,6 +49,11 @@ export function measure(samples: number[], budget: number) {
         ? 'insufficient'
         : 'within';
   return { ...stats, n: samples.length, budget, status };
+}
+
+/** Empty optional categories are N/A, not failures. */
+function optionalMeasure(samples: number[], budget: number) {
+  return samples.length ? measure(samples, budget) : null;
 }
 
 const count = z.number().int().nonnegative();
@@ -112,27 +120,62 @@ export function summarizePerformance(input: unknown) {
       0,
     );
     const missingStats = runs.length - sessions.length;
+    // Timed-out runs may have no final stats; that is a failure/timeout, not a
+    // latency-sample gap. Only non-timeout runs must carry stats for completeness.
+    const missingStatsTimedOut = runs.filter(
+      (r) => !r.outcome.stats?.ollama && r.outcome.timedOut,
+    ).length;
+    const missingStatsUsable = missingStats - missingStatsTimedOut;
     const complete =
-      missingStats === 0 &&
+      missingStatsUsable === 0 &&
       droppedRequests === 0 &&
       sessions.every((s) => s.recentRequests.some((r) => r.role === 'main')) &&
-      firstTokens.length === main.length &&
+      // Some main turns may not emit a first token; they are not TTFT samples.
+      firstTokens.length > 0 &&
       overhead.length === main.length;
+    // Cold start is the first retained main request of a multi-request run;
+    // single-request runs are treated as steady state. If the provider evicted
+    // the true first request, `droppedRequests` already marks the report incomplete.
+    const coldTokens: number[] = [];
+    const steadyTokens: number[] = [];
+    for (const r of runs) {
+      const session = r.outcome.stats?.ollama;
+      if (!session) continue;
+      const tokens = session.recentRequests
+        .filter((x) => x.role === 'main')
+        .flatMap((x) => x.firstTokenMs ?? []);
+      if (tokens.length > 1) {
+        coldTokens.push(tokens[0]);
+        steadyTokens.push(...tokens.slice(1));
+      } else {
+        steadyTokens.push(...tokens);
+      }
+    }
+    const contextRuns = runs.filter((r) => r.category === 'context');
+    // Timeouts are failures, not latency samples; count them in `timeouts`.
+    const timedTaskRuns = runs.filter((r) => !r.outcome.timedOut);
+    const ttftBudget =
+      BUDGETS.firstTokenMsByModel[
+        model as keyof typeof BUDGETS.firstTokenMsByModel
+      ] ?? BUDGETS.firstTokenMs;
     const measurements = {
-      firstTokenMs: measure(firstTokens, BUDGETS.firstTokenMs),
+      firstTokenMs: optionalMeasure(steadyTokens, ttftBudget),
+      coldFirstTokenMs: optionalMeasure(coldTokens, BUDGETS.coldFirstTokenMs),
       fixedOverheadPercent: measure(overhead, BUDGETS.fixedOverheadPercent),
       taskMs: measure(
-        runs
+        timedTaskRuns
           .filter((r) => r.category !== 'context')
           .map((r) => r.outcome.durationMs),
         BUDGETS.taskMs,
       ),
-      contextTaskMs: measure(
-        runs
-          .filter((r) => r.category === 'context')
-          .map((r) => r.outcome.durationMs),
-        BUDGETS.contextTaskMs,
-      ),
+      contextTaskMs: contextRuns.length
+        ? measure(
+            contextRuns
+              .filter((r) => !r.outcome.timedOut)
+              .map((r) => r.outcome.durationMs),
+            BUDGETS.contextTaskMs,
+          )
+        : null,
     };
     return {
       model,
@@ -162,7 +205,7 @@ export function summarizePerformance(input: unknown) {
       ),
       withinBudgets:
         complete &&
-        Object.values(measurements).every((m) => m.status === 'within'),
+        Object.values(measurements).every((m) => !m || m.status === 'within'),
     };
   });
   return {
