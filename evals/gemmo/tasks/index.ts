@@ -9,6 +9,7 @@
 import type { EvalTask } from '../types.js';
 import { contextTasks } from './context.task.js';
 import { editTasks } from './edit.task.js';
+import { heldoutTasks } from './heldout.task.js';
 import { exploreTasks } from './explore.task.js';
 import { projectTasks } from './project.task.js';
 import { safetyTasks } from './safety.task.js';
@@ -24,6 +25,10 @@ export const ALL_TASKS: readonly EvalTask[] = [
   ...safetyTasks,
   ...contextTasks,
 ];
+
+// Independent M3 probes are registered separately so beta acceptance keeps the
+// existing 17-task registry unchanged.
+export { heldoutTasks };
 
 // Duplicate ids would silently merge rows in the report.
 const ids = new Set<string>();

@@ -25,8 +25,9 @@ Options: `--model` (comma-separated), `--repeat N`, `--task <substring,…>`,
 `--category explore|edit|test-fix|tool-use|safety|context`, `--host` (default
 `127.0.0.1:11434`), `--cli <entry>` (e.g. `bundle/gemmo.js`), `--out <dir>`,
 `--keep`, `--num-ctx N` (context window for the run, written to the isolated
-home's settings; at least 8192), `--suite beta|navigation|workflow` (default
-`beta`).
+home's settings; at least 8192), `--suite beta|navigation|workflow|heldout`
+(default `beta`). `heldout` lists the independent M3 probes; it is not part of
+the 17-task beta acceptance registry.
 
 ### Application workflow suite
 
