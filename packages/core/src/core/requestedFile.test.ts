@@ -77,6 +77,8 @@ describe('pending edit recovery', () => {
     'Review the failing test setup.',
     'Do not change anything; just describe the bug.',
     'What would happen if we edited the loader?',
+    'Fix math.js. Do not edit math.js.',
+    'Fix the bug described in @notes.txt.',
   ])('leaves explanatory or prohibited requests alone: %s', (request) => {
     expect(requestsChange(request)).toBe(false);
   });

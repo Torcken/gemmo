@@ -72,14 +72,25 @@ export function requestsChange(request: string): boolean {
     )
   )
     return false;
-  return (
-    /(?:^|[.!?\n]\s*)(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create|extend)\b/i.test(
+  // A failing-check report is a change request in a coding-agent context;
+  // "do not modify the tests" prohibits editing tests, not fixing source.
+  if (
+    /(?:tests?|checks?|lint|build)\s+(?:are\s+)?fail(?:ing|ed)?\b/i.test(
       request,
-    ) ||
-    /(?:fix|repair|resolve)\s+(?:the\s+)?(?:bug|error|issue|problem|cause)\b/i.test(
+    )
+  )
+    return true;
+  // An explicit prohibition on editing anything, or a target that only
+  // exists inside an @attachment, must not create edit intent.
+  if (
+    /\b(?:do not|don't|never)\s+(?:edit|modify|change|write|update|create|add)\b/i.test(
       request,
-    ) ||
-    /(?:tests?|checks?|lint)\s+(?:are\s+)?fail(?:ing|ed)?\b/i.test(request)
+    )
+  )
+    return false;
+  if (/@[\w@./-]+\.\w+/.test(request)) return false;
+  return /(?:^|[^A-Za-z])(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create|extend)\b/i.test(
+    request,
   );
 }
 
