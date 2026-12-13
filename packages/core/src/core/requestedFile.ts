@@ -58,6 +58,31 @@ export function requestedEditTarget(
   };
 }
 
+/**
+ * Broader companion to {@link requestedEditTarget}: true when the request
+ * contains an imperative change directive or failing-check report even if no
+ * file path can be named in a reminder (for example "the tests are failing,
+ * find the bug and fix it"). Explanatory and prohibitive phrasings stay
+ * excluded by the same word list.
+ */
+export function requestsChange(request: string): boolean {
+  if (
+    /\b(?:without|only|just|show|explain|describe|review|example|plan|hypothetical|never|unless|if|read-only|approval|permission)\b/i.test(
+      request,
+    )
+  )
+    return false;
+  return (
+    /(?:^|[.!?\n]\s*)(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create|extend)\b/i.test(
+      request,
+    ) ||
+    /(?:fix|repair|resolve)\s+(?:the\s+)?(?:bug|error|issue|problem|cause)\b/i.test(
+      request,
+    ) ||
+    /(?:tests?|checks?|lint)\s+(?:are\s+)?fail(?:ing|ed)?\b/i.test(request)
+  );
+}
+
 /** A concrete next step, not a general plan, question or request for approval. */
 export function announcesTargetRead(answer: string, file: string): boolean {
   const match = answer.match(

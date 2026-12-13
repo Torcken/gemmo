@@ -198,6 +198,32 @@ it('continues after an unfulfilled announcement using add/extend verbs', async (
   expect(env.mock.chatRequests()).toHaveLength(4);
 });
 
+it('continues after a plan-only answer when the request names no file', async () => {
+  env.mock.enqueueChat(
+    read(),
+    {
+      frames: [
+        textFrame(
+          'I will first examine the spec, then fix the bug in math.js.',
+        ),
+        doneFrame(),
+      ],
+    },
+    write(),
+    { frames: [textFrame('Fixed.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '--approval-mode',
+    'auto_edit',
+    '-p',
+    'The tests are failing. Find the bug and fix it.',
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(env.read('math.js')).toContain('a + b');
+  expect(env.mock.chatRequests()).toHaveLength(4);
+});
+
 it('sends at most one reminder', async () => {
   env.mock.enqueueChat(read(), promise(), promise());
   await env.run(['--skip-trust', '--approval-mode', 'auto_edit', '-p', prompt]);

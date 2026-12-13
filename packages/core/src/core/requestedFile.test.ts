@@ -14,6 +14,7 @@ import {
   missingRequestedFileFollowUp,
   requestedCreationPath,
   requestedEditTarget,
+  requestsChange,
 } from './requestedFile.js';
 
 describe('pending edit recovery', () => {
@@ -57,6 +58,27 @@ describe('pending edit recovery', () => {
     'Change /tmp/private.txt.',
   ])('does not promote an ambiguous or restricted request: %s', (request) => {
     expect(requestedEditTarget(request)).toBeUndefined();
+  });
+
+  it.each([
+    "Some of this project's tests are failing. Find the bug in src/ and fix it, then run the project's tests. Do not modify the tests.",
+    'The build is broken; fix the error in the loader.',
+    'Please add a --json flag to the CLI.',
+  ])(
+    'recognizes a change request without a literal file path: %s',
+    (request) => {
+      expect(requestsChange(request)).toBe(true);
+    },
+  );
+
+  it.each([
+    'Explain why the tests are failing.',
+    'Show me how to fix the bug in src/.',
+    'Review the failing test setup.',
+    'Do not change anything; just describe the bug.',
+    'What would happen if we edited the loader?',
+  ])('leaves explanatory or prohibited requests alone: %s', (request) => {
+    expect(requestsChange(request)).toBe(false);
   });
 
   it('only recognizes a promise to inspect the exact target', () => {

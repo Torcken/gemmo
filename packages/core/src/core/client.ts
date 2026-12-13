@@ -104,6 +104,7 @@ import {
   missingRequestedFileFollowUp,
   requestedCreationPath,
   requestedEditTarget,
+  requestsChange,
 } from './requestedFile.js';
 import { ApprovalMode } from '../policy/types.js';
 // Gemmo: task-aware navigation to nested project boundaries, without file contents.
@@ -1164,13 +1165,19 @@ export class GeminiClient {
       this.config.getApprovalMode?.() === ApprovalMode.PLAN
     )
       return;
-    const target = requestedEditTarget(state.request);
+    const target =
+      requestedEditTarget(state.request) ??
+      // No literal file can be named in the reminder, but the request still
+      // asks for a change ("the tests are failing, fix the bug in src/"):
+      // fall back to the generic announced-edit reminder.
+      (requestsChange(state.request) ? { file: '', direct: false } : undefined);
     if (
       !target ||
-      this.config.validatePathAccess(
-        path.resolve(this.config.getTargetDir(), target.file),
-        'write',
-      ) !== null ||
+      (target.file !== '' &&
+        this.config.validatePathAccess(
+          path.resolve(this.config.getTargetDir(), target.file),
+          'write',
+        ) !== null) ||
       !this.context.toolRegistry
         .getFunctionDeclarations()
         .some((tool) => tool.name && EDIT_TOOL_NAMES.has(tool.name))
