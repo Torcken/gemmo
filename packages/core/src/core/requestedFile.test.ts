@@ -36,6 +36,14 @@ describe('pending edit recovery', () => {
       file: 'notes.md',
       direct: false,
     });
+    expect(
+      requestedEditTarget(
+        'Extend this reporting application. Add groupTotals to src/report.js and wire bin/report.js.',
+      ),
+    ).toEqual({
+      file: 'src/report.js',
+      direct: false,
+    });
   });
 
   it.each([

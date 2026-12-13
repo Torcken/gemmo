@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import type { Content, PartListUnion } from '@google/genai';
 import {
   READ_FILE_TOOL_NAME,
+  SHELL_TOOL_NAME,
   WRITE_FILE_TOOL_NAME,
 } from '../tools/tool-names.js';
 
@@ -20,6 +21,14 @@ const READ_WINDOW = 16;
 const UNCHANGED_READS = 6;
 const WRITE_WINDOW = 10;
 const SIMILAR_WRITES = 4;
+/** Identical failing shell runs in a row, with no file change between them. */
+const STALLED_SHELL_RUNS = 3;
+/**
+ * Conservative failure markers in shell output. Matched only when the exact
+ * same command repeats, so a stray word in an unrelated log is not enough.
+ */
+const SHELL_FAILURE_PATTERN =
+  /(✖|not ok|assertionerror|# fail [1-9]|\bfail(?:ed|ing|s)?\s+[1-9]\b|exit code [1-9])/i;
 
 function fingerprint(value: string): string {
   return createHash('sha256').update(value).digest('hex');
@@ -53,6 +62,8 @@ export class FileProgress {
   private readonly reads = new Map<string, string>();
   private repeatedReads = 0;
   private writes: Array<{ target: string; digest: string }> = [];
+  private lastShellCommand: string | undefined;
+  private failingShellRuns = 0;
 
   /** A second uninterrupted window of unchanged results after the first advisory. */
   get stalledReads(): boolean {
@@ -63,7 +74,7 @@ export class FileProgress {
   observe(
     previous: Content | undefined,
     request: PartListUnion,
-  ): 'read' | 'write' | undefined {
+  ): 'read' | 'write' | 'verify' | undefined {
     const parts = Array.isArray(request) ? request : [request];
     const part = parts.length === 1 ? parts[0] : undefined;
     const result =
@@ -72,18 +83,45 @@ export class FileProgress {
     const call = calls?.length === 1 ? calls[0].functionCall : undefined;
     const file = call?.args?.['file_path'];
     const output = result?.response?.['output'];
-    if (
-      previous?.role !== 'model' ||
-      !call?.id ||
-      call.id !== result?.id ||
-      call.name !== result.name ||
-      result.response?.['error'] !== undefined ||
-      Object.keys(result.response ?? {}).length !== 1 ||
-      result.parts?.length ||
-      typeof output !== 'string' ||
-      typeof file !== 'string' ||
-      !file
-    ) {
+    const paired =
+      previous?.role === 'model' &&
+      !!call?.id &&
+      call.id === result?.id &&
+      call.name === result.name &&
+      result.response?.['error'] === undefined &&
+      Object.keys(result.response ?? {}).length === 1 &&
+      !result.parts?.length &&
+      typeof output === 'string';
+    if (!paired) {
+      this.clear();
+      return;
+    }
+
+    if (call.name === SHELL_TOOL_NAME) {
+      // Any shell call breaks a read streak, as before. Additionally, the
+      // exact same command failing again with no file change in between is
+      // an incorrect-verification loop, not progress.
+      this.reads.clear();
+      this.repeatedReads = 0;
+      const command = call.args?.['command'];
+      if (typeof command !== 'string' || !command.trim()) {
+        this.lastShellCommand = undefined;
+        this.failingShellRuns = 0;
+        return;
+      }
+      const digest = fingerprint(command.trim());
+      const failed = SHELL_FAILURE_PATTERN.test(output);
+      if (digest === this.lastShellCommand) {
+        this.failingShellRuns = failed ? this.failingShellRuns + 1 : 0;
+      } else {
+        this.lastShellCommand = digest;
+        this.failingShellRuns = failed ? 1 : 0;
+      }
+      if (this.failingShellRuns >= STALLED_SHELL_RUNS) return 'verify';
+      return;
+    }
+
+    if (typeof file !== 'string' || !file) {
       this.clear();
       return;
     }
@@ -121,6 +159,9 @@ export class FileProgress {
     }
     this.reads.clear();
     this.repeatedReads = 0;
+    // A completed write is a real change: restart any shell streak.
+    this.lastShellCommand = undefined;
+    this.failingShellRuns = 0;
     const target = fingerprint(file);
     const digest = writeFingerprint(file, content);
     this.writes.push({ target, digest });
@@ -141,5 +182,7 @@ export class FileProgress {
     this.reads.clear();
     this.repeatedReads = 0;
     this.writes = [];
+    this.lastShellCommand = undefined;
+    this.failingShellRuns = 0;
   }
 }

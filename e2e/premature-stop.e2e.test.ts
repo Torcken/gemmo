@@ -174,6 +174,30 @@ it('continues once after a successful read and an unfulfilled edit announcement'
   expect(env.mock.chatRequests()).toHaveLength(4);
 });
 
+it('continues after an unfulfilled announcement using add/extend verbs', async () => {
+  env.mock.enqueueChat(
+    read(),
+    {
+      frames: [
+        textFrame('I will extend math.js with the missing parameter.'),
+        doneFrame(),
+      ],
+    },
+    write(),
+    { frames: [textFrame('Fixed.'), doneFrame()] },
+  );
+  const result = await env.run([
+    '--skip-trust',
+    '--approval-mode',
+    'auto_edit',
+    '-p',
+    'Extend math.js to support an optional parameter.',
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(env.read('math.js')).toContain('a + b');
+  expect(env.mock.chatRequests()).toHaveLength(4);
+});
+
 it('sends at most one reminder', async () => {
   env.mock.enqueueChat(read(), promise(), promise());
   await env.run(['--skip-trust', '--approval-mode', 'auto_edit', '-p', prompt]);

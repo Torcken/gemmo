@@ -361,6 +361,44 @@ describe('LoopDetectionService', () => {
       }
     });
 
+    it('flags the same check failing repeatedly with no file change, once per prompt', () => {
+      service.reset('shell-stall');
+      const failing = () =>
+        completed('run_shell_command', { command: 'npm test' }, '# fail 2');
+      expect(failing()).toBeUndefined();
+      expect(failing()).toBeUndefined();
+      const hint = failing();
+      expect(hint).toContain('no file change in between');
+      expect(failing()).toBeUndefined();
+      // A passing run of the same command resets the streak.
+      service.reset('shell-pass');
+      expect(failing()).toBeUndefined();
+      expect(failing()).toBeUndefined();
+      expect(
+        completed('run_shell_command', { command: 'npm test' }, '# fail 0'),
+      ).toBeUndefined();
+      expect(failing()).toBeUndefined();
+      expect(failing()).toBeUndefined();
+      expect(failing()).toContain('no file change in between');
+      // A file write between failures is real progress: no hint.
+      service.reset('shell-edit');
+      expect(failing()).toBeUndefined();
+      expect(failing()).toBeUndefined();
+      expect(write('file.js', 'function f() { return 1; }')).toBeUndefined();
+      expect(failing()).toBeUndefined();
+      expect(failing()).toBeUndefined();
+      // A different command is not a loop.
+      service.reset('shell-different');
+      expect(failing()).toBeUndefined();
+      expect(
+        completed('run_shell_command', { command: 'npm run lint' }, '✖ 3'),
+      ).toBeUndefined();
+      expect(
+        completed('run_shell_command', { command: 'npm test' }, '# fail 1'),
+      ).toBeUndefined();
+      expect(failing()).toBeUndefined();
+    });
+
     it('breaks a streak on errors, unmatched results and mixed batches', () => {
       const name = 'write_file';
       const args = { file_path: 'a', content: 'duplicate' };

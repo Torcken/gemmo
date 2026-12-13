@@ -1207,7 +1207,7 @@ export class GeminiClient {
       return `You announced inspection of the requested edit target \`${target.file}\`, but have not opened it or attempted the edit. Continue using the normal tools and approvals, or explain why you cannot proceed. Do not retry denied actions.`;
     }
     if (
-      !/\bI(?:\s+will|'ll)\b[\s\S]{0,160}\b(?:edit|fix|update|change|modify|implement|replace|write)\b/i.test(
+      !/\bI(?:\s+will|'ll)\b[\s\S]{0,160}\b(?:edit|fix|update|change|modify|implement|replace|write|add|create|extend|introduce)\b/i.test(
         answer,
       )
     )

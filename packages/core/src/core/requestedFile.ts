@@ -21,7 +21,7 @@ export function requestedEditTarget(
   request: string,
 ): { file: string; direct: boolean } | undefined {
   const directive = request.match(
-    /^\s*(?:(?:task|goal|request|objective|instructions?|requirements?)(?:[ \t]+[a-z]{1,12})?[ \t]*:\s*)?(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create)\b/i,
+    /^\s*(?:(?:task|goal|request|objective|instructions?|requirements?)(?:[ \t]+[a-z]{1,12})?[ \t]*:\s*)?(?:please\s+)?(?:fix|edit|update|change|modify|implement|add|create|extend)\b/i,
   );
   if (
     !directive ||

@@ -202,9 +202,11 @@ export class LoopDetectionService {
     // read streak breaks. Compression may have replaced every prior turn.
     if (!kind || this.fileHintOffered) return;
     this.fileHintOffered = true;
-    return kind === 'read'
-      ? 'Repeated reads returned unchanged results. Use what you have learned to address the remaining request instead of repeating the same inspection.'
-      : 'Repeated full-file writes appear similar. Review what is still missing, avoid cosmetic rewrites, and report only completed changes and actual checks.';
+    if (kind === 'read')
+      return 'Repeated reads returned unchanged results. Use what you have learned to address the remaining request instead of repeating the same inspection.';
+    if (kind === 'write')
+      return 'Repeated full-file writes appear similar. Review what is still missing, avoid cosmetic rewrites, and report only completed changes and actual checks.';
+    return 'The same check has failed several times in a row with no file change in between. Do not run it unchanged again: re-derive the expected result from the request, then deliberately change the code or correct the test, and report which one you changed and why.';
   }
 
   /** Gemmo: evidence for the client's separately bounded unfinished-edit check. */
