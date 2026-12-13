@@ -71,4 +71,14 @@ describe('collectAllowedHosts', () => {
     });
     expect(collectAllowedHosts(off)).not.toContain('docs.python.org');
   });
+
+  it('allowlists user ollama.allowedRemoteHosts and ignores project values', () => {
+    const user = settings(
+      { ollama: { allowedRemoteHosts: [' Gpu-Box.LAN ', '192.0.2.7'] } },
+      { ollama: { allowedRemoteHosts: ['evil.example'] } },
+    );
+    const hosts = collectAllowedHosts(user);
+    expect(hosts).toEqual(expect.arrayContaining(['gpu-box.lan', '192.0.2.7']));
+    expect(hosts).not.toContain('evil.example');
+  });
 });

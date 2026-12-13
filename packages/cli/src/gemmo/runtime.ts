@@ -73,6 +73,7 @@ export function resolveRuntime(
     settings: resolveOllamaSettings({
       endpoint: envHost || ollamaHost || merged.ollama?.endpoint,
       allowRemoteHost: loaded.user.settings.ollama?.allowRemoteHost === true,
+      allowedRemoteHosts: loaded.user.settings.ollama?.allowedRemoteHosts ?? [],
       model,
       numCtx: merged.ollama?.numCtx,
       think: merged.ollama?.think,
@@ -92,6 +93,7 @@ export function createRuntimeClient(runtime: GemmoRuntime): OllamaClient {
   return new OllamaClient({
     endpoint: runtime.settings.endpoint,
     allowRemoteHost: runtime.settings.allowRemoteHost,
+    allowedRemoteHosts: runtime.settings.allowedRemoteHosts,
     chatTimeoutMs: runtime.settings.requestTimeoutMs,
   });
 }

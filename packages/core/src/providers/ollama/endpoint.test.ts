@@ -115,6 +115,17 @@ describe('resolveOllamaEndpoint', () => {
     });
   });
 
+  it('prefers the explicit allowlist over the legacy boolean', () => {
+    expect(
+      resolveOllamaEndpoint('http://gpu-box.lan:11434', false, ['gpu-box.lan']),
+    ).toEqual({ baseUrl: 'http://gpu-box.lan:11434', isLoopback: false });
+    expect(() =>
+      resolveOllamaEndpoint('http://other.lan:11434', true, ['gpu-box.lan']),
+    ).toThrow(
+      expect.objectContaining({ kind: OllamaErrorKind.ENDPOINT_NOT_ALLOWED }),
+    );
+  });
+
   it('rejects embedded credentials (they would leak into diagnostics)', () => {
     expect(() =>
       resolveOllamaEndpoint('http://user:secret@127.0.0.1:11434'),

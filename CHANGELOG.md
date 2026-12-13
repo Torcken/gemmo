@@ -8,6 +8,9 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Added
 
+- User-scope `ollama.allowedRemoteHosts` allowlists explicit non-loopback Ollama
+  daemon hosts; the legacy `ollama.allowRemoteHost` boolean is deprecated but
+  still honored when no list is configured.
 - `npm run bench:gemmo` measures bundle launch, loaded JS, fixed context
   overhead and, from retained reports, real first-token and task latency against
   explicit provisional budgets.

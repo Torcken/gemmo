@@ -39,6 +39,7 @@ function clientFor(context: CommandContext): OllamaClient | undefined {
   return new OllamaClient({
     endpoint: s.endpoint,
     allowRemoteHost: s.allowRemoteHost,
+    allowedRemoteHosts: s.allowedRemoteHosts,
   });
 }
 

@@ -1080,6 +1080,8 @@ export async function loadCliConfig(
       // not be able to redirect prompts and code off this machine.
       allowRemoteHost:
         loadedSettings?.user.settings.ollama?.allowRemoteHost === true,
+      allowedRemoteHosts:
+        loadedSettings?.user.settings.ollama?.allowedRemoteHosts ?? [],
       model: resolvedModel,
       numCtx: settings.ollama?.numCtx,
       think: settings.ollama?.think,

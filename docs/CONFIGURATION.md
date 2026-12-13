@@ -48,7 +48,8 @@ prevent local startup. Local usage counters and `/stats` remain available.
 These are honoured **only** in `~/.gemmo/settings.json`, because a cloned
 repository must not be able to change them:
 
-- `ollama.allowRemoteHost`
+- `ollama.allowRemoteHost` (deprecated)
+- `ollama.allowedRemoteHosts`
 - `security.network.allowedHosts`
 - `tools.webFetch` (`enabled`, `allowedHosts`)
 - remote MCP server hosts (a remote server declared in project settings is
@@ -82,8 +83,9 @@ retain their normal precedence.
 | `model.maxRunMinutes`           | `30`                     | Active-time budget for one prompt, including model requests, retries and tool execution. Starts with the request and excludes approval waits. `0` disables. Fractions allowed.                                                                                                         |
 | `model.checkCitedFiles`         | `true`                   | If a final answer cites 1–3 existing workspace files that were not opened (read, written, edited, or shown with matching lines by `grep_search`) during the request, ask the model once to open them and correct the answer. Files named in your prompt are exempt.                    |
 | `model.maxSessionTurns`         | `-1`                     | Maximum turns per session (`-1` = unlimited).                                                                                                                                                                                                                                          |
-| `ollama.endpoint`               | `http://127.0.0.1:11434` | Ollama URL, `OLLAMA_HOST` style (`host`, `host:port` or URL). Must be loopback unless `allowRemoteHost`.                                                                                                                                                                               |
-| `ollama.allowRemoteHost`        | `false`                  | **User settings only.** Allow a non-loopback daemon. Prompts and file contents then leave this machine.                                                                                                                                                                                |
+| `ollama.endpoint`               | `http://127.0.0.1:11434` | Ollama URL, `OLLAMA_HOST` style (`host`, `host:port` or URL). Must be loopback unless the host is in `allowedRemoteHosts`.                                                                                                                                                             |
+| `ollama.allowRemoteHost`        | `false`                  | **User settings only.** Deprecated legacy opt-in for a non-loopback daemon. Prefer `allowedRemoteHosts`.                                                                                                                                                                               |
+| `ollama.allowedRemoteHosts`     | `[]`                     | **User settings only.** Explicit allowlist of non-loopback daemon hosts. Prompts and file contents sent there leave this machine.                                                                                                                                                      |
 | `ollama.numCtx`                 | `32768`                  | Context window allocated on the daemon (min 8192, capped at the model's maximum). Gemma 4 caches every token only in a few layers (12B: ≈18 KiB per token). `gemmo doctor` suggests a size that fits this machine; onboarding uses it for the first session when you have not set one. |
 | `ollama.think`                  | `auto`                   | Gemma 4 thinking: `auto` (follow the agent; never on internal calls such as compression), `on`, `off` (faster). Ignored for models without the capability.                                                                                                                             |
 | `ollama.keepAlive`              | `10m`                    | How long Ollama keeps the model loaded after a request.                                                                                                                                                                                                                                |
@@ -117,8 +119,9 @@ operations reload the settings for that directory, including current user
 settings, so switching projects or resuming after a settings edit uses the
 appropriate model, context window and permission settings. The launch
 directory's settings are not reused for other projects. Remote Ollama endpoints
-still require `ollama.allowRemoteHost: true` in user settings; a workspace value
-cannot grant that permission. The default backend is Ollama on both paths.
+still require the host in `ollama.allowedRemoteHosts` in user settings (legacy
+`ollama.allowRemoteHost: true` is deprecated); a workspace value cannot grant
+that permission. The default backend is Ollama on both paths.
 
 Set `GEMMO_HOME` before starting the process to relocate owner state. ACP keeps
 global config and runtime files on the native filesystem, including relocated

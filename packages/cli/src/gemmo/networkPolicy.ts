@@ -47,7 +47,18 @@ export function collectAllowedHosts(settings: LoadedSettings): string[] {
   const user = settings.user.settings;
   const hosts = new Set<string>(user.security?.network?.allowedHosts ?? []);
 
-  // A remote Ollama host is reachable only with the user-scope opt-in.
+  // Explicit user-scope remote Ollama hosts are always allowlisted. The
+  // schema-backed setting is string[]; the narrow cast only reads one key.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+  const remoteHosts: unknown = (user.ollama as { allowedRemoteHosts?: unknown })
+    ?.allowedRemoteHosts;
+  for (const host of Array.isArray(remoteHosts) ? remoteHosts : []) {
+    if (typeof host !== 'string') continue;
+    const normalized = host.trim().toLowerCase();
+    if (normalized) hosts.add(normalized);
+  }
+  // Legacy boolean opt-in still allows the configured endpoint when no
+  // explicit list is present; it is deprecated in docs/CONFIGURATION.md.
   if (user.ollama?.allowRemoteHost === true) {
     const endpoint =
       process.env['GEMMO_OLLAMA_HOST'] ||

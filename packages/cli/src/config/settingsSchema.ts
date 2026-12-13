@@ -991,8 +991,19 @@ const SETTINGS_SCHEMA = {
         requiresRestart: true,
         default: false,
         description:
-          'Opt in to a non-loopback Ollama endpoint. Prompts and file contents will then leave this machine. Honoured only in user-level settings, never in project settings.',
+          'Deprecated: opt in to a non-loopback Ollama endpoint. Prefer the explicit ollama.allowedRemoteHosts list. Prompts and file contents will then leave this machine. Honoured only in user-level settings, never in project settings.',
         showInDialog: false,
+      },
+      allowedRemoteHosts: {
+        type: 'array',
+        label: 'Allowed Remote Ollama Hosts',
+        category: 'Model',
+        requiresRestart: true,
+        default: [],
+        description:
+          'Explicit user-level allowlist of non-loopback Ollama daemon hosts. Prompts and file contents sent to these hosts leave this machine. Honoured only in user-level settings, never in project settings.',
+        showInDialog: false,
+        items: { type: 'string' },
       },
       numCtx: {
         type: 'number',

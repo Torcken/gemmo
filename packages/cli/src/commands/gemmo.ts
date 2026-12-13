@@ -568,6 +568,7 @@ export function parseSettingValue(
  */
 const USER_SCOPE_ONLY = new Set([
   'ollama.allowRemoteHost',
+  'ollama.allowedRemoteHosts',
   'security.network.allowedHosts',
   'tools.webFetch',
 ]);
@@ -757,7 +758,7 @@ export const initCommand: CommandModule<object, { force?: boolean }> = {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(
         settingsPath,
-        '{\n  // Project-level Gemmo settings (JSON with comments).\n  // See docs/CONFIGURATION.md. Security-sensitive keys such as\n  // ollama.allowRemoteHost are ignored here and honoured only in user settings.\n}\n',
+        '{\n  // Project-level Gemmo settings (JSON with comments).\n  // See docs/CONFIGURATION.md. Security-sensitive keys such as\n  // ollama.allowRemoteHost and ollama.allowedRemoteHosts are ignored here and\n  // honoured only in user settings.\n}\n',
         { flag: 'wx' },
       );
       created.push('.gemmo/settings.json');

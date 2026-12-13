@@ -15,9 +15,10 @@ Ollama is not running, or listens elsewhere.
 ## "Refusing non-local Ollama endpoint …"
 
 The endpoint (from `OLLAMA_HOST`, `GEMMO_OLLAMA_HOST` or settings) is not
-loopback. If you really want a remote daemon, set `ollama.allowRemoteHost: true`
-in **`~/.gemmo/settings.json`** (project settings cannot enable it). Note that
-`OLLAMA_HOST=0.0.0.0` is treated as local.
+loopback. If you really want a remote daemon, add the host to
+`ollama.allowedRemoteHosts` in **`~/.gemmo/settings.json`** (project settings
+cannot enable it). The legacy `ollama.allowRemoteHost: true` still works but is
+deprecated. Note that `OLLAMA_HOST=0.0.0.0` is treated as local.
 
 ## "Model "gemma4:12b" is not installed in Ollama"
 

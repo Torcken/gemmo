@@ -38,6 +38,7 @@ export const UserIdentity: React.FC<UserIdentityProps> = ({ config }) => {
     const resolved = resolveOllamaEndpoint(
       settings.endpoint,
       settings.allowRemoteHost,
+      settings.allowedRemoteHosts ?? [],
     );
     endpoint = resolved.baseUrl;
     isLocal = resolved.isLoopback;

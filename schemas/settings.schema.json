@@ -636,10 +636,20 @@
         },
         "allowRemoteHost": {
           "title": "Allow Remote Ollama Host",
-          "description": "Opt in to a non-loopback Ollama endpoint. Prompts and file contents will then leave this machine. Honoured only in user-level settings, never in project settings.",
-          "markdownDescription": "Opt in to a non-loopback Ollama endpoint. Prompts and file contents will then leave this machine. Honoured only in user-level settings, never in project settings.\n\n- Category: `Model`\n- Requires restart: `yes`\n- Default: `false`",
+          "description": "Deprecated: opt in to a non-loopback Ollama endpoint. Prefer the explicit ollama.allowedRemoteHosts list. Prompts and file contents will then leave this machine. Honoured only in user-level settings, never in project settings.",
+          "markdownDescription": "Deprecated: opt in to a non-loopback Ollama endpoint. Prefer the explicit ollama.allowedRemoteHosts list. Prompts and file contents will then leave this machine. Honoured only in user-level settings, never in project settings.\n\n- Category: `Model`\n- Requires restart: `yes`\n- Default: `false`",
           "default": false,
           "type": "boolean"
+        },
+        "allowedRemoteHosts": {
+          "title": "Allowed Remote Ollama Hosts",
+          "description": "Explicit user-level allowlist of non-loopback Ollama daemon hosts. Prompts and file contents sent to these hosts leave this machine. Honoured only in user-level settings, never in project settings.",
+          "markdownDescription": "Explicit user-level allowlist of non-loopback Ollama daemon hosts. Prompts and file contents sent to these hosts leave this machine. Honoured only in user-level settings, never in project settings.\n\n- Category: `Model`\n- Requires restart: `yes`\n- Default: `[]`",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "numCtx": {
           "title": "Context Window (num_ctx)",

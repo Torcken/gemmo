@@ -704,6 +704,7 @@ export async function main() {
             return resolveOllamaEndpoint(
               runtime.settings.endpoint,
               runtime.settings.allowRemoteHost,
+              runtime.settings.allowedRemoteHosts ?? [],
             );
           })(),
         }),

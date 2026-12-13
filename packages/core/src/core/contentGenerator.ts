@@ -173,6 +173,7 @@ export async function createContentGenerator(
     const client = new OllamaClient({
       endpoint: settings.endpoint,
       allowRemoteHost: settings.allowRemoteHost,
+      allowedRemoteHosts: settings.allowedRemoteHosts,
       chatTimeoutMs: settings.requestTimeoutMs,
       streamIdleTimeoutMs: settings.streamIdleTimeoutMs,
     });

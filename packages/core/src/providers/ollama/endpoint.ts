@@ -23,6 +23,14 @@ import { OllamaError, OllamaErrorKind } from './errors.js';
 /** The documented default Ollama endpoint. */
 export const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';
 
+/** Normalizes a host for allowlist comparison: lowercase, no IPv6 brackets. */
+export function normalizeHost(host: string): string {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
+}
+
 /** Result of resolving and validating an endpoint. */
 export interface ResolvedOllamaEndpoint {
   /** Normalized base URL with no trailing slash, e.g. `http://127.0.0.1:11434`. */
@@ -77,6 +85,7 @@ export function isLoopbackHostname(hostname: string): boolean {
 export function resolveOllamaEndpoint(
   raw: string | undefined,
   allowRemoteHost = false,
+  allowedRemoteHosts: readonly string[] = [],
 ): ResolvedOllamaEndpoint {
   const text = (raw ?? '').trim() || DEFAULT_OLLAMA_ENDPOINT;
   // OLLAMA_HOST commonly omits the scheme ("0.0.0.0:11434"); default to http.
@@ -125,11 +134,19 @@ export function resolveOllamaEndpoint(
   }
 
   const isLoopback = isLoopbackHostname(url.hostname);
-  if (!isLoopback && !allowRemoteHost) {
+  const host = normalizeHost(url.hostname);
+  const allowed = allowedRemoteHosts.map(normalizeHost);
+  // Prefer the explicit allowlist. The legacy boolean remains only when no
+  // list is configured, so existing user opt-ins keep working while new
+  // configuration is explicit and auditable.
+  const remoteAllowed =
+    allowed.includes(host) || (allowRemoteHost && allowed.length === 0);
+  if (!isLoopback && !remoteAllowed) {
     throw new OllamaError(
       OllamaErrorKind.ENDPOINT_NOT_ALLOWED,
       `Refusing non-local Ollama endpoint ${url.origin}. Gemmo is local-only by default; ` +
-        'set `ollama.allowRemoteHost: true` in your *user* settings to opt in.',
+        'add the host to `ollama.allowedRemoteHosts` in your *user* settings ' +
+        '(the legacy `ollama.allowRemoteHost: true` boolean is deprecated).',
     );
   }
 

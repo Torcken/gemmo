@@ -64,8 +64,10 @@ const directFetch: FetchLike = (input, init) => {
 export interface OllamaClientOptions {
   /** Endpoint text (`OLLAMA_HOST` style). Defaults to `http://127.0.0.1:11434`. */
   endpoint?: string;
-  /** Explicit opt-in to a non-loopback daemon. Defaults to false. */
+  /** Explicit opt-in to a non-loopback daemon. Defaults to false. Deprecated. */
   allowRemoteHost?: boolean;
+  /** Explicit allowlist of non-loopback daemon hosts. */
+  allowedRemoteHosts?: readonly string[];
   /** Timeout for short metadata calls (/api/tags, /api/show, ...). */
   metadataTimeoutMs?: number;
   /**
@@ -113,6 +115,7 @@ export class OllamaClient {
     const resolved = resolveOllamaEndpoint(
       options.endpoint,
       options.allowRemoteHost ?? false,
+      options.allowedRemoteHosts ?? [],
     );
     this.baseUrl = resolved.baseUrl;
     this.isLoopback = resolved.isLoopback;

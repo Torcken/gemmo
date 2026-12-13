@@ -140,7 +140,10 @@ To use a daemon on another machine, edit **user** settings:
 ```jsonc
 // ~/.gemmo/settings.json
 {
-  "ollama": { "endpoint": "http://gpu-box.lan:11434", "allowRemoteHost": true },
+  "ollama": {
+    "endpoint": "http://gpu-box.lan:11434",
+    "allowedRemoteHosts": ["gpu-box.lan"],
+  },
 }
 ```
 

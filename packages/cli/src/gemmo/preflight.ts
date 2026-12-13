@@ -100,6 +100,7 @@ export async function runPreflight(
       new OllamaClient({
         endpoint: s.endpoint,
         allowRemoteHost: s.allowRemoteHost,
+        allowedRemoteHosts: s.allowedRemoteHosts,
         metadataTimeoutMs: 5000,
       });
   } catch (e) {

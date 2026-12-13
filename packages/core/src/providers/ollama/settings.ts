@@ -15,15 +15,17 @@
  */
 
 import { DEFAULT_GEMMA4_MODEL } from './modelPolicy.js';
-import { DEFAULT_OLLAMA_ENDPOINT } from './endpoint.js';
+import { DEFAULT_OLLAMA_ENDPOINT, normalizeHost } from './endpoint.js';
 import type { OllamaThinkMode } from './ollamaContentGenerator.js';
 
 /** Provider configuration consumed by `createOllamaContentGenerator`. */
 export interface OllamaSettings {
   /** Daemon endpoint, `OLLAMA_HOST` style. */
   endpoint: string;
-  /** User-scope opt-in to a non-loopback daemon. */
+  /** User-scope opt-in to a non-loopback daemon. Deprecated in favor of an explicit allowlist. */
   allowRemoteHost: boolean;
+  /** Explicit user-scope host allowlist for a non-loopback daemon. */
+  allowedRemoteHosts?: string[];
   /** Default model tag for new sessions. */
   model: string;
   /**
@@ -46,6 +48,7 @@ export interface OllamaSettings {
 export const DEFAULT_OLLAMA_SETTINGS: OllamaSettings = {
   endpoint: DEFAULT_OLLAMA_ENDPOINT,
   allowRemoteHost: false,
+  allowedRemoteHosts: [],
   model: DEFAULT_GEMMA4_MODEL,
   numCtx: 32_768,
   think: 'auto',
@@ -56,6 +59,19 @@ export const DEFAULT_OLLAMA_SETTINGS: OllamaSettings = {
 
 /** Lower bound for `numCtx`: below this the system prompt plus tool schemas do not fit. */
 export const MIN_NUM_CTX = 8_192;
+
+/** Maximum number of explicit remote Ollama hosts; keeps the allowlist reviewable. */
+export const MAX_ALLOWED_REMOTE_HOSTS = 16;
+
+function normalizeAllowedRemoteHosts(hosts: string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const host of hosts ?? []) {
+    const normalized = normalizeHost(host);
+    if (normalized && !out.includes(normalized)) out.push(normalized);
+    if (out.length >= MAX_ALLOWED_REMOTE_HOSTS) break;
+  }
+  return out;
+}
 
 /**
  * Fills defaults and clamps numeric fields to sane ranges.
@@ -70,6 +86,9 @@ export function resolveOllamaSettings(
   return {
     endpoint: p.endpoint ?? d.endpoint,
     allowRemoteHost: p.allowRemoteHost ?? d.allowRemoteHost,
+    allowedRemoteHosts: normalizeAllowedRemoteHosts(
+      p.allowedRemoteHosts ?? d.allowedRemoteHosts,
+    ),
     model: p.model ?? d.model,
     numCtx: Math.max(MIN_NUM_CTX, Math.floor(p.numCtx ?? d.numCtx)),
     think: p.think ?? d.think,

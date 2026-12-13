@@ -44,6 +44,7 @@ export const GemmoModelDialog = ({ onClose }: GemmoModelDialogProps) => {
     const client = new OllamaClient({
       endpoint: s.endpoint,
       allowRemoteHost: s.allowRemoteHost,
+      allowedRemoteHosts: s.allowedRemoteHosts,
     });
     discoverModels(client)
       .then((all) => {
