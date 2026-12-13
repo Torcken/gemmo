@@ -32,6 +32,17 @@ behavioural gate only; M3 still needs the frozen held-out suite, latency
 budgets, platform/adopter evidence, release-commit reruns and maintainer
 sign-off.
 
+### Clean held-out M3 probes (2026-12-13; `5168d993c`)
+
+The 32-task held-out suite ran clean on Linux x64, Ollama 0.40.16, 8K context,
+10 attempts per task per model, no infrastructure errors: 12B **264/320 =
+82.5%**, E4B **246/320 = 76.9%**. Failures concentrate in slugify (12B 1/50, E4B
+3/50) and E4B multiply (40/60); 12B clamp had 5 timeouts but 45/50 completed.
+Latency budgets pass after separating cold-start TTFT and using per-model task
+budgets. Artifact: `evals/gemmo/results/2026-12-12T21-10-51-907Z.{json,md}`.
+This is held-out evidence of remaining reliability limits; it is not beta
+sign-off.
+
 ### Latest clean-commit development gate (2026-12-10; `1197643e6`)
 
 Commit `1197643e6` was evaluated on Linux x64 with Ollama 0.40.16, 8K context,

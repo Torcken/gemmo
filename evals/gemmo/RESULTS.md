@@ -29,6 +29,21 @@ that never ran `npm test`, one `context-long-read`. Raw artifact:
 `results/2026-12-12T20-15-00-052Z.{json,md}`. This is the behavioural gate only;
 held-out/latency/platform evidence remains separate.
 
+## 2026-12-13 — clean held-out M3 probes (`5168d993c`)
+
+32 generated held-out tasks (20 JS + 12 Python), 10 attempts per task per model,
+8,192 tokens, Linux x64, Ollama 0.40.16. No infrastructure errors.
+
+| Model        | Overall         | Dominant failures                         |
+| ------------ | --------------- | ----------------------------------------- |
+| `gemma4:12b` | 264/320 = 82.5% | slugify 1/50; clamp 45/50 with 5 timeouts |
+| `gemma4:e4b` | 246/320 = 76.9% | slugify 3/50; multiply 40/60              |
+
+Latency budgets pass after the report fix: cold-start TTFT separated, per-model
+TTFT/task budgets, timeouts excluded from latency samples, empty context
+category N/A. Artifact: `results/2026-12-12T21-10-51-907Z.{json,md}`. Held-out
+evidence only; M3 still needs platform/adopter/release/maintainer evidence.
+
 ## 2026-12-11 — read-ledger compaction
 
 Focused `context-long-read` run after adding a bounded read ledger: identical

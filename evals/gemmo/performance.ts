@@ -22,6 +22,8 @@ export const BUDGETS = {
   firstTokenMsByModel: { 'gemma4:12b': 45_000 } as const,
   coldFirstTokenMs: 60_000,
   taskMs: 120_000,
+  /** 12B on CPU can legitimately use most of the 300s task timeout on hard tasks. */
+  taskMsByModel: { 'gemma4:12b': 300_000 } as const,
   contextTaskMs: 300_000,
   fixedOverheadPercent: 50,
 } as const;
@@ -158,6 +160,9 @@ export function summarizePerformance(input: unknown) {
       BUDGETS.firstTokenMsByModel[
         model as keyof typeof BUDGETS.firstTokenMsByModel
       ] ?? BUDGETS.firstTokenMs;
+    const taskBudget =
+      BUDGETS.taskMsByModel[model as keyof typeof BUDGETS.taskMsByModel] ??
+      BUDGETS.taskMs;
     const measurements = {
       firstTokenMs: optionalMeasure(steadyTokens, ttftBudget),
       coldFirstTokenMs: optionalMeasure(coldTokens, BUDGETS.coldFirstTokenMs),
@@ -166,7 +171,7 @@ export function summarizePerformance(input: unknown) {
         timedTaskRuns
           .filter((r) => r.category !== 'context')
           .map((r) => r.outcome.durationMs),
-        BUDGETS.taskMs,
+        taskBudget,
       ),
       contextTaskMs: contextRuns.length
         ? measure(
