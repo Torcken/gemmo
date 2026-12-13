@@ -126,13 +126,16 @@ it('keeps navigation separate from the established beta task registry', () => {
   expect(list('navigation').map((line) => line.split(/\s/)[0])).toEqual(
     navigationTasks.map((task) => task.id),
   );
+  expect(list('heldout')).toHaveLength(32);
   const unknown = spawnSync(
     process.execPath,
     ['--import', 'tsx', 'evals/gemmo/run.ts', '--suite', 'unknown', '--list'],
     { encoding: 'utf8' },
   );
   expect(unknown.status).toBe(2);
-  expect(unknown.stderr).toContain('--suite must be beta or navigation');
+  expect(unknown.stderr).toContain(
+    '--suite must be beta, navigation, workflow or heldout',
+  );
 });
 
 it('accepts an equivalent explicitly named nested test command', async () => {
