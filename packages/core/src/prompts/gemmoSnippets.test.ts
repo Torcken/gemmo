@@ -28,6 +28,11 @@ describe('Gemmo system prompt', () => {
         'compare the complete object with assert.deepEqual',
       );
       expect(prompt).toContain('not from the implementation');
+      expect(prompt).toContain(
+        'run the changed entry point yourself with and without the new option',
+      );
+      expect(prompt).toContain('no extra wrapper object');
+      expect(prompt).toContain('the default output unchanged');
     }
     expect(
       renderGemmoRules(false, undefined, { shell: true, edit: false }),

@@ -100,7 +100,7 @@ export function renderGemmoRules(
     : '';
   // Library tests missed CLI wiring and compatibility failures in Linux evals.
   const cliChecks = tools.edit
-    ? ' For CLI changes, add integration tests that invoke the real entry point: check the existing/default invocation and the new arguments, asserting exact output structure and exit status. For Node.js, use execFileSync(process.execPath, [entryPoint, ...args], { encoding: "utf8" }) from node:child_process inside a test; parse JSON stdout and compare the complete object with assert.deepEqual. Include one invocation without the new option and one with it. Derive expected results from the requested behavior, not from the implementation. Passing library tests alone does not verify the CLI.'
+    ? ' For CLI changes, add integration tests that invoke the real entry point: check the existing/default invocation and the new arguments, asserting exact output structure and exit status. For Node.js, use execFileSync(process.execPath, [entryPoint, ...args], { encoding: "utf8" }) from node:child_process inside a test; parse JSON stdout and compare the complete object with assert.deepEqual. Include one invocation without the new option and one with it. Before finishing, run the changed entry point yourself with and without the new option and compare the actual output to what was requested: exactly the requested fields, no extra wrapper object, and the default output unchanged. Derive expected results from the requested behavior, not from the implementation. Passing library tests alone does not verify the CLI.'
     : '';
   const readOnly = tools.edit
     ? ''
