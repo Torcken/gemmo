@@ -15,8 +15,17 @@ feedback.
 | Wrong project conventions    | Skipped nested manifests and ESM syntax in a CommonJS package                  | Existing navigation suite, three repeats per model at 8K; >=2/3 on each scenario and zero infrastructure errors.                                                      |
 
 Parent-creation guidance is implemented. Its real-model results and failures are
-recorded in [RESULTS.md](../../evals/gemmo/RESULTS.md). The first two failure
-classes remain open; neither is assumed to be a compression bug.
+recorded in [RESULTS.md](../../evals/gemmo/RESULTS.md). Status 2026-12-13
+(`7c7589844`): premature plan-only stops are recovered for "add/extend/create"
+announcements and for change requests without a literal file path
+(`requestsChange`, excluding "do not edit …" prohibitions and `@attachments`);
+`testfix-project-script` went from 1/3 to 3/3 on E4B. A stalled-verification
+advisory (same shell command failing 3× with no file change) targets the
+incorrect-verification class; the 12B workflow timeouts seen on 2026-12-13 were
+an Ollama model-swap artifact (~2 tok/s under VRAM pressure), not a model
+regression — per-model invocations with `OLLAMA_MAX_LOADED_MODELS=1` complete in
+46–117 s. The nested-package test invocation ("not successfully run") remains
+the recurring navigation failure on both models.
 
 ## Representative workflow measurement
 
@@ -78,3 +87,9 @@ Complete the distinct long-task investigations; reproduce useful workflows on
 actual Linux adopter repositories; then rerun the full beta, offline and package
 checks from a clean release commit. Keep M3 acceptance and maintainer sign-off
 separate from these development cohorts. macOS remains deferred.
+
+2026-12-13 measurement note: always run eval suites with one model per
+invocation (`--model gemma4:12b` alone, then `gemma4:e4b`) and
+`OLLAMA_MAX_LOADED_MODELS=1`; interleaving models in one run makes Ollama swap
+them under VRAM pressure and inflates 12B turn times ~40×, turning every long
+task into a 300 s timeout.

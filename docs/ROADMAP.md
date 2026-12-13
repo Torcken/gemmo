@@ -9,16 +9,31 @@ product plan's M0–M5 milestones track acceptance criteria independently of
 package versions; beta, RC and stable releases require their respective
 readiness gates. See [release versioning](RELEASING.md#versioning).
 
-## Current focus: Linux + M4 performance (2026-12-12)
+## Current focus: Linux reliability + M4 performance (2026-12-13)
 
-Prioritize Linux reliability, release preparation and M4 performance. The latest
-completed clean-source development gate (2026-12-10, `1197643e6`) scored 12B
-50/51 (98%) and E4B 45/51 (88%); E4B remains below the 90% minimum. Alpha.4
-hardens security, headless contracts and packaging, but does not complete M3.
-Remaining Linux work includes independent held-out evidence, measured
-context/latency budgets and reliable long tasks. macOS evidence collection is
-deferred. This changes work priority, not platform acceptance criteria or
-release status.
+Status 2026-12-13 (clean commits `0fd843309`, `7c7589844`): the beta gate passes
+repeatedly on 12B (51/51, then 50/51, checker pass) and E4B sits at 94–96% with
+a different single-task miss per run (48/51 passed on 2026-12-12; 46/51 and
+48/51 on 2026-12-13). New bounded recovery covers plan-only premature stops ("I
+will add/extend …" and file-less change requests) and stalled verification (the
+same check failing 3× with no file change); the system prompt now requires
+self-running a changed CLI with and without the new option. Workflow suite: 12B
+5/6 (target met), E4B 2/6 (ignored `--group`, CJS loader errors). Navigation:
+both models meet the per-scenario target on some runs; the nested-package test
+invocation is the recurring miss. Eval measurement requires one model per
+invocation (`OLLAMA_MAX_LOADED_MODELS=1`): model swapping under VRAM pressure
+slows 12B ~40× and fakes timeouts. M3 still needs repeated clean gates,
+held-out/latency/platform evidence and maintainer sign-off. See
+[RESULTS.md](../evals/gemmo/RESULTS.md#2026-12-13--m2-recovery-fixes-clean-commit-reruns-7c7589844).
+
+Earlier focus (2026-12-12): Linux reliability, release preparation and M4
+performance. The latest completed clean-source development gate (2026-12-10,
+`1197643e6`) scored 12B 50/51 (98%) and E4B 45/51 (88%); E4B remains below the
+90% minimum. Alpha.4 hardens security, headless contracts and packaging, but
+does not complete M3. Remaining Linux work includes independent held-out
+evidence, measured context/latency budgets and reliable long tasks. macOS
+evidence collection is deferred. This changes work priority, not platform
+acceptance criteria or release status.
 
 M4 development now has a repeatable benchmark (`npm run bench:gemmo`). On
 2026-12-12, deferring ACP/sandbox startup code and the tree-sitter shell parser

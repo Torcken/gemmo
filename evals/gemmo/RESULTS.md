@@ -44,6 +44,42 @@ TTFT/task budgets, timeouts excluded from latency samples, empty context
 category N/A. Artifact: `results/2026-12-12T21-10-51-907Z.{json,md}`. Held-out
 evidence only; M3 still needs platform/adopter/release/maintainer evidence.
 
+## 2026-12-13 — M2 recovery fixes, clean-commit reruns (`7c7589844`)
+
+Three targeted changes, each bounded and advisory-only: the unfinished-edit
+reminder now recognizes "extend/add/create" announcements and change requests
+without a literal file path (`requestsChange`, still excluding prohibitions and
+`@attachments`); `FileProgress` flags the same shell command failing three times
+in a row with no file change (stalled-verification hint, one per prompt); the
+system prompt asks the model to self-run a changed CLI entry point with and
+without the new option and match the requested output exactly. Core suite 8,194
+passed / 56 skipped; CLI suite 7,456 passed / 4 skipped; premature-stop e2e
+19/19 against the mock daemon.
+
+Important measurement note: running both models in one invocation makes Ollama
+swap models under VRAM pressure and 12B generation drops to ~2 tok/s, so every
+12B workflow attempt then dies at the 300 s limit after 2–4 tool calls. That was
+an infrastructure artifact, not a model regression: with
+`OLLAMA_MAX_LOADED_MODELS=1` and one model per invocation, 12B completes
+workflow tasks in 46–117 s. All runs below are per-model invocations on Linux
+x64, Node 22, Ollama 0.40.16, 8K context, 3 attempts per task.
+
+| Suite      | Model        | Result                                                                                                                                                                                 | Per-scenario target (>=2/3 each) |
+| ---------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| beta       | `gemma4:12b` | **50/51 (98%)**, checker pass (`results/2026-12-13T20-29-34-540Z.json`); 51/51 on the parent `0fd843309`                                                                               | pass (edit-project-checks 2/3)   |
+| beta       | `gemma4:e4b` | 48/51 (94%), checker unmet on `edit-add-parameter` 1/3 (collateral edits); `testfix-project-script` recovered to 3/3 after the plan-only fix (`results/2026-12-13T20-56-12-369Z.json`) | unmet this run                   |
+| workflow   | `gemma4:12b` | 5/6 — ESM 3/3, CommonJS 2/3 (`results/2026-12-13T21-29-36-762Z.json`)                                                                                                                  | pass                             |
+| workflow   | `gemma4:e4b` | 2/6 — ESM 1/3, CommonJS 1/3; dominant failure is the ignored `--group` flag plus CJS loader/TDZ errors (`results/2026-12-13T21-18-10-829Z.json`)                                       | fail                             |
+| navigation | `gemma4:12b` | 5/6 — 2/3, 3/3 (`results/2026-12-13T21-44-28-300Z.json`)                                                                                                                               | pass                             |
+| navigation | `gemma4:e4b` | 4/6 — 1/3, 3/3; "nested package test script not successfully run" (`results/2026-12-13T21-40-16-819Z.json`)                                                                            | fail on ESM this run             |
+
+These are development observations on clean commits, not beta acceptance: E4B
+rotates a different single-task miss across runs (46/51, 48/51 today; 48/51
+passed on 2026-12-12), and 3-attempt cohorts are small samples. The repeated
+cross-suite failure is now CLI wiring on E4B (`--group` ignored, wrapper or
+changed default output) and the nested-package test invocation; the plan-only
+premature stop and the 12B verification stall are measurably reduced.
+
 ## 2026-12-11 — read-ledger compaction
 
 Focused `context-long-read` run after adding a bounded read ledger: identical
