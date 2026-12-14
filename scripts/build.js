@@ -35,11 +35,20 @@ execSync('npm run generate', { stdio: 'inherit', cwd: root });
 
 if (process.env.CI) {
   console.log('CI environment detected. Building workspaces sequentially...');
+  // --workspaces iterates alphabetically (cli before devtools), but
+  // @gemmo/cli type-checks against @gemmo/devtools' built types. Build the
+  // dependencies first so a fresh checkout (no dist/) does not fail in cli.
+  // Gemmo: tsc --build is incremental, so re-running is cheap.
+  execSync('npm run build -w @gemmo/core -w @gemmo/devtools', {
+    stdio: 'inherit',
+    cwd: root,
+  });
   execSync('npm run build --workspaces', { stdio: 'inherit', cwd: root });
 } else {
-  // Build core first because everyone depends on it
-  console.log('Building @gemmo/core...');
-  execSync('npm run build -w @gemmo/core', {
+  // Build core and devtools first because @gemmo/cli type-checks against
+  // devtools' built types (a fresh checkout has no dist/ yet).
+  console.log('Building @gemmo/core and @gemmo/devtools...');
+  execSync('npm run build -w @gemmo/core -w @gemmo/devtools', {
     stdio: 'inherit',
     cwd: root,
   });
@@ -51,7 +60,7 @@ if (process.env.CI) {
   );
   const parallelWorkspaces = workspaceInfo
     .map((w) => w.name)
-    .filter((name) => name !== '@gemmo/core');
+    .filter((name) => name !== '@gemmo/core' && name !== '@gemmo/devtools');
 
   execSync(
     `npx --no-install npm-run-all --parallel ${parallelWorkspaces.map((w) => `"build -w ${w}"`).join(' ')}`,
