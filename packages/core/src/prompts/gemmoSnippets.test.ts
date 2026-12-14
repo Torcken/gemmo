@@ -248,6 +248,17 @@ describe('Gemmo system prompt', () => {
       );
     });
 
+    // Eval finding (2026-12-14 workflow suite, prompt v3 run): the model
+    // edited the protected existing spec file and rewrote src/report.js
+    // wholesale, dropping the existing `total` export.
+    it('forbids rewriting existing files and editing existing tests on failure', () => {
+      const rules = renderGemmoRules(false);
+      expect(rules).toContain('keep every existing export and behavior');
+      expect(rules).toContain(
+        'fix the implementation, never the existing tests',
+      );
+    });
+
     it('asks for an inline plan followed by action, not a mode switch', () => {
       expect(renderGemmoRules(true)).toContain(
         'in your reply, then carry it out step by step in the same turn',
