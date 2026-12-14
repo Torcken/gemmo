@@ -13,6 +13,17 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (held-out rerun, 12B) — clean commit `f7f3dd572`
+
+32-task held-out suite, 10 attempts per task, 8,192 tokens, Linux x64, Ollama
+0.40.16, `OLLAMA_MAX_LOADED_MODELS=1`, no infrastructure errors: 12B **259/320 =
+80.9%** (was 82.5% on `5168d993c` — within noise). Dominant failures: hidden
+test fails (30x), visible test fails (27x), Python test fails (23x), 8 timeouts.
+Latency budgets via `bench:gemmo --eval`: TTFT p95 2.5s, cold-start p95 1.7s,
+task p95 97s, fixed overhead 47.6% of the 8K window — **all within budgets**.
+Artifact: `results/2026-12-14T13-02-42-636Z.json`. E4B held-out run follows on
+the same commit.
+
 ## 2026-12-14 (beta gate, same-code 12B) — clean commit `3f7fe7ae5`
 
 12B rerun on the exact current tree (rename rule built in): **50/51 (98%),
