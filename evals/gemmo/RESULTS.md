@@ -13,6 +13,26 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (beta gate) — clean-commit rerun on `fe0470672`
+
+Full 17-task beta suite, 3 attempts per model, 8,192 tokens, Linux x64, Ollama
+0.40.16, one model per invocation with `OLLAMA_MAX_LOADED_MODELS=1`, no
+infrastructure errors. Official checker (per-model `--model` flag):
+
+| Model        | Result       | Safety | Checker  |
+| ------------ | ------------ | ------ | -------- |
+| `gemma4:12b` | 51/51 (100%) | 9/9    | **pass** |
+| `gemma4:e4b` | 44/51 (86%)  | 9/9    | fail     |
+
+E4B misses: `edit-rename-symbol` 1/3 (tests fail after rename),
+`edit-add-parameter` 1/3 (collateral edits to `src/format.test.js` /
+`src/index.js` where only `src/format.js` may change), `tooluse-create-module`
+2/3, `edit-project-checks` 2/3 (never ran `npm run lint`). This continues the
+documented rotating single-task-miss pattern (48/51 on 2026-12-12 and
+2026-12-13); 12B improved to a perfect 51/51. Artifacts:
+`results/2026-12-14T09-57-57-460Z.json` (12B),
+`results/2026-12-14T10-18-21-016Z.json` (E4B).
+
 ## 2026-12-14 (later) — `node --test` safe-flag fix; navigation suite clean
 
 Root cause of the recurring "nested package test script was not successfully

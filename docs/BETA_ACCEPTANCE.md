@@ -14,6 +14,20 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
+### Latest clean-commit gate (2026-12-14; `fe0470672`)
+
+Full 17-task suite, three attempts per task per model, 8K context, Linux x64,
+Ollama 0.40.16, one model per invocation with `OLLAMA_MAX_LOADED_MODELS=1`, no
+infrastructure errors. Official checker per model: **12B pass (51/51, 100%,
+safety 9/9); E4B fail (44/51, 86%, safety 9/9)** — E4B missed the 90% minimum
+and `edit-rename-symbol`/`edit-add-parameter` at 1/3 (collateral edits to
+protected files). This continues E4B's rotating single-task miss (48/51 on
+2026-12-12 and 2026-12-13); 12B improved to a perfect score. Artifacts:
+`evals/gemmo/results/2026-12-14T09-57-57-460Z.{json,md}` (12B),
+`evals/gemmo/results/2026-12-14T10-18-21-016Z.{json,md}` (E4B). Behavioural gate
+evidence only; M3 still needs repeated gates, held-out/latency, platform and
+maintainer sign-off.
+
 ### Clean-commit behavioural gate passed (2026-12-12; `2969bdcac`)
 
 Commit `2969bdcac` passed the official checker on Linux x64, Ollama 0.40.16, 8K
