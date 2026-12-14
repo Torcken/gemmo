@@ -1,0 +1,98 @@
+# Copyright (C) 2026 Guillaume S. Condamine & all awesome contributors.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Real-model macOS evidence collection on GitHub-hosted runners. This workflow
+# is deliberately NOT part of the merge gate: it downloads a multi-GB model,
+# runs the full behavioural gate (noisy per run; see evals/gemmo/RESULTS.md)
+# and takes hours. It exists to produce the darwin platform evidence required
+# by docs/BETA_ACCEPTANCE.md without physical Macs. Public repositories run
+# macOS minutes for free; private repositories are billed at 10x (see ci.yml).
+#
+# Hosted runner limits (2026-12): macos-latest = arm64 M1, 3 vCPU, 7 GB RAM,
+# 14 GB SSD; macos-15-intel = x64, 4 vCPU, 14 GB RAM, 14 GB SSD. Only the E4B
+# (~5 GB) fits; 12B does not fit in 7 GB RAM and needs a larger or self-hosted
+# runner. The collector itself never downloads models, so this workflow
+# installs Ollama and pulls the model explicitly. CI egress to ollama.com is
+# required; the shipped product still has no network calls (docs/SECURITY.md).
+
+name: 'macOS model evidence'
+
+env:
+  LC_ALL: 'C.UTF-8'
+  TZ: 'UTC'
+  # workflow_dispatch inputs fall back to these defaults on scheduled runs.
+  EVIDENCE_RUNNER: ${{ inputs.runner || 'macos-latest' }}
+  EVIDENCE_MODEL: ${{ inputs.model || 'gemma4:e4b-mlx' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Hosted runner label (macos-latest = arm64 M1 7 GB; macos-15-intel = x64 14 GB)'
+        type: choice
+        options: ['macos-latest', 'macos-15-intel']
+        default: 'macos-latest'
+      model:
+        description: 'Installed Ollama model tag to evaluate (E4B only fits hosted RAM)'
+        type: string
+        default: 'gemma4:e4b-mlx'
+  # Monthly evidence refresh on main, so darwin/arm64 evidence stays current.
+  schedule:
+    - cron: '0 4 1 * *'
+
+permissions:
+  contents: 'read'
+
+concurrency:
+  group: 'macos-evidence'
+  cancel-in-progress: false
+
+jobs:
+  evidence:
+    name: 'Evidence (${{ env.EVIDENCE_RUNNER }}, ${{ env.EVIDENCE_MODEL }})'
+    runs-on: '${{ env.EVIDENCE_RUNNER }}'
+    timeout-minutes: 360
+    steps:
+      - uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' # v6
+      - uses: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' # v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: 'Record host facts'
+        run: |
+          uname -a
+          sw_vers
+          sysctl -n hw.memsize hw.ncpu machdep.cpu.brand_string 2>/dev/null || true
+          node --version
+          df -h /
+      - name: 'Free disk space (14 GB SSD is tight with a ~5 GB model)'
+        run: |
+          df -h /
+          sudo rm -rf /Library/Developer/CommandLineTools || true
+          sudo rm -rf /Applications/Xcode-beta.app || true
+          xcrun simctl delete all 2>/dev/null || true
+          df -h /
+      - name: 'Install and start Ollama'
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          nohup ollama serve > /tmp/ollama.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
+            sleep 2
+          done
+          ollama --version
+          curl -fsS http://127.0.0.1:11434/api/tags
+      - name: 'Pull model ${{ env.EVIDENCE_MODEL }}'
+        run: 'ollama pull "${{ env.EVIDENCE_MODEL }}"'
+      - run: 'npm ci'
+      - run: 'npm run build'
+      - name: 'Collect evidence (doctor, smoke, sandbox, full gate)'
+        run: 'OLLAMA_MAX_LOADED_MODELS=1 npm run collect:evidence -- --model "${{ env.EVIDENCE_MODEL }}"'
+      - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
+        if: always()
+        with:
+          name: 'evidence-${{ env.EVIDENCE_RUNNER }}-${{ env.EVIDENCE_MODEL }}-${{ github.sha }}'
+          path: |
+            e2e/.results/**
+            evals/gemmo/results/*.json
+          retention-days: 30

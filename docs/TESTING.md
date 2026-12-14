@@ -235,6 +235,15 @@ HOME and scratch projects and does not download models or change user settings.
 `--out <directory>` selects another **new** destination; existing destinations
 are refused.
 
+On GitHub-hosted runners, `.github/workflows/macos-evidence.yml` (manual or
+monthly schedule, never a merge gate) installs Ollama, pulls the model and runs
+the collector on `macos-latest` (darwin/arm64) or `macos-15-intel` (darwin/x64),
+uploading the evidence bundle as a workflow artifact. Hosted runners have 7 GB
+RAM (arm64) / 14 GB (Intel) and 14 GB SSD, so only E4B fits; see
+[beta acceptance](BETA_ACCEPTANCE.md#platform-evidence) for how that evidence
+counts. The workflow needs CI egress to ollama.com; the shipped product remains
+offline-first.
+
 Exit 0 means that model/platform pair's required checks passed. Skipped tests,
 missing reports, differing model digests and failed gates make collection fail.
 `evidence.json` remains incomplete if interrupted; it cannot count as a pass.
