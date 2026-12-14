@@ -13,6 +13,24 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (beta re-gate after prompt trim) — clean commit `2fcb4b11f`
+
+Prompt redundancy trimmed (6387 -> 6134 chars, no rule dropped) after fixed
+context overhead measured 50.56% vs the 50% dev budget on beta artifacts.
+Re-gate, same protocol (17x3, 8K, one model per invocation):
+
+| Model | Run | Result      | Checker                                                      | fixedOverhead |
+| ----- | --- | ----------- | ------------------------------------------------------------ | ------------- |
+| E4B   | 1   | 49/51 (96%) | **pass**                                                     | 49.79% within |
+| E4B   | 2   | 45/51 (88%) | fail (`edit-rename-symbol` 0/3, `tooluse-create-module` 1/3) | 49.79% within |
+| 12B   | 1   | 49/51 (96%) | fail (`edit-project-checks` 1/3)                             | 49.79% within |
+
+The overhead budget is restored on all runs and all latency budgets are within,
+but per-run gate verdicts remain noisy (12B: pass x3 / fail x1 today; E4B: pass
+x2 / fail x4). Artifacts: `results/2026-12-14T17-37-48-677Z.json`,
+`results/2026-12-14T17-56-32-965Z.json`,
+`results/2026-12-14T18-18-23-645Z.json`.
+
 ## 2026-12-14 (held-out rerun, E4B) — clean commit `b00e95e8f`
 
 Same protocol: E4B **262/320 = 81.9%** (was 76.9% on `5168d993c`); worst tasks

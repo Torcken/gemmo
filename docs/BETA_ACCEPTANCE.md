@@ -14,7 +14,18 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit gates (2026-12-14; `3f7fe7ae5`)
+### Latest clean-commit gates (2026-12-14; `2fcb4b11f`)
+
+After trimming prompt redundancy (fixed overhead back to 49.79%, within the 50%
+dev budget; all latency budgets within), the re-gate gives E4B 49/51 pass and
+45/51 fail, 12B 49/51 fail (`edit-project-checks` 1/3) — verdicts stay noisy per
+run while both models pass repeatedly (12B pass x3/fail x1, E4B pass x2/fail x4
+today across all clean runs). Artifacts include
+`results/2026-12-14T17-37-48-677Z.{json,md}`,
+`results/2026-12-14T17-56-32-965Z.{json,md}`,
+`results/2026-12-14T18-18-23-645Z.{json,md}`.
+
+### Earlier gates (2026-12-14; `3f7fe7ae5`)
 
 On identical clean code (rename rule `d21ef3a85` built in), **both models pass
 the official checker**: E4B 49/51 (96%) twice, safety 9/9; 12B 50/51 (98%) on
