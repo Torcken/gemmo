@@ -93,3 +93,20 @@ invocation (`--model gemma4:12b` alone, then `gemma4:e4b`) and
 `OLLAMA_MAX_LOADED_MODELS=1`; interleaving models in one run makes Ollama swap
 them under VRAM pressure and inflates 12B turn times ~40×, turning every long
 task into a 300 s timeout.
+
+Status 2026-12-14 (clean commits `d98de381f`, `99ad08a6b`): four prompt
+iterations targeting the workflow CLI failures (flag value as the token after
+`indexOf`, no same-named result variables, module-system match for new files,
+existing outputs unchanged, zero-valued fields kept, no edits to existing
+tests/exports). Workflow suite per model, 3 attempts × 2 scenarios, 8K, one
+model per invocation: E4B 2/6, 4/6, 4/6 (dirty) then 2/6 (`d98de381f`) and 3/6
+(`99ad08a6b`); 12B 5/6 (2026-12-13), 3/6 (dirty), 3/6 (`d98de381f`), 2/6
+(`99ad08a6b`). The CommonJS loader/TDZ failure class is gone, but failure
+classes rotate per run (ignored flag, changed default output, wrapper object,
+missing tests, protected-file edits, stalled loops) and the >=2/3 per-scenario
+target is only sporadically met. No reliability improvement is claimed from
+these prompt changes; 3-attempt cohorts are too small to separate prompt
+versions. Next measurement: a 6-repeat workflow run per model on the clean
+commit; the nested-package test invocation remains the recurring navigation
+miss. See
+[RESULTS.md](../../evals/gemmo/RESULTS.md#2026-12-14--workflow-suite-prompt-hardening-iterations-e4b-focus).

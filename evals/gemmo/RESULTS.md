@@ -13,6 +13,52 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 — workflow-suite prompt hardening iterations (E4B focus)
+
+Two clean commits extend the system prompt's CLI/verification rules in response
+to the 2026-12-13 workflow traces: `d98de381f` (flag value read as the token
+after `indexOf` rather than a fixed index or joined string; no same-named result
+variables; new files match the package module system; existing outputs unchanged
+when extending; zero-valued fields kept) and `99ad08a6b` (keep every existing
+export; on failure fix the implementation, never existing tests/data/expected
+values). Workflow suite only, 2 scenarios × 3 attempts per model, 8,192 tokens,
+Linux x64, Ollama 0.40.16, one model per invocation with
+`OLLAMA_MAX_LOADED_MODELS=1`. No infrastructure errors in any run.
+
+| Commit              | Model        | Overall | ESM | CommonJS |
+| ------------------- | ------------ | ------- | --- | -------- |
+| `7c7589844` (12-13) | `gemma4:e4b` | 2/6     | 1/3 | 1/3      |
+| `7c7589844` (12-13) | `gemma4:12b` | 5/6     | 3/3 | 2/3      |
+| `f0a092907+dirty`   | `gemma4:e4b` | 4/6     | 2/3 | 2/3      |
+| `f0a092907+dirty`   | `gemma4:e4b` | 4/6     | 1/3 | 3/3      |
+| `f0a092907+dirty`   | `gemma4:12b` | 3/6     | 2/3 | 1/3      |
+| `d98de381f`         | `gemma4:e4b` | 2/6     | 1/3 | 1/3      |
+| `d98de381f`         | `gemma4:12b` | 3/6     | 2/3 | 1/3      |
+| `99ad08a6b`         | `gemma4:e4b` | 3/6     | 2/3 | 1/3      |
+| `99ad08a6b`         | `gemma4:12b` | 2/6     | 1/3 | 1/3      |
+
+Artifacts: `results/2026-12-14T07-03-38-663Z.json` (E4B, dirty),
+`results/2026-12-14T07-15-24-243Z.json` (E4B, dirty),
+`results/2026-12-14T07-28-12-278Z.json` (12B, dirty),
+`results/2026-12-14T07-38-41-818Z.json` (E4B, `d98de381f`),
+`results/2026-12-14T07-52-42-166Z.json` (12B, `d98de381f`),
+`results/2026-12-14T08-04-15-631Z.json` (E4B, `99ad08a6b`),
+`results/2026-12-14T08-12-30-376Z.json` (12B, `99ad08a6b`).
+
+Failure classes rotate across runs rather than repeat: ignored `--group`
+(default output returned), changed default output (`{"total":11.5}` — the
+skip-cancelled rule leaking into `total()`), a wrapper object around grouped
+output, missing/failing generated tests, hidden API mismatches (zero-sum groups
+dropped), protected-file edits and wholesale `src/report.js` rewrites that drop
+the `total` export, and stalled loops on a repeatedly failing command. The
+CommonJS loader/TDZ class from 2026-12-13 did not recur after the module-system
+and no-shadowing rules. Three-attempt cohorts are small and the model is
+non-deterministic, so the >=2/3 per-scenario target is met only sporadically
+(E4B CommonJS 3/3 once; E4B ESM 2/3 on `99ad08a6b`). **No reliability
+improvement is claimed**: the prompt changes removed specific failure modes but
+did not stably raise the workflow pass rate. A larger repeat sample on
+`99ad08a6b` is the next measurement; fixtures and checkers are unchanged.
+
 ## 2026-12-12 — clean beta gate passes (`2969bdcac`)
 
 Linux x64, Node 22, Ollama 0.40.16, Q4_K_M, 8,192 tokens, 17 tasks × 3 attempts
