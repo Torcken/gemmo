@@ -9,7 +9,25 @@ product plan's M0–M5 milestones track acceptance criteria independently of
 package versions; beta, RC and stable releases require their respective
 readiness gates. See [release versioning](RELEASING.md#versioning).
 
-## Current focus: Linux reliability + M4 performance (2026-12-13)
+## Current focus: M3 evidence on clean commits (2026-12-14)
+
+Status 2026-12-14 (clean commits through `2fcb4b11f`): the behavioural gate
+passes repeatedly on clean code for both models — 12B 50–51/51 (checker pass ×3)
+and E4B 49/51 (checker pass ×2) after the rename rule (`d21ef3a85`); per-run
+verdicts stay noisy (12B pass ×3/fail ×1, E4B pass ×2/fail ×4 today). Held-out
+rerun on the same code: 12B 259/320 (80.9%), E4B 262/320 (81.9%, up from 76.9%);
+all latency budgets within, fixed overhead back under the 50% dev budget
+(49.79%) after a prompt trim (`2fcb4b11f`). Two root-cause fixes landed:
+`--test` is a safe flag in untrusted-flag detection (`12b344473`), which took
+the navigation suite to 6/6 on both models, and the system prompt now covers CLI
+flag-value parsing, same-name shadowing, module-system match for new files,
+preserving existing outputs/exports, zero-valued fields, and updating all
+references after a rename. Workflow suite: 12B 5/6 (target met), E4B noisy ~50%
+(model behavior only; no policy denials). M3 still needs macOS platform evidence
+and maintainer sign-off. See
+[RESULTS.md](../evals/gemmo/RESULTS.md#2026-12-14-beta-re-gate-after-prompt-trim--clean-commit-2fcb4b11f).
+
+Earlier focus (2026-12-13): Linux reliability + M4 performance.
 
 Status 2026-12-13 (clean commits `0fd843309`, `7c7589844`): the beta gate passes
 repeatedly on 12B (51/51, then 50/51, checker pass) and E4B sits at 94–96% with
