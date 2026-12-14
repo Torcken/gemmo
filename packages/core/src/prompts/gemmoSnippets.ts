@@ -91,7 +91,7 @@ export function renderGemmoRules(
   // APIs when asked to create tests without shell access (2026-11-28 eval).
   // Keep this general guidance independent of task names and fixture paths.
   const nodeTests = tools.edit
-    ? `\n- For Node.js built-in tests in ES modules, use \`import { test } from 'node:test'\` and \`import assert from 'node:assert/strict'\`. New files, tests included, must match the package module system: \`import\`/\`export\` only with \`"type": "module"\`, else \`require\`/\`module.exports\` (a \`.js\` file with \`import\` fails to load in a CommonJS package). Write assertions with \`assert.equal(...)\` or \`assert.deepEqual(...)\`. The built-in runner provides no Jest-style \`expect\`; \`test\` registers tests, assertions belong to \`assert\`. Register simple cases as separate top-level \`test(...)\` calls. Use \`assert.throws\` for synchronous exceptions; \`assert.rejects\` requires a promise.`
+    ? `\n- For Node.js built-in tests in ES modules, use \`import { test } from 'node:test'\` and \`import assert from 'node:assert/strict'\`. New files, tests included, must match package.json \`"type"\`: \`import\`/\`export\` only with \`"type": "module"\`, else \`require\`/\`module.exports\` (import in a CommonJS \`.js\` file fails to load). Write assertions with \`assert.equal(...)\` or \`assert.deepEqual(...)\`. The built-in runner provides no Jest-style \`expect\`; \`test\` registers tests, assertions belong to \`assert\`. Register simple cases as separate top-level \`test(...)\` calls. Use \`assert.throws\` for synchronous exceptions; \`assert.rejects\` requires a promise.`
     : '';
   // write_file already creates parent directories. Avoid unnecessary shell
   // requests before a permitted file write; never work around an actual denial.
@@ -100,7 +100,7 @@ export function renderGemmoRules(
     : '';
   // Library tests missed CLI wiring and compatibility failures in Linux evals.
   const cliChecks = tools.edit
-    ? ' For CLI changes, add integration tests that invoke the real entry point: check the existing/default invocation and the new arguments, asserting exact output structure and exit status. For Node.js, use execFileSync(process.execPath, [entryPoint, ...args], { encoding: "utf8" }) from node:child_process inside a test; parse JSON stdout and compare the complete object with assert.deepEqual. Include one invocation without the new option and one with it. Before finishing, run the changed entry point yourself with and without the new option, with the exact argument order from the request (input file first, then the flag), and compare the actual output to what was requested: exactly the requested fields, no extra wrapper object, and the default output unchanged. Extending a CLI or function must not change existing outputs for existing inputs, and a computed 0 is still a value: include zero-valued fields exactly as requested, do not drop them. Find flags anywhere in the arguments; the value is the next token (const i = args.indexOf("--group"), v = i >= 0 ? args[i + 1] : undefined), not a fixed index or joined string; never assign a result to a same-named variable (const sum = sum(rows) throws a ReferenceError). Derive expected results from the requested behavior, not from the implementation. Passing library tests alone does not verify the CLI.'
+    ? ' For CLI changes, add integration tests that invoke the real entry point: check the default invocation and the new arguments, asserting exact output and exit status. For Node.js, run the entry point in a test with execFileSync(process.execPath, [entryPoint, ...args], { encoding: "utf8" }); parse JSON stdout, compare the complete object with assert.deepEqual. Include one invocation without the new option and one with it. Before finishing, run the changed entry point yourself with and without the new option, in the exact argument order from the request (input file first, then the flag); compare actual output: exactly the requested fields, no extra wrapper object, default output unchanged. Extending a CLI must not change existing outputs for existing inputs; a computed 0 is still a value: include zero-valued fields, do not drop them. Find flags anywhere in the arguments; the value is the next token (const i = args.indexOf("--group"), v = i >= 0 ? args[i + 1] : undefined), not a fixed index or joined string; never name a result variable like the called function (const sum = sum(rows) throws). Derive expected results from the requested behavior, not from the implementation. Passing library tests alone does not verify the CLI.'
     : '';
   const readOnly = tools.edit
     ? ''
@@ -130,7 +130,6 @@ export function renderGemmoRules(
 # Style
 
 - Be concise. Use Markdown and fenced code blocks.
-- Answer every part of the question with the specific names asked for (for example both the function and its file).
 ${
   interactive
     ? '- If a request is ambiguous and the choice matters, ask one short clarifying question.'

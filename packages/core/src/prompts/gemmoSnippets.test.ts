@@ -19,10 +19,8 @@ describe('Gemmo system prompt', () => {
       expect(prompt).toContain(
         'integration tests that invoke the real entry point',
       );
-      expect(prompt).toContain(
-        'existing/default invocation and the new arguments',
-      );
-      expect(prompt).toContain('exact output structure and exit status');
+      expect(prompt).toContain('default invocation and the new arguments');
+      expect(prompt).toContain('exact output and exit status');
       expect(prompt).toContain('execFileSync(process.execPath');
       expect(prompt).toContain(
         'compare the complete object with assert.deepEqual',
@@ -32,7 +30,7 @@ describe('Gemmo system prompt', () => {
         'run the changed entry point yourself with and without the new option',
       );
       expect(prompt).toContain('no extra wrapper object');
-      expect(prompt).toContain('the default output unchanged');
+      expect(prompt).toContain('default output unchanged');
       // Eval finding (2026-12-14 workflow suite, E4B): the model applied the
       // new skip-cancelled rule to the existing total(), changing the default
       // output, and dropped a group whose summed amount was 0.
@@ -51,9 +49,9 @@ describe('Gemmo system prompt', () => {
       // Eval finding (same suite): `const groupTotals = groupTotals(...)`
       // shadowed the imported function and threw a TDZ ReferenceError.
       expect(prompt).toContain(
-        'never assign a result to a same-named variable',
+        'never name a result variable like the called function',
       );
-      expect(prompt).toContain('throws a ReferenceError');
+      expect(prompt).toContain('throws');
     }
     expect(
       renderGemmoRules(false, undefined, { shell: true, edit: false }),
@@ -230,7 +228,8 @@ describe('Gemmo system prompt', () => {
     it('requires every new file to match the package module system', () => {
       const rules = renderGemmoRules(false);
       expect(rules).toContain('New files, tests included');
-      expect(rules).toContain('fails to load in a CommonJS package');
+      expect(rules).toContain('fails to load');
+      expect(rules).toContain('CommonJS');
     });
 
     // Eval finding (v2): answers given from grep hits without opening the
