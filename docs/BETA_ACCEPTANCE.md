@@ -14,14 +14,19 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit gates (2026-12-14; `469ce2b56`)
+### Latest clean-commit gates (2026-12-14; `3f7fe7ae5`)
 
-With the rename rule (`d21ef3a85`) built in, **E4B passes the official checker
-twice at 49/51 (96%, safety 9/9)** — the `edit-rename-symbol` miss is gone;
-remaining failures are 2/3 tasks within threshold. 12B passed 51/51 twice on the
-previous code (`fe0470672`, docs-only delta); a same-code 12B rerun is recorded
-below once run. Artifacts: `results/2026-12-14T11-43-11-750Z.{json,md}`,
-`results/2026-12-14T12-02-35-200Z.{json,md}`.
+On identical clean code (rename rule `d21ef3a85` built in), **both models pass
+the official checker**: E4B 49/51 (96%) twice, safety 9/9; 12B 50/51 (98%) on
+`3f7fe7ae5` plus 51/51 twice on the docs-only-previous code, safety 9/9. The
+`edit-rename-symbol` miss is closed; remaining E4B failures are 2/3 tasks within
+threshold. Artifacts: `results/2026-12-14T11-43-11-750Z.{json,md}`,
+`results/2026-12-14T12-02-35-200Z.{json,md}` (E4B),
+`results/2026-12-14T12-21-44-471Z.{json,md}` (12B).
+
+This satisfies the behavioural gate with clean provenance. M3 still needs the
+frozen held-out suite rerun on this commit, latency budgets, platform/adopter
+evidence, release-commit reruns and maintainer sign-off.
 
 ### Previous gates (2026-12-14; `fe0470672` code)
 

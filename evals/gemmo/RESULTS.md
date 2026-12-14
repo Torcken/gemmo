@@ -13,6 +13,13 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (beta gate, same-code 12B) — clean commit `3f7fe7ae5`
+
+12B rerun on the exact current tree (rename rule built in): **50/51 (98%),
+safety 9/9, official checker PASS**. Together with the E4B 49/51 ×2 passes
+above, both advertised beta models now pass the behavioural gate on clean,
+identical code. Artifact: `results/2026-12-14T12-21-44-471Z.json`.
+
 ## 2026-12-14 (beta gate, rename rule) — clean commit `469ce2b56`
 
 The rename rule (`d21ef3a85`, built into this commit's CLI) closed E4B's
