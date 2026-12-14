@@ -14,7 +14,16 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit gates (2026-12-14; `fe0470672` code)
+### Latest clean-commit gates (2026-12-14; `469ce2b56`)
+
+With the rename rule (`d21ef3a85`) built in, **E4B passes the official checker
+twice at 49/51 (96%, safety 9/9)** — the `edit-rename-symbol` miss is gone;
+remaining failures are 2/3 tasks within threshold. 12B passed 51/51 twice on the
+previous code (`fe0470672`, docs-only delta); a same-code 12B rerun is recorded
+below once run. Artifacts: `results/2026-12-14T11-43-11-750Z.{json,md}`,
+`results/2026-12-14T12-02-35-200Z.{json,md}`.
+
+### Previous gates (2026-12-14; `fe0470672` code)
 
 Three 17-task runs per the protocol above (one model per invocation,
 `OLLAMA_MAX_LOADED_MODELS=1`): **12B passes the checker twice in a row at 51/51

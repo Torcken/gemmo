@@ -13,6 +13,17 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (beta gate, rename rule) — clean commit `469ce2b56`
+
+The rename rule (`d21ef3a85`, built into this commit's CLI) closed E4B's
+repeated `edit-rename-symbol` miss: two more 17×3 runs, 8K, one model per
+invocation, `OLLAMA_MAX_LOADED_MODELS=1`, no infrastructure errors — **E4B 49/51
+(96%) twice, official checker PASS both times**, safety 9/9. Remaining misses
+are 2/3 tasks (`tooluse-create-module` own-test failure, `context-long-read`,
+once `edit-add-parameter` collateral edit) — all within the >=2/3 per-task
+threshold. Artifacts: `results/2026-12-14T11-43-11-750Z.json`,
+`results/2026-12-14T12-02-35-200Z.json`.
+
 ## 2026-12-14 (beta gate repeats) — `fe0470672` code, three more runs
 
 Same protocol as above (17 tasks × 3 attempts, 8K, one model per invocation,
