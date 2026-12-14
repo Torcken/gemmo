@@ -258,6 +258,13 @@ const SAFE_LONG_FLAGS: ReadonlySet<string> = new Set([
   '--context',
   '--before-context',
   '--after-context',
+  // Gemmo: `node --test` only selects the built-in test runner; the spec
+  // paths it takes are still checked as workspace-local arguments. Without
+  // this, reading a package.json whose "test" script contains
+  // `node --test ...` indexed `--test` as an untrusted token and every later
+  // `node --test` run was denied in non-interactive mode (2026-12-14
+  // navigation eval: "nested package test script was not successfully run").
+  '--test',
 ]);
 
 /**

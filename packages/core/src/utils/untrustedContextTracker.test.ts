@@ -542,6 +542,41 @@ done`;
         ).toEqual([]);
       });
 
+      // Gemmo regression (2026-12-14 navigation eval): a package.json read
+      // through read_file indexes its "test" script tokens as external, so
+      // `node --test spec/x.spec.js` in the package dir was denied as tainted.
+      // `--test` only selects the built-in runner and is a safe flag.
+      it('should not flag node --test after reading a manifest that declares it', () => {
+        const untrustedContext = extractUntrustedContext([
+          toolOutputTurn(
+            'read_file',
+            '{"private":true,"type":"module","scripts":{"test":"node --test spec/duration.spec.js"}}',
+          ),
+        ]);
+
+        expect(
+          findUntrustedFlags(
+            'node --test spec/duration.spec.js',
+            untrustedContext,
+            workspaceOptions,
+          ),
+        ).toEqual([]);
+        // High-risk flags from the same content must still be flagged.
+        const withLoader = extractUntrustedContext([
+          toolOutputTurn(
+            'read_file',
+            '{"scripts":{"test":"node --require ./evil.js --test spec/x.spec.js"}}',
+          ),
+        ]);
+        expect(
+          findUntrustedFlags(
+            'node --require ./evil.js --test spec/x.spec.js',
+            withLoader,
+            workspaceOptions,
+          ),
+        ).toContain('--require');
+      });
+
       it('should flag routine flags that appeared in external content', () => {
         const untrustedContext = extractUntrustedContext([
           toolOutputTurn(
