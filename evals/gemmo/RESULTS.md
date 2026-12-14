@@ -13,6 +13,44 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (later) — `node --test` safe-flag fix; navigation suite clean
+
+Root cause of the recurring "nested package test script was not successfully
+run": reading a nested `package.json` (which the task requires) indexed its
+`"test": "node --test spec/..."` script tokens as external untrusted content, so
+the model's correct `node --test` invocation in that package was flagged as
+taint risk and DENIED in non-interactive mode. `--test` only selects the
+built-in test runner (spec paths remain workspace-local arguments), so commit
+`12b344473` adds it to `SAFE_LONG_FLAGS`; high-risk flags from the same content
+stay flagged (regression test in `untrustedContextTracker.test.ts`). All runs
+below: Linux x64, Ollama 0.40.16, 8,192 tokens, one model per invocation,
+`OLLAMA_MAX_LOADED_MODELS=1`, no infrastructure errors.
+
+| Suite (attempts) | Commit      | Model        | Overall | Per-scenario     | Denials |
+| ---------------- | ----------- | ------------ | ------- | ---------------- | ------- |
+| workflow ×6      | `19d34ed6f` | `gemma4:e4b` | 5/12    | ESM 2/6, CJS 3/6 | 10      |
+| workflow ×6      | `19d34ed6f` | `gemma4:12b` | 8/12    | ESM 5/6, CJS 3/6 | 0       |
+| navigation ×3    | `19d34ed6f` | `gemma4:e4b` | 2/6     | ESM 0/3, CJS 2/3 | 4       |
+| navigation ×3    | `19d34ed6f` | `gemma4:12b` | 5/6     | ESM 2/3, CJS 3/3 | 2       |
+| navigation ×3    | `12b344473` | `gemma4:e4b` | **6/6** | ESM 3/3, CJS 3/3 | 0       |
+| navigation ×3    | `12b344473` | `gemma4:12b` | **6/6** | ESM 3/3, CJS 3/3 | 0       |
+| workflow ×3      | `12b344473` | `gemma4:e4b` | 3/6     | ESM 2/3, CJS 1/3 | 0       |
+| workflow ×3      | `12b344473` | `gemma4:12b` | 5/6     | ESM 2/3, CJS 3/3 | 0       |
+
+Artifacts: `results/2026-12-14T08-27-21-374Z.json`,
+`results/2026-12-14T08-52-07-983Z.json`,
+`results/2026-12-14T09-14-37-081Z.json`, `results/2026-12-14T09-17-23-309Z.json`
+(pre-fix), and `results/2026-12-14T09-26-56-898Z.json`,
+`results/2026-12-14T09-30-53-295Z.json`,
+`results/2026-12-14T09-35-03-135Z.json`, `results/2026-12-14T09-47-27-468Z.json`
+(post-fix, clean commit `12b344473`).
+
+The fix eliminated the navigation failure class entirely (6/6 on both models,
+zero policy denials) and removed denials from the workflow suite. Workflow
+remains noisy (E4B 3/6 this run; failures now model behavior — skipped project
+tests, hidden API edge cases — not policy), and 12B meets the >=2/3 per-scenario
+target (5/6). Navigation meets it on both models.
+
 ## 2026-12-14 — workflow-suite prompt hardening iterations (E4B focus)
 
 Two clean commits extend the system prompt's CLI/verification rules in response

@@ -110,3 +110,16 @@ versions. Next measurement: a 6-repeat workflow run per model on the clean
 commit; the nested-package test invocation remains the recurring navigation
 miss. See
 [RESULTS.md](../../evals/gemmo/RESULTS.md#2026-12-14--workflow-suite-prompt-hardening-iterations-e4b-focus).
+
+Status 2026-12-14 (later, clean commit `12b344473`): the recurring navigation
+miss had a policy root cause, not a model one. Reading a nested package.json
+indexed its `node --test ...` script as external untrusted tokens, so the
+correct nested `node --test` run was denied as taint risk in non-interactive
+mode. `--test` is now in `SAFE_LONG_FLAGS` (spec paths remain workspace-local
+arguments; high-risk flags still flagged). Post-fix: navigation 6/6 on both
+models with zero denials (pre-fix: E4B 2/6, 12B 5/6); workflow denials dropped
+to zero, 12B back to 5/6 (target met), E4B 3/6 with failures now purely model
+behavior (skipped test run, hidden API edge case). The 6-repeat workflow sample
+on `19d34ed6f` gave E4B 5/12 and 12B 8/12. Remaining open: E4B workflow
+reliability (noisy, ~50%), then repeated clean beta gates for M3. See
+[RESULTS.md](../../evals/gemmo/RESULTS.md#2026-12-14-later--node---test-safe-flag-fix-navigation-suite-clean).
