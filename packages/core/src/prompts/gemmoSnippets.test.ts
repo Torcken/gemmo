@@ -33,6 +33,27 @@ describe('Gemmo system prompt', () => {
       );
       expect(prompt).toContain('no extra wrapper object');
       expect(prompt).toContain('the default output unchanged');
+      // Eval finding (2026-12-14 workflow suite, E4B): the model applied the
+      // new skip-cancelled rule to the existing total(), changing the default
+      // output, and dropped a group whose summed amount was 0.
+      expect(prompt).toContain(
+        'must not change existing outputs for existing inputs',
+      );
+      expect(prompt).toContain('include zero-valued fields');
+      // Eval finding (2026-12-13/14 workflow suite, E4B): the model parsed
+      // --group only at a fixed index or matched a joined "--group team"
+      // string, although the contract passes the input file first and the
+      // flag value as the next token.
+      expect(prompt).toContain('exact argument order from the request');
+      expect(prompt).toContain('the value is the next token');
+      expect(prompt).toContain('args.indexOf("--group")');
+      expect(prompt).toContain('not a fixed index or joined string');
+      // Eval finding (same suite): `const groupTotals = groupTotals(...)`
+      // shadowed the imported function and threw a TDZ ReferenceError.
+      expect(prompt).toContain(
+        'never assign a result to a same-named variable',
+      );
+      expect(prompt).toContain('throws a ReferenceError');
     }
     expect(
       renderGemmoRules(false, undefined, { shell: true, edit: false }),
@@ -143,7 +164,10 @@ describe('Gemmo system prompt', () => {
   });
 
   it('stays compact (a fraction of the ~32K-character upstream prompt)', () => {
-    expect(getCoreSystemPrompt(base).length).toBeLessThan(6000);
+    // Budget raised 6000 -> 6400 on 2026-12-14 for evidence-based CLI-contract
+    // rules from the workflow evals; still ~1/5 of the upstream prompt and
+    // ~20% of an 8K eval window.
+    expect(getCoreSystemPrompt(base).length).toBeLessThan(6400);
   });
 
   // Eval findings: Gemma 4 called run_shell_command when it was not
@@ -199,6 +223,14 @@ describe('Gemmo system prompt', () => {
       expect(rules).toContain("import { test } from 'node:test'");
       expect(rules).toContain("import assert from 'node:assert/strict'");
       expect(rules).toContain('assertions belong to `assert`');
+    });
+
+    // Eval finding (2026-12-13 workflow suite, E4B): spec files were written
+    // with ESM imports inside a "type": "commonjs" package and failed to load.
+    it('requires every new file to match the package module system', () => {
+      const rules = renderGemmoRules(false);
+      expect(rules).toContain('New files, tests included');
+      expect(rules).toContain('fails to load in a CommonJS package');
     });
 
     // Eval finding (v2): answers given from grep hits without opening the
