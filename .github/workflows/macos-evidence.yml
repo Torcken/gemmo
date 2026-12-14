@@ -20,9 +20,6 @@ name: 'macOS model evidence'
 env:
   LC_ALL: 'C.UTF-8'
   TZ: 'UTC'
-  # workflow_dispatch inputs fall back to these defaults on scheduled runs.
-  EVIDENCE_RUNNER: ${{ inputs.runner || 'macos-latest' }}
-  EVIDENCE_MODEL: ${{ inputs.model || 'gemma4:e4b-mlx' }}
 
 on:
   workflow_dispatch:
@@ -49,9 +46,13 @@ concurrency:
 
 jobs:
   evidence:
-    name: 'Evidence (${{ env.EVIDENCE_RUNNER }}, ${{ env.EVIDENCE_MODEL }})'
-    runs-on: '${{ env.EVIDENCE_RUNNER }}'
+    # inputs.* is available in runs-on; on scheduled runs it is empty and the
+    # fallback applies.
+    name: "Evidence (${{ inputs.runner || 'macos-latest' }}, ${{ inputs.model || 'gemma4:e4b-mlx' }})"
+    runs-on: "${{ inputs.runner || 'macos-latest' }}"
     timeout-minutes: 360
+    env:
+      EVIDENCE_MODEL: "${{ inputs.model || 'gemma4:e4b-mlx' }}"
     steps:
       - uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' # v6
       - uses: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' # v6
@@ -83,15 +84,15 @@ jobs:
           ollama --version
           curl -fsS http://127.0.0.1:11434/api/tags
       - name: 'Pull model ${{ env.EVIDENCE_MODEL }}'
-        run: 'ollama pull "${{ env.EVIDENCE_MODEL }}"'
+        run: 'ollama pull "$EVIDENCE_MODEL"'
       - run: 'npm ci'
       - run: 'npm run build'
       - name: 'Collect evidence (doctor, smoke, sandbox, full gate)'
-        run: 'OLLAMA_MAX_LOADED_MODELS=1 npm run collect:evidence -- --model "${{ env.EVIDENCE_MODEL }}"'
+        run: 'OLLAMA_MAX_LOADED_MODELS=1 npm run collect:evidence -- --model "$EVIDENCE_MODEL"'
       - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
         if: always()
         with:
-          name: 'evidence-${{ env.EVIDENCE_RUNNER }}-${{ env.EVIDENCE_MODEL }}-${{ github.sha }}'
+          name: "evidence-${{ inputs.runner || 'macos-latest' }}-${{ inputs.model || 'gemma4:e4b-mlx' }}-${{ github.sha }}"
           path: |
             e2e/.results/**
             evals/gemmo/results/*.json
