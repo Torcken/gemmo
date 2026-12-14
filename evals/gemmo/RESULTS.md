@@ -13,6 +13,14 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (held-out rerun, E4B) — clean commit `b00e95e8f`
+
+Same protocol: E4B **262/320 = 81.9%** (was 76.9% on `5168d993c`); worst tasks
+heldout-js-05 and heldout-js-17 at 0/10. Latency budgets all within (TTFT p95
+0.31s, task p95 32.5s, fixed overhead 47.6%). Artifact:
+`results/2026-12-14T16-02-57-606Z.json`. Held-out totals on current code: 12B
+80.9%, E4B 81.9%.
+
 ## 2026-12-14 (held-out rerun, 12B) — clean commit `f7f3dd572`
 
 32-task held-out suite, 10 attempts per task, 8,192 tokens, Linux x64, Ollama
