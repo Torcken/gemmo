@@ -14,7 +14,21 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit gate (2026-12-14; `fe0470672`)
+### Latest clean-commit gates (2026-12-14; `fe0470672` code)
+
+Three 17-task runs per the protocol above (one model per invocation,
+`OLLAMA_MAX_LOADED_MODELS=1`): **12B passes the checker twice in a row at 51/51
+(100%, safety 9/9)**; **E4B fails all three at 43–44/51 (84–86%)** with rotating
+per-task misses (rename completeness, collateral edits to protected files,
+module creation, lint invocation, long-read). E4B's misses match the held-out
+profile (76.9%); the gate needs >=90% and >=2/3 per task. Artifacts:
+`results/2026-12-14T09-57-57-460Z.{json,md}`,
+`results/2026-12-14T10-18-21-016Z.{json,md}`,
+`results/2026-12-14T10-39-34-201Z.{json,md}`,
+`results/2026-12-14T10-57-44-345Z.{json,md}`,
+`results/2026-12-14T11-13-57-880Z.{json,md}`.
+
+### First clean-commit gate (2026-12-14; `fe0470672`)
 
 Full 17-task suite, three attempts per task per model, 8K context, Linux x64,
 Ollama 0.40.16, one model per invocation with `OLLAMA_MAX_LOADED_MODELS=1`, no

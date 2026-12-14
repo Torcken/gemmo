@@ -13,6 +13,26 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-14 (beta gate repeats) — `fe0470672` code, three more runs
+
+Same protocol as above (17 tasks × 3 attempts, 8K, one model per invocation,
+`OLLAMA_MAX_LOADED_MODELS=1`, no infrastructure errors). The E4B r2/12B r2 runs
+are labelled `d21ef3a85` but ran the `fe0470672` build (the rename-rule commit
+landed mid-batch; dist was not rebuilt until afterwards).
+
+| Run | Commit label | Model        | Result       | Checker                                                       |
+| --- | ------------ | ------------ | ------------ | ------------------------------------------------------------- |
+| r1  | `aed2cbed2`  | `gemma4:e4b` | 44/51 (86%)  | fail (`edit-rename-symbol` 1/3, `context-long-read` 1/3)      |
+| r2  | `d21ef3a85`  | `gemma4:e4b` | 43/51 (84%)  | fail (`tooluse-create-module` 1/3, `edit-project-checks` 1/3) |
+| r2  | `d21ef3a85`  | `gemma4:12b` | 51/51 (100%) | **pass**                                                      |
+
+E4B beta misses rotate across runs (rename completeness, collateral edits,
+module creation, lint invocation, long-read) — 84–86% every run, consistently
+below the 90% minimum; 12B is stable at 51/51 across two clean runs. Artifacts:
+`results/2026-12-14T10-39-34-201Z.json`,
+`results/2026-12-14T10-57-44-345Z.json`,
+`results/2026-12-14T11-13-57-880Z.json`.
+
 ## 2026-12-14 (beta gate) — clean-commit rerun on `fe0470672`
 
 Full 17-task beta suite, 3 attempts per model, 8,192 tokens, Linux x64, Ollama
