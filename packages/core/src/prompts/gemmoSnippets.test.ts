@@ -259,6 +259,14 @@ describe('Gemmo system prompt', () => {
       );
     });
 
+    // Eval finding (2026-12-14 beta gate, E4B, two clean runs): renames left
+    // old references behind ("src/greeting.js still mentions getUserName").
+    it('requires updating all references after a rename', () => {
+      expect(renderGemmoRules(false)).toContain(
+        'After a rename, grep the old name and update every remaining reference',
+      );
+    });
+
     it('asks for an inline plan followed by action, not a mode switch', () => {
       expect(renderGemmoRules(true)).toContain(
         'in your reply, then carry it out step by step in the same turn',
