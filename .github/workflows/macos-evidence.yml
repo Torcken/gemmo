@@ -66,13 +66,11 @@ jobs:
           sysctl -n hw.memsize hw.ncpu machdep.cpu.brand_string 2>/dev/null || true
           node --version
           df -h /
-      - name: 'Free disk space (14 GB SSD is tight with a ~5 GB model)'
+      - name: 'Disk space check (hosted macOS VMs have ~320 GB; log for the record)'
         run: |
           df -h /
-          sudo rm -rf /Library/Developer/CommandLineTools || true
-          sudo rm -rf /Applications/Xcode-beta.app || true
-          xcrun simctl delete all 2>/dev/null || true
-          df -h /
+          # Do NOT remove /Library/Developer/CommandLineTools here: Homebrew
+          # needs it on Sequoia ("Xcode alone is not sufficient").
       - name: 'Install and start Ollama'
         run: |
           # Homebrew's CLI package; the ollama.com install script ends with
