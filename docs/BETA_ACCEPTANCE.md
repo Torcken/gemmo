@@ -217,18 +217,19 @@ evidence.
 
 ## Platform evidence
 
-| Target                                                | Existing evidence                                                                                                  | Still required for beta                                                                                                 |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Linux x64                                             | Complete repeated gate passes for 12B and E4B                                                                      | Release-commit reruns and sign-off                                                                                      |
-| Intel Mac Pro 6,1, 64 GB                              | Maintainer-reported E4B coding workflow                                                                            | Repeated gate, machine-readable smoke report, sandbox verification                                                      |
-| M1, 16 GB, macOS Ventura                              | Maintainer-reported E4B MLX coding workflow                                                                        | Exact software versions, load/memory evidence, repeated gate, smoke report, sandbox verification                        |
-| GitHub-hosted `macos-latest` (darwin/arm64, M1, 7 GB) | None yet — workflow `.github/workflows/macos-evidence.yml` (manual/monthly) collects E4B-MLX evidence as artifacts | Maintainer decision that hosted-runner evidence counts for darwin/arm64; repeated artifact runs                         |
-| GitHub-hosted `macos-15-intel` (darwin/x64, 14 GB)    | None yet — same workflow, E4B via Ollama on Intel                                                                  | Maintainer decision for darwin/x64; smoke/doctor/sandbox at minimum (full gate may exceed the 6 h job limit on 4 vCPUs) |
+| Target                                                | Existing evidence                                                                                                                                    | Still required for beta                                                                                                                        |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux x64                                             | Complete repeated gate passes for 12B and E4B                                                                                                        | Release-commit reruns and sign-off                                                                                                             |
+| Intel Mac Pro 6,1, 64 GB                              | Maintainer-reported E4B coding workflow                                                                                                              | Repeated gate, machine-readable smoke report, sandbox verification                                                                             |
+| M1, 16 GB, macOS Ventura                              | Maintainer-reported E4B MLX coding workflow                                                                                                          | Exact software versions, load/memory evidence, repeated gate, smoke report, sandbox verification                                               |
+| GitHub-hosted `macos-latest` (darwin/arm64, M1, 7 GB) | 2026-12-15 first run: `gemma4:e4b-mlx` (9.5 GB) does not fit 7 GB RAM — all tasks failed empty; workflow now defaults to `gemma4:e4b` GGUF (~4.7 GB) | Maintainer decision that hosted-runner evidence counts for darwin/arm64; repeated artifact runs; MLX variant still needs the 16 GB physical M1 |
+| GitHub-hosted `macos-15-intel` (darwin/x64, 14 GB)    | None yet — same workflow, E4B GGUF via Ollama on Intel (MLX is Apple-Silicon-only)                                                                   | Maintainer decision for darwin/x64; smoke/doctor/sandbox at minimum (full gate may exceed the 6 h job limit on 4 vCPUs)                        |
 
-Hosted-runner limits (2026-12): 7 GB RAM / 14 GB SSD on arm64, 14 GB / 14 GB on
-Intel, so only E4B fits — 12B needs a larger or self-hosted runner. Hosted
-evidence records the runner's host facts; the 7 GB arm64 runner is tighter than
-the 16 GB M1 reference machine, which the maintainer should weigh.
+Hosted-runner limits (2026-12, verified on a real run): 7 GB RAM / 320 GB disk
+on arm64, 14 GB / 14 GB on Intel. Only the E4B GGUF (~4.7 GB) fits in 7 GB; the
+MLX variant (~9.5 GB) and 12B (~8 GB) need a larger or self-hosted runner.
+Hosted evidence records the runner's host facts; the 7 GB arm64 runner is
+tighter than the 16 GB M1 reference machine, which the maintainer should weigh.
 
 Capture evidence on each machine without publishing prompts or secrets:
 

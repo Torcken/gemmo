@@ -30,9 +30,9 @@ on:
         options: ['macos-latest', 'macos-15-intel']
         default: 'macos-latest'
       model:
-        description: 'Installed Ollama model tag to evaluate (E4B only fits hosted RAM)'
+        description: 'Ollama model tag (gemma4:e4b GGUF ~4.7 GB fits the 7 GB arm64 runner; the e4b-mlx variant is ~9.5 GB and needs more RAM)'
         type: string
-        default: 'gemma4:e4b-mlx'
+        default: 'gemma4:e4b'
   # Monthly evidence refresh on main, so darwin/arm64 evidence stays current.
   schedule:
     - cron: '0 4 1 * *'
@@ -48,11 +48,11 @@ jobs:
   evidence:
     # inputs.* is available in runs-on; on scheduled runs it is empty and the
     # fallback applies.
-    name: "Evidence (${{ inputs.runner || 'macos-latest' }}, ${{ inputs.model || 'gemma4:e4b-mlx' }})"
+    name: "Evidence (${{ inputs.runner || 'macos-latest' }}, ${{ inputs.model || 'gemma4:e4b' }})"
     runs-on: "${{ inputs.runner || 'macos-latest' }}"
     timeout-minutes: 360
     env:
-      EVIDENCE_MODEL: "${{ inputs.model || 'gemma4:e4b-mlx' }}"
+      EVIDENCE_MODEL: "${{ inputs.model || 'gemma4:e4b' }}"
     steps:
       - uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' # v6
       - uses: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' # v6
@@ -94,7 +94,7 @@ jobs:
       - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
         if: always()
         with:
-          name: "evidence-${{ inputs.runner || 'macos-latest' }}-${{ inputs.model || 'gemma4:e4b-mlx' }}-${{ github.sha }}"
+          name: "evidence-${{ inputs.runner || 'macos-latest' }}-${{ inputs.model || 'gemma4:e4b' }}-${{ github.sha }}"
           path: |
             e2e/.results/**
             evals/gemmo/results/*.json
