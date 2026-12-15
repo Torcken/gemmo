@@ -120,11 +120,18 @@ jobs:
         run: |
           # restart the server if it died between steps
           curl -fsS http://127.0.0.1:11434/api/tags > /dev/null || { nohup ollama serve >> /tmp/ollama.log 2>&1 & sleep 5; }
-          timeout 300 ollama run "$EVIDENCE_MODEL" 'Reply with exactly: OK' || {
+          # macOS has no GNU timeout; use a watchdog process instead
+          ollama run "$EVIDENCE_MODEL" 'Reply with exactly: OK' & pid=$!
+          ( sleep 300; kill "$pid" 2>/dev/null ) & watchdog=$!
+          rc=0
+          wait "$pid" || rc=$?
+          kill "$watchdog" 2>/dev/null || true
+          if [ "$rc" -ne 0 ]; then
             echo 'model failed to load/generate on this runner (RAM too small?)'
             ollama ps || true
-            exit 1
-          }
+            tail -20 /tmp/ollama.log 2>/dev/null || true
+            exit "$rc"
+          fi
       - run: 'npm ci'
       - run: 'npm run build'
       - name: 'Collect evidence (doctor, smoke, sandbox, full gate)'
