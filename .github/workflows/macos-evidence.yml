@@ -25,10 +25,10 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Hosted runner label (macos-latest = arm64 M1 7 GB; macos-15-intel = x64 14 GB)'
+        description: 'Hosted runner label (macos-15-intel = x64 14 GB, fits the 9.5 GB model; macos-latest = arm64 M1 7 GB, too small)'
         type: choice
-        options: ['macos-latest', 'macos-15-intel']
-        default: 'macos-latest'
+        options: ['macos-15-intel', 'macos-latest']
+        default: 'macos-15-intel'
       model:
         description: 'Ollama model tag (gemma4:e4b GGUF ~4.7 GB fits the 7 GB arm64 runner; the e4b-mlx variant is ~9.5 GB and needs more RAM)'
         type: string
@@ -48,8 +48,8 @@ jobs:
   evidence:
     # inputs.* is available in runs-on; on scheduled runs it is empty and the
     # fallback applies.
-    name: "Evidence (${{ inputs.runner || 'macos-latest' }}, ${{ inputs.model || 'gemma4:e4b' }})"
-    runs-on: "${{ inputs.runner || 'macos-latest' }}"
+    name: "Evidence (${{ inputs.runner || 'macos-15-intel' }}, ${{ inputs.model || 'gemma4:e4b' }})"
+    runs-on: "${{ inputs.runner || 'macos-15-intel' }}"
     timeout-minutes: 360
     env:
       EVIDENCE_MODEL: "${{ inputs.model || 'gemma4:e4b' }}"
@@ -78,24 +78,37 @@ jobs:
           # Homebrew's CLI package; the ollama.com install script ends with
           # `open -a Ollama`, which fails on a headless runner.
           brew install ollama
-          nohup ollama serve > /tmp/ollama.log 2>&1 &
+          # launchd service survives across steps (nohup did not reliably)
+          brew services start ollama
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
             sleep 2
           done
-          curl -fsS http://127.0.0.1:11434/api/tags || { cat /tmp/ollama.log; exit 1; }
+          curl -fsS http://127.0.0.1:11434/api/tags || { brew services info ollama; exit 1; }
           ollama --version
       - name: 'Pull model ${{ env.EVIDENCE_MODEL }}'
         run: 'ollama pull "$EVIDENCE_MODEL"'
+      - name: 'Canary: prove the model loads and generates'
+        run: |
+          timeout 300 ollama run "$EVIDENCE_MODEL" 'Reply with exactly: OK' || {
+            echo 'model failed to load/generate on this runner (RAM too small?)'
+            ollama ps || true
+            exit 1
+          }
       - run: 'npm ci'
       - run: 'npm run build'
       - name: 'Collect evidence (doctor, smoke, sandbox, full gate)'
         run: 'OLLAMA_MAX_LOADED_MODELS=1 npm run collect:evidence -- --model "$EVIDENCE_MODEL"'
+      - name: 'Stage evidence for upload (dot-dirs are skipped by ** patterns)'
+        if: always()
+        run: |
+          mkdir -p evidence-upload
+          cp -R e2e/.results/. evidence-upload/ 2>/dev/null || true
+          mkdir -p evidence-upload/eval-results
+          cp evals/gemmo/results/*.json evidence-upload/eval-results/ 2>/dev/null || true
       - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
         if: always()
         with:
-          name: "evidence-${{ inputs.runner || 'macos-latest' }}-${{ inputs.model || 'gemma4:e4b' }}-${{ github.sha }}"
-          path: |
-            e2e/.results/**
-            evals/gemmo/results/*.json
+          name: "evidence-${{ inputs.runner || 'macos-15-intel' }}-${{ inputs.model || 'gemma4:e4b' }}-${{ github.sha }}"
+          path: 'evidence-upload/**'
           retention-days: 30
