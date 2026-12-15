@@ -28,6 +28,10 @@ env:
   TZ: 'UTC'
 
 'on':
+  # Never on push; an explicit never-matching filter so pushes do not
+  # spawn jobless failing runs of this workflow.
+  push:
+    branches: ['__never__']
   workflow_dispatch:
     inputs:
       runner:
