@@ -235,13 +235,20 @@ HOME and scratch projects and does not download models or change user settings.
 `--out <directory>` selects another **new** destination; existing destinations
 are refused.
 
-On GitHub-hosted runners, `.github/workflows/macos-evidence.yml` (manual or
-monthly schedule, never a merge gate) installs Ollama, pulls the model and runs
-the collector on `macos-latest` (darwin/arm64) or `macos-15-intel` (darwin/x64),
-uploading the evidence bundle as a workflow artifact. Hosted runners have 7 GB
-RAM (arm64) / 14 GB (Intel) and 14 GB SSD, so only E4B fits; see
+On GitHub, `.github/workflows/macos-evidence.yml` (manual dispatch or monthly
+schedule, never a merge gate) installs Ollama if missing, pulls the model and
+runs the collector, uploading the evidence bundle as a workflow artifact.
+Preferred runners are self-hosted agents on the physical Macs, registered under
+Settings > Actions > Runners with labels `[self-hosted, macOS, ARM64]` (M1 16
+GB, run `--model gemma4:e4b-mlx`) and `[self-hosted, macOS, X64]` (Intel Mac Pro
+6,1, run `--model gemma4:e4b`); the runner user needs passwordless sudo for
+`/Applications` and `/usr/local/bin`. GitHub-hosted `macos-latest` (arm64, 7 GB
+RAM) and `macos-15-intel` (x64, 14 GB RAM) remain as fallbacks: they need
+available macOS minutes (2026-12-15: dispatches failed before job start while
+the account spending limit was unresolved) and the 7 GB arm64 image fits no
+current registry model. See
 [beta acceptance](BETA_ACCEPTANCE.md#platform-evidence) for how that evidence
-counts. The workflow needs CI egress to ollama.com; the shipped product remains
+counts. The workflow needs egress to ollama.com; the shipped product remains
 offline-first.
 
 Exit 0 means that model/platform pair's required checks passed. Skipped tests,

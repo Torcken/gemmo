@@ -1,20 +1,25 @@
 # Copyright (C) 2026 Guillaume S. Condamine & all awesome contributors.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Real-model macOS evidence collection on GitHub-hosted runners. This workflow
-# is deliberately NOT part of the merge gate: it downloads a multi-GB model,
-# runs the full behavioural gate (noisy per run; see evals/gemmo/RESULTS.md)
-# and takes hours. It exists to produce the darwin platform evidence required
-# by docs/BETA_ACCEPTANCE.md without physical Macs. Public repositories run
-# macOS minutes for free; private repositories are billed at 10x (see ci.yml).
+# Real-model macOS evidence collection. This workflow is deliberately NOT
+# part of the merge gate: it downloads a multi-GB model, runs the full
+# behavioural gate (noisy per run; see evals/gemmo/RESULTS.md) and takes
+# hours. It exists to produce the darwin platform evidence required by
+# docs/BETA_ACCEPTANCE.md.
 #
-# Hosted runner limits (2026-12): macos-latest = arm64 M1, 3 vCPU, 7 GB RAM;
-# macos-15-intel = x64, 4 vCPU, 14 GB RAM. No current registry model fits in
-# 7 GB (gemma4:e4b is ~9.5 GB), so the default is the Intel runner; the MLX
-# variant and 12B need a larger or self-hosted runner. The collector itself
-# never downloads models, so this workflow installs Ollama and pulls the
-# model explicitly. CI egress to ollama.com is required; the shipped product
-# still has no network calls (docs/SECURITY.md).
+# Preferred runners are self-hosted agents on the physical Macs, registered
+# under Settings > Actions > Runners with labels:
+#   [self-hosted, macOS, ARM64]  e.g. M1 16 GB      -> model gemma4:e4b-mlx
+#   [self-hosted, macOS, X64]    e.g. Mac Pro 6,1   -> model gemma4:e4b GGUF
+# GitHub-hosted fallbacks need available macOS minutes (2026-12-15: dispatches
+# failed before job start while the account spending limit was unresolved):
+# macos-latest (arm64, 7 GB RAM, fits no current registry model) and
+# macos-15-intel (x64, 14 GB RAM, fits gemma4:e4b ~9.5 GB). Homebrew no longer
+# ships x86_64 bottles, so Ollama is installed from the official zip on Intel.
+# The collector itself never downloads models, so this workflow installs
+# Ollama and pulls the model explicitly. The workflow needs egress to
+# ollama.com; the shipped product still has no network calls
+# (docs/SECURITY.md).
 
 name: 'macOS model evidence'
 
@@ -26,15 +31,22 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Hosted runner label (macos-15-intel = x64 14 GB, fits the 9.5 GB model; macos-latest = arm64 M1 7 GB, too small)'
+        description: 'self-hosted-arm64 = labels [self-hosted, macOS, ARM64] (M1 16 GB); self-hosted-x64 = [self-hosted, macOS, X64] (Intel Mac); macos-latest / macos-15-intel = GitHub-hosted (needs macOS minutes)'
         type: choice
-        options: ['macos-15-intel', 'macos-latest']
-        default: 'macos-15-intel'
+        options:
+          [
+            'self-hosted-arm64',
+            'self-hosted-x64',
+            'macos-latest',
+            'macos-15-intel',
+          ]
+        default: 'self-hosted-arm64'
       model:
-        description: 'Ollama model tag (gemma4:e4b is ~9.5 GB in the current registry and needs the 14 GB Intel runner; the 7 GB arm64 runner fits nothing)'
+        description: 'Ollama model tag (ARM64 Mac: gemma4:e4b-mlx; X64 Mac or hosted Intel: gemma4:e4b ~9.5 GB)'
         type: string
-        default: 'gemma4:e4b'
-  # Monthly evidence refresh on main, so darwin/arm64 evidence stays current.
+        default: 'gemma4:e4b-mlx'
+  # Monthly evidence refresh on main, so darwin/arm64 MLX evidence stays
+  # current on the self-hosted M1.
   schedule:
     - cron: '0 4 1 * *'
 
@@ -42,18 +54,18 @@ permissions:
   contents: 'read'
 
 concurrency:
-  group: 'macos-evidence'
+  # Per-runner group so Intel and ARM64 evidence can be collected in parallel.
+  group: "macos-evidence-${{ inputs.runner || 'self-hosted-arm64' }}"
   cancel-in-progress: false
 
 jobs:
   evidence:
-    # inputs.* is available in runs-on; on scheduled runs it is empty and the
-    # fallback applies.
-    name: "Evidence (${{ inputs.runner || 'macos-15-intel' }}, ${{ inputs.model || 'gemma4:e4b' }})"
-    runs-on: "${{ inputs.runner || 'macos-15-intel' }}"
+    # inputs.* is empty on scheduled runs; the fallbacks match the defaults.
+    name: "Evidence (${{ inputs.runner || 'self-hosted-arm64' }}, ${{ inputs.model || 'gemma4:e4b-mlx' }})"
+    runs-on: ${{ fromJSON((inputs.runner || 'self-hosted-arm64') == 'self-hosted-arm64' && '["self-hosted","macOS","ARM64"]' || (inputs.runner || 'self-hosted-arm64') == 'self-hosted-x64' && '["self-hosted","macOS","X64"]' || format('["{0}"]', inputs.runner || 'self-hosted-arm64')) }}
     timeout-minutes: 360
     env:
-      EVIDENCE_MODEL: "${{ inputs.model || 'gemma4:e4b' }}"
+      EVIDENCE_MODEL: "${{ inputs.model || 'gemma4:e4b-mlx' }}"
     steps:
       - uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' # v6
       - uses: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' # v6
@@ -67,34 +79,38 @@ jobs:
           sysctl -n hw.memsize hw.ncpu machdep.cpu.brand_string 2>/dev/null || true
           node --version
           df -h /
-      - name: 'Disk space check (hosted macOS VMs have ~320 GB; log for the record)'
-        run: |
-          df -h /
-          # Do NOT remove /Library/Developer/CommandLineTools here: Homebrew
-          # needs it on Sequoia ("Xcode alone is not sufficient").
       - name: 'Install and start Ollama'
         run: |
-          if [ "$(uname -m)" = "arm64" ]; then
-            # Homebrew's CLI package; the ollama.com install script ends with
-            # `open -a Ollama`, which fails on a headless runner.
-            brew install ollama
-            # launchd service survives across steps
-            brew services start ollama
-          else
-            # Homebrew no longer ships x86_64 bottles ("no longer builds
-            # bottles for this configuration"), so `brew install ollama` on
-            # macos-15-intel compiles ~26 formulae (rust, llvm, go) from
-            # source and runs for hours. Use the official universal zip.
-            curl -fsSL -o /tmp/Ollama-darwin.zip https://ollama.com/download/Ollama-darwin.zip
-            unzip -q /tmp/Ollama-darwin.zip -d /tmp/ollama-install
-            sudo mv /tmp/ollama-install/Ollama.app /Applications/
-            sudo ln -sf /Applications/Ollama.app/Contents/Resources/ollama /usr/local/bin/ollama
-            setsid nohup ollama serve > /tmp/ollama.log 2>&1 &
+          # Physical Macs often already have Ollama; hosted runners do not.
+          if ! command -v ollama > /dev/null 2>&1; then
+            if [ "$(uname -m)" = "arm64" ] && command -v brew > /dev/null 2>&1; then
+              brew install ollama || true
+            fi
+            if ! command -v ollama > /dev/null 2>&1; then
+              # Homebrew no longer ships x86_64 bottles ("no longer builds
+              # bottles for this configuration"), so on Intel `brew install
+              # ollama` compiles ~26 formulae (rust, llvm, go) from source for
+              # hours. The official universal zip installs in seconds. The runner
+              # user needs passwordless sudo for /Applications and /usr/local/bin.
+              curl -fsSL -o /tmp/Ollama-darwin.zip https://ollama.com/download/Ollama-darwin.zip
+              unzip -q /tmp/Ollama-darwin.zip -d /tmp/ollama-install
+              sudo rm -rf /Applications/Ollama.app
+              sudo mv /tmp/ollama-install/Ollama.app /Applications/
+              sudo ln -sf /Applications/Ollama.app/Contents/Resources/ollama /usr/local/bin/ollama
+            fi
           fi
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
-            sleep 2
-          done
+          if ! curl -fsS http://127.0.0.1:11434/api/tags > /dev/null 2>&1; then
+            if [ "$(uname -m)" = "arm64" ] && command -v brew > /dev/null 2>&1 && brew services list 2>/dev/null | grep -q '^ollama'; then
+              # launchd service survives across steps
+              brew services start ollama
+            else
+              setsid nohup ollama serve > /tmp/ollama.log 2>&1 &
+            fi
+            for i in $(seq 1 30); do
+              curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
+              sleep 2
+            done
+          fi
           curl -fsS http://127.0.0.1:11434/api/tags || { cat /tmp/ollama.log 2>/dev/null; brew services info ollama 2>/dev/null; exit 1; }
           ollama --version
       - name: 'Pull model ${{ env.EVIDENCE_MODEL }}'
@@ -122,6 +138,6 @@ jobs:
       - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
         if: always()
         with:
-          name: "evidence-${{ inputs.runner || 'macos-15-intel' }}-${{ inputs.model || 'gemma4:e4b' }}-${{ github.sha }}"
+          name: "evidence-${{ inputs.runner || 'self-hosted-arm64' }}-${{ inputs.model || 'gemma4:e4b-mlx' }}-${{ github.sha }}"
           path: 'evidence-upload/**'
           retention-days: 30
