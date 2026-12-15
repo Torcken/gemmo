@@ -75,14 +75,16 @@ jobs:
           df -h /
       - name: 'Install and start Ollama'
         run: |
-          curl -fsSL https://ollama.com/install.sh | sh
+          # Homebrew's CLI package; the ollama.com install script ends with
+          # `open -a Ollama`, which fails on a headless runner.
+          brew install ollama
           nohup ollama serve > /tmp/ollama.log 2>&1 &
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
             sleep 2
           done
+          curl -fsS http://127.0.0.1:11434/api/tags || { cat /tmp/ollama.log; exit 1; }
           ollama --version
-          curl -fsS http://127.0.0.1:11434/api/tags
       - name: 'Pull model ${{ env.EVIDENCE_MODEL }}'
         run: 'ollama pull "$EVIDENCE_MODEL"'
       - run: 'npm ci'
