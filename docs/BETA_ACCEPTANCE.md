@@ -14,7 +14,17 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit gates (2026-12-14; `2fcb4b11f`)
+### Latest clean-commit gates (2026-12-15; `272ef2551`)
+
+Re-gate on the current clean HEAD (CI/docs-only changes since `2fcb4b11f`), same
+protocol (17x3, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`): 12B
+**49/51 (96%) checker pass** (`tooluse-count-todos` 2/3, `context-long-read`
+2/3); E4B **48/51 (94%) checker fail** on `tooluse-create-module` 1/3 only.
+Artifacts: `results/2026-12-15T20-35-34-653Z.{json,md}` (12B),
+`results/2026-12-15T20-56-48-391Z.{json,md}` (E4B). Per-run verdicts stay noisy
+(12B pass x4/fail x1, E4B pass x2/fail x5 across all clean runs).
+
+### Earlier gates (2026-12-14; `2fcb4b11f`)
 
 After trimming prompt redundancy (fixed overhead back to 49.79%, within the 50%
 dev budget; all latency budgets within), the re-gate gives E4B 49/51 pass and

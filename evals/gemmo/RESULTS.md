@@ -13,6 +13,19 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-15 (clean-HEAD re-gate) — clean commit `272ef2551`
+
+Same protocol (17x3, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`;
+CI/docs-only changes since `2fcb4b11f`):
+
+| Model | Result      | Checker  | Misses                                             |
+| ----- | ----------- | -------- | -------------------------------------------------- |
+| 12B   | 49/51 (96%) | **pass** | `tooluse-count-todos` 2/3, `context-long-read` 2/3 |
+| E4B   | 48/51 (94%) | fail     | `tooluse-create-module` 1/3                        |
+
+Artifacts: `results/2026-12-15T20-35-34-653Z.json` (12B),
+`results/2026-12-15T20-56-48-391Z.json` (E4B). Per-run verdicts remain noisy.
+
 ## 2026-12-14 (beta re-gate after prompt trim) — clean commit `2fcb4b11f`
 
 Prompt redundancy trimmed (6387 -> 6134 chars, no rule dropped) after fixed
