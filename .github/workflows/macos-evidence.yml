@@ -104,7 +104,8 @@ jobs:
               # launchd service survives across steps
               brew services start ollama
             else
-              setsid nohup ollama serve > /tmp/ollama.log 2>&1 &
+              # macOS has no setsid; nohup + & survives across steps on GH runners
+              nohup ollama serve > /tmp/ollama.log 2>&1 &
             fi
             for i in $(seq 1 30); do
               curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
@@ -118,7 +119,7 @@ jobs:
       - name: 'Canary: prove the model loads and generates'
         run: |
           # restart the server if it died between steps
-          curl -fsS http://127.0.0.1:11434/api/tags > /dev/null || { setsid nohup ollama serve >> /tmp/ollama.log 2>&1 & sleep 5; }
+          curl -fsS http://127.0.0.1:11434/api/tags > /dev/null || { nohup ollama serve >> /tmp/ollama.log 2>&1 & sleep 5; }
           timeout 300 ollama run "$EVIDENCE_MODEL" 'Reply with exactly: OK' || {
             echo 'model failed to load/generate on this runner (RAM too small?)'
             ollama ps || true
