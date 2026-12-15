@@ -27,7 +27,7 @@ env:
   LC_ALL: 'C.UTF-8'
   TZ: 'UTC'
 
-on:
+'on':
   workflow_dispatch:
     inputs:
       runner:
