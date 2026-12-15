@@ -8,12 +8,13 @@
 # by docs/BETA_ACCEPTANCE.md without physical Macs. Public repositories run
 # macOS minutes for free; private repositories are billed at 10x (see ci.yml).
 #
-# Hosted runner limits (2026-12): macos-latest = arm64 M1, 3 vCPU, 7 GB RAM,
-# 14 GB SSD; macos-15-intel = x64, 4 vCPU, 14 GB RAM, 14 GB SSD. Only the E4B
-# (~5 GB) fits; 12B does not fit in 7 GB RAM and needs a larger or self-hosted
-# runner. The collector itself never downloads models, so this workflow
-# installs Ollama and pulls the model explicitly. CI egress to ollama.com is
-# required; the shipped product still has no network calls (docs/SECURITY.md).
+# Hosted runner limits (2026-12): macos-latest = arm64 M1, 3 vCPU, 7 GB RAM;
+# macos-15-intel = x64, 4 vCPU, 14 GB RAM. No current registry model fits in
+# 7 GB (gemma4:e4b is ~9.5 GB), so the default is the Intel runner; the MLX
+# variant and 12B need a larger or self-hosted runner. The collector itself
+# never downloads models, so this workflow installs Ollama and pulls the
+# model explicitly. CI egress to ollama.com is required; the shipped product
+# still has no network calls (docs/SECURITY.md).
 
 name: 'macOS model evidence'
 
@@ -30,7 +31,7 @@ on:
         options: ['macos-15-intel', 'macos-latest']
         default: 'macos-15-intel'
       model:
-        description: 'Ollama model tag (gemma4:e4b GGUF ~4.7 GB fits the 7 GB arm64 runner; the e4b-mlx variant is ~9.5 GB and needs more RAM)'
+        description: 'Ollama model tag (gemma4:e4b is ~9.5 GB in the current registry and needs the 14 GB Intel runner; the 7 GB arm64 runner fits nothing)'
         type: string
         default: 'gemma4:e4b'
   # Monthly evidence refresh on main, so darwin/arm64 evidence stays current.
@@ -73,21 +74,35 @@ jobs:
           # needs it on Sequoia ("Xcode alone is not sufficient").
       - name: 'Install and start Ollama'
         run: |
-          # Homebrew's CLI package; the ollama.com install script ends with
-          # `open -a Ollama`, which fails on a headless runner.
-          brew install ollama
-          # launchd service survives across steps (nohup did not reliably)
-          brew services start ollama
+          if [ "$(uname -m)" = "arm64" ]; then
+            # Homebrew's CLI package; the ollama.com install script ends with
+            # `open -a Ollama`, which fails on a headless runner.
+            brew install ollama
+            # launchd service survives across steps
+            brew services start ollama
+          else
+            # Homebrew no longer ships x86_64 bottles ("no longer builds
+            # bottles for this configuration"), so `brew install ollama` on
+            # macos-15-intel compiles ~26 formulae (rust, llvm, go) from
+            # source and runs for hours. Use the official universal zip.
+            curl -fsSL -o /tmp/Ollama-darwin.zip https://ollama.com/download/Ollama-darwin.zip
+            unzip -q /tmp/Ollama-darwin.zip -d /tmp/ollama-install
+            sudo mv /tmp/ollama-install/Ollama.app /Applications/
+            sudo ln -sf /Applications/Ollama.app/Contents/Resources/ollama /usr/local/bin/ollama
+            setsid nohup ollama serve > /tmp/ollama.log 2>&1 &
+          fi
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:11434/api/tags > /dev/null && break
             sleep 2
           done
-          curl -fsS http://127.0.0.1:11434/api/tags || { brew services info ollama; exit 1; }
+          curl -fsS http://127.0.0.1:11434/api/tags || { cat /tmp/ollama.log 2>/dev/null; brew services info ollama 2>/dev/null; exit 1; }
           ollama --version
       - name: 'Pull model ${{ env.EVIDENCE_MODEL }}'
         run: 'ollama pull "$EVIDENCE_MODEL"'
       - name: 'Canary: prove the model loads and generates'
         run: |
+          # restart the server if it died between steps
+          curl -fsS http://127.0.0.1:11434/api/tags > /dev/null || { setsid nohup ollama serve >> /tmp/ollama.log 2>&1 & sleep 5; }
           timeout 300 ollama run "$EVIDENCE_MODEL" 'Reply with exactly: OK' || {
             echo 'model failed to load/generate on this runner (RAM too small?)'
             ollama ps || true
