@@ -146,6 +146,7 @@ jobs:
       - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
         if: always()
         with:
-          name: "evidence-${{ inputs.runner || 'self-hosted-arm64' }}-${{ inputs.model || 'gemma4:e4b-mlx' }}-${{ github.sha }}"
+          # artifact names cannot contain ':' — sanitize the model tag
+          name: "evidence-${{ inputs.runner || 'self-hosted-arm64' }}-${{ replace(inputs.model || 'gemma4:e4b-mlx', ':', '-') }}-${{ github.sha }}"
           path: 'evidence-upload/**'
           retention-days: 30
