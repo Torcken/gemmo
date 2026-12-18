@@ -1,5 +1,9 @@
 # Gemmo - the local agent for Gemma 4
 
+<p align="center">
+  <img src="gemmo-banner.png" alt="Gemmo" />
+</p>
+
 **A local-first coding agent powered by Gemma 4 and Ollama.**
 
 <p align="center">
