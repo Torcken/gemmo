@@ -68,13 +68,15 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
 
   const ICON = isAppleTerminal() ? MAC_TERMINAL_ICON : DEFAULT_ICON;
 
-  // Always show the GEMMO wordmark next to the icon when it fits, so the
-  // startup header spells out the name instead of only the G mark.
+  // Show the simple GEMMO wordmark (G monogram followed by EMMO) whenever it
+  // fits, so the startup header spells out the name instead of only the icon.
   let logoTextArt = '';
-  const widthOfLongLogo =
+  let showIcon = true;
+  const widthOfWordmark =
     getAsciiArtWidth(longAsciiLogoCompactText) + LOGO_METADATA_PADDING;
-  if (terminalWidth >= widthOfLongLogo) {
+  if (terminalWidth >= widthOfWordmark) {
     logoTextArt = longAsciiLogoCompactText.trim();
+    showIcon = false;
   }
 
   // If the terminal is too narrow to fit the icon and metadata (especially long nightly versions)
@@ -83,12 +85,14 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
 
   const renderLogo = () => (
     <Box flexDirection="row">
-      <Box flexShrink={0}>
-        <ThemedGradient>{ICON}</ThemedGradient>
-      </Box>
+      {showIcon && (
+        <Box flexShrink={0}>
+          <ThemedGradient>{ICON}</ThemedGradient>
+        </Box>
+      )}
       {logoTextArt && (
-        <Box marginLeft={3}>
-          <Text color={theme.text.primary}>{logoTextArt}</Text>
+        <Box marginLeft={showIcon ? 3 : 0}>
+          <ThemedGradient>{logoTextArt}</ThemedGradient>
         </Box>
       )}
     </Box>

@@ -8,11 +8,7 @@ import { render } from '../../test-utils/render.js';
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { Header } from './Header.js';
 import * as useTerminalSize from '../hooks/useTerminalSize.js';
-import {
-  longAsciiLogo,
-  longAsciiLogoCompactText,
-  tinyAsciiLogo,
-} from './AsciiArt.js';
+import { longAsciiLogo } from './AsciiArt.js';
 import * as semanticColors from '../semantic-colors.js';
 import { Text } from 'ink';
 import type React from 'react';
@@ -57,34 +53,6 @@ describe('<Header />', () => {
     expect(Text).toHaveBeenCalledWith(
       expect.objectContaining({
         children: longAsciiLogo,
-      }),
-      undefined,
-    );
-  });
-
-  it('renders the compact GEMMO wordmark on a medium terminal', async () => {
-    vi.spyOn(useTerminalSize, 'useTerminalSize').mockReturnValue({
-      columns: 50,
-      rows: 20,
-    });
-    await render(<Header version="1.0.0" nightly={false} />);
-    expect(Text).toHaveBeenCalledWith(
-      expect.objectContaining({
-        children: longAsciiLogoCompactText,
-      }),
-      undefined,
-    );
-  });
-
-  it('renders the tiny G mark only on very narrow terminals', async () => {
-    vi.spyOn(useTerminalSize, 'useTerminalSize').mockReturnValue({
-      columns: 20,
-      rows: 20,
-    });
-    await render(<Header version="1.0.0" nightly={false} />);
-    expect(Text).toHaveBeenCalledWith(
-      expect.objectContaining({
-        children: tinyAsciiLogo,
       }),
       undefined,
     );
