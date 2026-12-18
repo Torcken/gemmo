@@ -267,7 +267,7 @@ describe('<AppHeader />', () => {
 
     // Check for block characters from the logo
     // Gemmo wordmark (AsciiArt.ts): first glyph row of "GEMMO".
-    expect(lastFrame()).toContain('▄▀▀▀  █▀▀▀  █▄ ▄█');
+    expect(lastFrame()).toContain('▗█▀▀▜▙▝█▛▀▀▌▜');
     expect(lastFrame()).toMatchSnapshot();
     unmount();
   });
