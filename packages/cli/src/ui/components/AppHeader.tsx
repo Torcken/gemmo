@@ -57,20 +57,10 @@ const NARROW_TERMINAL_BREAKPOINT = 60;
 export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
   const settings = useSettings();
   const config = useConfig();
-  const {
-    terminalWidth,
-    bannerData,
-    bannerVisible,
-    updateInfo,
-    isConfigInitialized,
-    isAuthenticating,
-  } = useUIState();
+  const { terminalWidth, bannerData, bannerVisible, updateInfo } = useUIState();
 
   const { bannerText } = useBanner(bannerData);
   const { showTips } = useTips();
-
-  const authType = config.getContentGeneratorConfig()?.authType;
-  const loggedOut = isConfigInitialized && !isAuthenticating && !authType;
 
   const showHeader = !(
     settings.merged.ui.hideBanner || config.getScreenReader()
@@ -78,14 +68,13 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
 
   const ICON = isAppleTerminal() ? MAC_TERMINAL_ICON : DEFAULT_ICON;
 
+  // Always show the GEMMO wordmark next to the icon when it fits, so the
+  // startup header spells out the name instead of only the G mark.
   let logoTextArt = '';
-  if (loggedOut) {
-    const widthOfLongLogo =
-      getAsciiArtWidth(longAsciiLogoCompactText) + LOGO_METADATA_PADDING;
-
-    if (terminalWidth >= widthOfLongLogo) {
-      logoTextArt = longAsciiLogoCompactText.trim();
-    }
+  const widthOfLongLogo =
+    getAsciiArtWidth(longAsciiLogoCompactText) + LOGO_METADATA_PADDING;
+  if (terminalWidth >= widthOfLongLogo) {
+    logoTextArt = longAsciiLogoCompactText.trim();
   }
 
   // If the terminal is too narrow to fit the icon and metadata (especially long nightly versions)

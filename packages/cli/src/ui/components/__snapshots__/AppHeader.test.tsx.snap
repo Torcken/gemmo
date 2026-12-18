@@ -90,7 +90,7 @@ Tips for getting started:
 "
 `;
 
-exports[`<AppHeader /> > should render the full logo when logged out 1`] = `
+exports[`<AppHeader /> > should render the full GEMMO wordmark on a wide terminal 1`] = `
 "
  ▄▀▀▀▄   ▗█▀▀▜▙▝█▛▀▀▌▜██▖▟██▘██▖▟██▘▟▀▀▀▛
  █  ▄▄   █▌     █▙▟  ▐█▝█▛▐█ █▝█▛▐█ ▐█  ▐█

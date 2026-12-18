@@ -248,7 +248,7 @@ describe('<AppHeader />', () => {
     session2.unmount();
   });
 
-  it('should render the full logo when logged out', async () => {
+  it('should render the full GEMMO wordmark on a wide terminal', async () => {
     const mockConfig = makeFakeConfig();
     vi.spyOn(mockConfig, 'getContentGeneratorConfig').mockReturnValue({
       authType: undefined,
