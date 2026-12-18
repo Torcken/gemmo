@@ -143,10 +143,11 @@ jobs:
           cp -R e2e/.results/. evidence-upload/ 2>/dev/null || true
           mkdir -p evidence-upload/eval-results
           cp evals/gemmo/results/*.json evidence-upload/eval-results/ 2>/dev/null || true
+          # artifact names cannot contain ':' — sanitize the model tag here
+          echo "ARTIFACT_TAG=${EVIDENCE_MODEL//:/_}" >> "$GITHUB_ENV"
       - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
         if: always()
         with:
-          # artifact names cannot contain ':' — sanitize the model tag
-          name: "evidence-${{ inputs.runner || 'self-hosted-arm64' }}-${{ replace(inputs.model || 'gemma4:e4b-mlx', ':', '-') }}-${{ github.sha }}"
+          name: "evidence-${{ inputs.runner || 'self-hosted-arm64' }}-${{ env.ARTIFACT_TAG }}-${{ github.sha }}"
           path: 'evidence-upload/**'
           retention-days: 30
