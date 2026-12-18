@@ -38,7 +38,7 @@ export const tinyAsciiLogo = `
 // header where vertical space is limited.
 export const compactAsciiLogo = `
 ▄▀▀▀ █▀▀▀ █▄ ▄█ █▄ ▄█ ▄▀▀▄
-█▄▄█ █▄▄  █ ▀ █ █ ▀ █ █  █
+█▀▀█ █▄▄  █ ▀ █ █ ▀ █ █  █
 ▀▄▄▀ █▄▄▄ ▀   ▀ ▀   ▀ ▀▄▄▀
 `;
 

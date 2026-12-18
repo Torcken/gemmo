@@ -3,7 +3,7 @@
 exports[`App > Snapshots > renders default layout correctly 1`] = `
 "
  ▄▀▀▀ █▀▀▀ █▄ ▄█ █▄ ▄█ ▄▀▀▄
- █▄▄█ █▄▄  █ ▀ █ █ ▀ █ █  █
+ █▀▀█ █▄▄  █ ▀ █ █ ▀ █ █  █
  ▀▄▄▀ █▄▄▄ ▀   ▀ ▀   ▀ ▀▄▄▀
 
  Gemmo v1.2.3
@@ -48,7 +48,7 @@ exports[`App > Snapshots > renders screen reader layout correctly 1`] = `
 Footer
 
  ▄▀▀▀ █▀▀▀ █▄ ▄█ █▄ ▄█ ▄▀▀▄
- █▄▄█ █▄▄  █ ▀ █ █ ▀ █ █  █
+ █▀▀█ █▄▄  █ ▀ █ █ ▀ █ █  █
  ▀▄▄▀ █▄▄▄ ▀   ▀ ▀   ▀ ▀▄▄▀
 
  Gemmo v1.2.3
@@ -69,7 +69,7 @@ Composer
 exports[`App > Snapshots > renders with dialogs visible 1`] = `
 "
  ▄▀▀▀ █▀▀▀ █▄ ▄█ █▄ ▄█ ▄▀▀▄
- █▄▄█ █▄▄  █ ▀ █ █ ▀ █ █  █
+ █▀▀█ █▄▄  █ ▀ █ █ ▀ █ █  █
  ▀▄▄▀ █▄▄▄ ▀   ▀ ▀   ▀ ▀▄▄▀
 
  Gemmo v1.2.3
@@ -112,7 +112,7 @@ DialogManager
 exports[`App > should render ToolConfirmationQueue along with Composer when tool is confirming and experiment is on 1`] = `
 "
  ▄▀▀▀ █▀▀▀ █▄ ▄█ █▄ ▄█ ▄▀▀▄
- █▄▄█ █▄▄  █ ▀ █ █ ▀ █ █  █
+ █▀▀█ █▄▄  █ ▀ █ █ ▀ █ █  █
  ▀▄▄▀ █▄▄▄ ▀   ▀ ▀   ▀ ▀▄▄▀
 
  Gemmo v1.2.3
