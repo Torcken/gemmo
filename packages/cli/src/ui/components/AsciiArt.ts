@@ -37,9 +37,9 @@ export const tinyAsciiLogo = `
 // Compact 3-row wordmark (G monogram followed by EMMO), used by the app
 // header where vertical space is limited.
 export const compactAsciiLogo = `
-▄▀▀▀ █▀▀▀ █▄ ▄█ █▄ ▄█ ▄▀▀▄
-█▀▀█ █▄▄  █ ▀ █ █ ▀ █ █  █
-▀▄▄▀ █▄▄▄ ▀   ▀ ▀   ▀ ▀▄▄▀
+▄▀▀▀▄ █▀▀▀ █▄ ▄█ █▄ ▄█ ▄▀▀▄
+█  ▄▄ █▄▄  █ ▀ █ █ ▀ █ █  █
+▀▄▄▄▀ █▄▄▄ ▀   ▀ ▀   ▀ ▀▄▄▀
 `;
 
 export const shortAsciiLogoCompactText = compactAsciiLogo;
