@@ -8,6 +8,11 @@ All notable changes to Gemmo are documented here. The format follows
 
 ### Added
 
+- Windows x64 support: a `windows-latest` CI smoke job (provider, security and
+  E2E against mock Ollama) and a standalone unsigned `gemmo.exe` single-
+  executable artifact (`gemmo-windows-x64.zip` with SHA-256) built by the
+  `Native binary` workflow on `v*` tags and attached to the GitHub release. The
+  SEA binary is named `gemmo.exe` (was the upstream `gemini.exe`).
 - User-scope `ollama.allowedRemoteHosts` allowlists explicit non-loopback Ollama
   daemon hosts; the legacy `ollama.allowRemoteHost` boolean is deprecated but
   still honored when no list is configured.

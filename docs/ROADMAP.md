@@ -111,9 +111,13 @@ is secondary until these Linux workflows are reliable.
   on an Apple M1 with 16 GB RAM running macOS Ventura (both reports 2026-11-28;
   see IMPLEMENTATION_STATUS.md). ARM software-version and memory-use evidence,
   calibrated MLX memory profiles, the macOS sandbox and an automated macOS
-  real-model smoke report remain pending. Windows is not supported. Apple
-  Silicon onboarding now suggests the manually validated E4B MLX starting point
-  on machines with at least 16 GB RAM, without reusing CUDA memory profiles.
+  real-model smoke report remain pending. Windows x64 is supported since
+  2026-12-19: a `windows-latest` CI smoke job (provider, security and E2E
+  against mock Ollama) plus a standalone unsigned `gemmo.exe` release binary
+  from `.github/workflows/binary.yml`; real-model evidence on a Windows host
+  remains pending (no Windows machine available). Apple Silicon onboarding now
+  suggests the manually validated E4B MLX starting point on machines with at
+  least 16 GB RAM, without reusing CUDA memory profiles.
   [Beta acceptance](BETA_ACCEPTANCE.md) defines the repeated behavioural gate
   and the platform evidence still needed for M3 sign-off.
   `npm run collect:evidence -- --model <tag>` now collects a model/platform

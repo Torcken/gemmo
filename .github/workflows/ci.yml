@@ -162,15 +162,17 @@ jobs:
     env:
       LC_ALL: 'en_US.UTF-8'
     name: 'Smoke (${{ matrix.os }})'
-    # macOS minutes are billed at 10x on a private repo: run on pull
-    # requests, manual runs and the weekly schedule, not on every push.
-    # Release callers inherit their push event, so they explicitly opt in.
+    # macOS (10x) and Windows (2x) minutes are billed on a private repo: run
+    # on pull requests, manual runs and the weekly schedule, not on every
+    # push. Release callers inherit their push event, so they explicitly opt in.
     if: "inputs.full || github.event_name != 'push'"
     strategy:
       fail-fast: false
       matrix:
-        # Windows is not a supported platform (decision 2026-11-12).
-        os: ['macos-latest']
+        # macOS (10x) and Windows (2x) minutes are billed on a private repo:
+        # both run on pull requests, manual runs and the weekly schedule,
+        # not on every push (see the job-level `if` above).
+        os: ['macos-latest', 'windows-latest']
     runs-on: '${{ matrix.os }}'
     timeout-minutes: 45
     steps:

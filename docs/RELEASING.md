@@ -8,13 +8,21 @@ publishes it with provenance after approval through the `npm` environment.
 Prereleases always use `next`; stable releases use `latest`. No rebuild or
 source lifecycle script runs in the publishing job.
 
-Release verification calls CI with `full: true`, making the macOS provider,
-security and end-to-end checks mandatory even when the caller is a tag push.
-Ordinary branch pushes keep the cheaper Linux-only behavior. Local development
-and release builds require Node.js 22 or newer; `npm ci` installs dependencies
-and Git hooks, while the build/bundle steps below produce the runnable artifact.
-The artifact and publishing runners disable npm caching and use separate fresh
-cache directories. Verification-only CI jobs can still use their test caches.
+Release verification calls CI with `full: true`, making the macOS and Windows
+provider, security and end-to-end checks mandatory even when the caller is a tag
+push.
+
+On `v*` tags (and on manual dispatch) the `Native binary` workflow
+(`.github/workflows/binary.yml`) additionally builds a standalone Windows x64
+`gemmo.exe` (Node SEA, unsigned) on a `windows-latest` runner, smoke-runs
+`gemmo.exe --version`, and attaches `gemmo-windows-x64.zip` plus its SHA-256
+checksum to the tag's GitHub release. The binary embeds the same bundle the npm
+tarball ships, including the vendored `rg-win32-x64.exe`. Ordinary branch pushes
+keep the cheaper Linux-only behavior. Local development and release builds
+require Node.js 22 or newer; `npm ci` installs dependencies and Git hooks, while
+the build/bundle steps below produce the runnable artifact. The artifact and
+publishing runners disable npm caching and use separate fresh cache directories.
+Verification-only CI jobs can still use their test caches.
 
 ## GitHub and npm setup
 

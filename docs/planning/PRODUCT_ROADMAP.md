@@ -583,7 +583,9 @@ architecture.
 - Build npm distribution.
 - Produce platform smoke tests.
 - Prepare macOS and Linux installation documentation.
-- Validate Windows compatibility.
+- Validate Windows compatibility (automated 2026-12-19: `windows-latest` CI
+  smoke job and `gemmo.exe` release binary; real-model evidence on a Windows
+  host still pending).
 - Publish installation and troubleshooting guides.
 - Add issue templates and contribution guidelines.
 - Run early adopter testing.

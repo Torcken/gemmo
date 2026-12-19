@@ -1,0 +1,78 @@
+# Copyright (C) 2026 Guillaume S. Condamine & all awesome contributors.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Native single-executable builds. Currently Windows x64 only: a windows-
+# latest runner produces gemmo.exe (Node SEA) from the same bundle the npm
+# tarball ships, smoke-runs it, and on v* tags attaches gemmo-windows-x64.zip
+# plus its SHA-256 to the GitHub release. Linux/macOS binaries can be added
+# as further matrix entries; macOS .sb sandbox profiles only apply there.
+# The binary is unsigned (SKIP_SIGNING=true); code signing needs certificates
+# that are configured account-side, same as the npm publish environment.
+name: 'Native binary'
+
+env:
+  LC_ALL: 'C.UTF-8'
+  TZ: 'UTC'
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: 'write'
+
+concurrency:
+  group: 'binary-${{ github.ref }}'
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    name: 'Windows x64 binary'
+    runs-on: 'windows-latest'
+    timeout-minutes: 60
+    steps:
+      - uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' # v6
+        with:
+          fetch-depth: 0
+      - uses: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38' # v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: 'npm ci'
+      - name: 'Build SEA binary'
+        run: 'npm run build:binary'
+        env:
+          SKIP_SIGNING: 'true'
+      - name: 'Smoke-run the binary'
+        shell: pwsh
+        run: |
+          $exe = "$env:GITHUB_WORKSPACE\dist\win32-x64\gemmo.exe"
+          if (-not (Test-Path $exe)) { throw "gemmo.exe not found at $exe" }
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "gemmo.exe --version exited $LASTEXITCODE" }
+      - name: 'Package zip and checksum'
+        shell: pwsh
+        run: |
+          $pkg = "$env:GITHUB_WORKSPACE\dist-package"
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          Compress-Archive -Path "$env:GITHUB_WORKSPACE\dist\win32-x64\gemmo.exe" -DestinationPath "$pkg\gemmo-windows-x64.zip" -Force
+          $hash = (Get-FileHash "$pkg\gemmo-windows-x64.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  gemmo-windows-x64.zip" | Out-File -Encoding ascii "$pkg\gemmo-windows-x64.zip.sha256"
+      - uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' # v4
+        with:
+          name: 'gemmo-windows-x64'
+          path: 'dist-package/'
+          if-no-files-found: 'error'
+          retention-days: 30
+      - name: 'Attach to the GitHub release (tag pushes only)'
+        if: "startsWith(github.ref, 'refs/tags/v')"
+        shell: bash
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "$tag" --notes "Gemmo $tag — native binaries."
+          fi
+          gh release upload "$tag" dist-package/gemmo-windows-x64.zip dist-package/gemmo-windows-x64.zip.sha256 --clobber

@@ -122,7 +122,10 @@ If you pulled `gemma4:e4b` instead of the default, select it once:
 
 <div align="justify">
 
-Gemmo supports **Linux** and **macOS**. Windows is not supported or tested.
+Gemmo supports **Linux**, **macOS** and **Windows** (x64). CI smoke-tests all
+three platforms against a mock Ollama server, and release tags additionally
+publish a standalone `gemmo.exe` (`gemmo-windows-x64.zip`) built by the
+`Native binary` workflow.
 
 </div>
 
