@@ -44,6 +44,14 @@ afterEach(async () => {
   await env.cleanup();
 });
 
+// The untrusted shell child gets a scrubbed environment, so Node must be
+// invoked by absolute path; on Windows the shell is PowerShell, which needs
+// the call operator (&) for a quoted executable path.
+const shellChildCommand =
+  process.platform === 'win32'
+    ? `& "${process.execPath}" trust-child.cjs`
+    : 'node trust-child.cjs';
+
 it.each(['flag', 'legacy', 'supervisor'] as const)(
   'loads the first project snapshot and keeps trust out of shell children (%s)',
   async (mode) => {
@@ -52,7 +60,7 @@ it.each(['flag', 'legacy', 'supervisor'] as const)(
         frames: [
           toolCallFrame({
             name: 'run_shell_command',
-            args: { command: 'node trust-child.cjs' },
+            args: { command: shellChildCommand },
           }),
           doneFrame(),
         ],
@@ -63,9 +71,9 @@ it.each(['flag', 'legacy', 'supervisor'] as const)(
       [
         ...(mode === 'flag' ? ['--skip-trust'] : []),
         '--allowed-tools',
-        'run_shell_command(node trust-child.cjs)',
+        `run_shell_command(${shellChildCommand})`,
         '-p',
-        'Run node trust-child.cjs to inspect this environment.',
+        'Run the trust-child script to inspect this environment.',
       ],
       {
         env:

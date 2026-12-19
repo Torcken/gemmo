@@ -250,24 +250,48 @@ describe('startup model prompts', () => {
 });
 
 describe('first-run download offer', () => {
-  // A fixed machine (16 GiB GPU), so the result does not depend on the CI
-  // runner's hardware: the recommendation is the default gemma4:12b.
+  // A fixed machine, so the result does not depend on the CI runner's
+  // hardware. On Apple Silicon hosts recommendModel only supports the MLX
+  // path, so the injected profile matches: unified Apple GPU, e4b-mlx tag.
+  const appleSilicon =
+    process.platform === 'darwin' && process.arch === 'arm64';
+  const recommendedTag = appleSilicon ? 'gemma4:e4b-mlx' : 'gemma4:12b';
   const hardware = {
-    GEMMO_HARDWARE_PROFILE: JSON.stringify({
-      totalMemoryBytes: 32 * 1024 ** 3,
-      gpus: [
-        {
-          vendor: 'nvidia',
-          name: 'Test GPU',
-          memoryBytes: 16 * 1024 ** 3,
-          unified: false,
-        },
-      ],
-    }),
+    GEMMO_HARDWARE_PROFILE: JSON.stringify(
+      appleSilicon
+        ? {
+            totalMemoryBytes: 32 * 1024 ** 3,
+            gpus: [
+              {
+                vendor: 'apple',
+                name: 'Apple GPU',
+                memoryBytes: 32 * 1024 ** 3,
+                unified: true,
+              },
+            ],
+          }
+        : {
+            totalMemoryBytes: 32 * 1024 ** 3,
+            gpus: [
+              {
+                vendor: 'nvidia',
+                name: 'Test GPU',
+                memoryBytes: 16 * 1024 ** 3,
+                unified: false,
+              },
+            ],
+          },
+    ),
   };
-  const pullable: MockModel[] = DEFAULT_MOCK_MODELS.filter(
-    (m) => m.name === 'gemma4:12b',
-  );
+  const pullable: MockModel[] = appleSilicon
+    ? [
+        {
+          name: recommendedTag,
+          family: 'gemma4',
+          capabilities: ['completion', 'tools'],
+        },
+      ]
+    : DEFAULT_MOCK_MODELS.filter((m) => m.name === recommendedTag);
   const pulls = () => env.mock.requests.filter((q) => q.path === '/api/pull');
 
   beforeEach(async () => {
@@ -286,12 +310,18 @@ describe('first-run download offer', () => {
 
   it('pulls the recommended model after "y" and starts the session', async () => {
     const tui = spawnTui([], hardware);
-    await tui.waitFor(/This machine: 32 GiB RAM, Test GPU \(16 GiB\)/);
-    await tui.waitFor(/Download gemma4:12b now\?/);
+    await tui.waitFor(
+      appleSilicon
+        ? /This machine: 32 GiB RAM, Apple GPU \(unified memory\)/
+        : /This machine: 32 GiB RAM, Test GPU \(16 GiB\)/,
+    );
+    await tui.waitFor(
+      new RegExp(`Download ${recommendedTag.replaceAll('.', '\\.')} now\\?`),
+    );
     tui.term.write('y\r');
     await tui.waitFor(/Type your message/i, 60_000);
     expect(pulls().map((q) => (q.body as { model: string }).model)).toEqual([
-      'gemma4:12b',
+      recommendedTag,
     ]);
   }, 90_000);
 });

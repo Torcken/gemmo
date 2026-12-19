@@ -12,7 +12,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-it.each([false, true])(
+// Sandbox workspace reservations use bind mounts, which are POSIX-only.
+it.skipIf(process.platform === 'win32').each([false, true])(
   'keeps reserved sources alive across processes (first holder crashes=%s)',
   async (crash) => {
     const root = fs.realpathSync(

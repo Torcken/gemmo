@@ -538,8 +538,13 @@ it('loads only owner-allowed project variables and redacts secrets from hook chi
             hooks: [
               {
                 type: 'command',
+                // Untrusted hook children get a scrubbed environment, so on
+                // Windows (PowerShell shell) Node needs its absolute path and
+                // the call operator; POSIX shells resolve node from PATH.
                 command:
-                  'node -e \'require("node:fs").writeFileSync("environment.json", JSON.stringify(process.env))\'',
+                  process.platform === 'win32'
+                    ? `& "${process.execPath}" -e "require('node:fs').writeFileSync('environment.json', JSON.stringify(process.env))"`
+                    : 'node -e \'require("node:fs").writeFileSync("environment.json", JSON.stringify(process.env))\'',
               },
             ],
           },

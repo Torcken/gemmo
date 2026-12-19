@@ -80,17 +80,20 @@ it.each([false, true])(
   },
 );
 
-it('terminates the compiled shutdown helper on SIGTERM even when cleanup was already hung', async () => {
-  const cleanupModule = new URL(
-    '../packages/cli/dist/src/utils/cleanup.js',
-    import.meta.url,
-  ).href;
-  const child = spawn(
-    process.execPath,
-    [
-      '--input-type=module',
-      '--eval',
-      `
+// POSIX signal semantics (null signal, exit code 143) do not exist on Windows.
+it.skipIf(process.platform === 'win32')(
+  'terminates the compiled shutdown helper on SIGTERM even when cleanup was already hung',
+  async () => {
+    const cleanupModule = new URL(
+      '../packages/cli/dist/src/utils/cleanup.js',
+      import.meta.url,
+    ).href;
+    const child = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `
     import { registerCleanup, runExitCleanup, setupSignalHandlers } from ${JSON.stringify(cleanupModule)};
     registerCleanup(() => new Promise(() => {}));
     setupSignalHandlers();
@@ -98,30 +101,31 @@ it('terminates the compiled shutdown helper on SIGTERM even when cleanup was alr
     setInterval(() => {}, 1000);
     process.send('ready');
   `,
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] },
-  );
-  let stderr = '';
-  child.stderr?.on('data', (data) => {
-    stderr += String(data);
-  });
-  const closed = once(child, 'close');
-  const deadline = setTimeout(() => child.kill('SIGKILL'), 15000);
-  try {
-    await Promise.race([
-      once(child, 'message'),
-      closed.then(() => {
-        throw new Error(`Shutdown helper exited before readiness: ${stderr}`);
-      }),
-    ]);
-    child.kill('SIGTERM');
-    const [code, signal] = await closed;
-    expect(signal, stderr).toBeNull();
-    expect(code, stderr).toBe(143);
-    expect(stderr).toContain('Cleanup timed out, forcing exit');
-  } finally {
-    clearTimeout(deadline);
-    child.kill('SIGKILL');
-    await closed;
-  }
-});
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] },
+    );
+    let stderr = '';
+    child.stderr?.on('data', (data) => {
+      stderr += String(data);
+    });
+    const closed = once(child, 'close');
+    const deadline = setTimeout(() => child.kill('SIGKILL'), 15000);
+    try {
+      await Promise.race([
+        once(child, 'message'),
+        closed.then(() => {
+          throw new Error(`Shutdown helper exited before readiness: ${stderr}`);
+        }),
+      ]);
+      child.kill('SIGTERM');
+      const [code, signal] = await closed;
+      expect(signal, stderr).toBeNull();
+      expect(code, stderr).toBe(143);
+      expect(stderr).toContain('Cleanup timed out, forcing exit');
+    } finally {
+      clearTimeout(deadline);
+      child.kill('SIGKILL');
+      await closed;
+    }
+  },
+);

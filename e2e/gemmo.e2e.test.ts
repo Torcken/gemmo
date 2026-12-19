@@ -469,7 +469,7 @@ describe('first run (no model installed)', () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('This machine: ');
     expect(r.stderr).toMatch(
-      /Recommended: gemma4:\w+ \(runs on the (GPU|CPU)\)[\s\S]*gemmo models pull gemma4:|Not enough memory/,
+      /Recommended: gemma4:\w+ \(runs on the (GPU|CPU)\)[\s\S]*gemmo models pull gemma4:|Not enough memory|No validated MLX recommendation/,
     );
     const list = await env.run(['models', 'list']);
     expect(list.stdout).toContain('This machine: ');
