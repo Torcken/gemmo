@@ -5,9 +5,10 @@
  */
 
 /**
- * Package smoke test (spec §9): builds the bundle, runs `npm pack`, installs
- * the tarball into a throwaway prefix and launches the *installed*
- * `gemmo` binary — exactly what a user gets from npm, minus publishing.
+ * @fileoverview Package smoke test (spec §9): builds the bundle, runs
+ * `npm pack`, installs the tarball into a throwaway prefix and launches the
+ * *installed* `gemmo` binary — exactly what a user gets from npm, minus
+ * publishing.
  *
  * Checks: package contents (no source maps of secrets, required legal files
  * present), no Google SDK code in the installed bundle, `gemmo --version`,

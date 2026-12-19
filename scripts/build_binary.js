@@ -85,6 +85,7 @@ function removeSignature(filePath) {
         stdio: 'ignore',
       });
     } else if (platform === 'win32') {
+      // signtool ships with the Windows SDK on GitHub runners; best effort.
       spawnSync('signtool', ['remove', '/s', filePath], {
         stdio: 'ignore',
       });
@@ -127,6 +128,8 @@ function signFile(filePath) {
 
     runCommand('codesign', args);
   } else if (platform === 'win32') {
+    // Without a PFX in the environment, signtool picks a suitable
+    // certificate from the machine store (/a); CI builds skip signing.
     const args = ['sign'];
 
     if (process.env.WINDOWS_PFX_FILE && process.env.WINDOWS_PFX_PASSWORD) {
@@ -410,6 +413,7 @@ const targetDir = join(distDir, targetName);
 mkdirSync(targetDir, { recursive: true });
 
 const nodeBinary = process.execPath;
+// Gemmo ships its own binary name (upstream called it gemini/gemini.exe).
 const binaryName = platform === 'win32' ? 'gemmo.exe' : 'gemmo';
 const targetBinaryPath = join(targetDir, binaryName);
 
