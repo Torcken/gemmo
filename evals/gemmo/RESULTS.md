@@ -13,6 +13,15 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-18 (held-out rerun on current main) — commits `54d4e6aa0`/`1070b2541` (locally `+dirty`)
+
+32-task held-out suite, 10 attempts per task, 8,192 tokens, Linux x64,
+`OLLAMA_MAX_LOADED_MODELS=1`, one model per invocation, no infrastructure
+errors: 12B **261/320 = 81.6%** (was 80.9%), E4B **254/320 = 79.4%** (was 81.9%)
+— within run-to-run noise. Worst tasks 0/10: heldout-js-05, js-11, js-17, py-04,
+py-10. Artifacts: `results/2026-12-18T18-16-36-057Z.json` (12B),
+`results/2026-12-18T22-17-13-950Z.json` (E4B).
+
 ## 2026-12-15 (clean-HEAD re-gate) — clean commit `272ef2551`
 
 Same protocol (17x3, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`;
