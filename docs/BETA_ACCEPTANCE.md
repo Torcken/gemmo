@@ -14,7 +14,18 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit gates (2026-12-15; `272ef2551`)
+### Latest clean-commit gates (2026-12-19; `5f5171f0d`)
+
+Re-gate on the current clean HEAD (docs-only changes since `272ef2551`), same
+protocol (17x3, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`): 12B
+**51/51 checker pass** and E4B **51/51 checker pass** — the first clean gate
+where both models clear every task at >=2/3; E4B's only losses are single runs
+of `explore-nonexistent`, `edit-rename-symbol`, `edit-add-parameter`,
+`tooluse-create-module`, `testfix-project-script`. Artifacts:
+`results/2026-12-19T18-54-39-615Z.{json,md}` (12B),
+`results/2026-12-19T19-14-06-198Z.{json,md}` (E4B).
+
+### Previous clean-commit gates (2026-12-15; `272ef2551`)
 
 Re-gate on the current clean HEAD (CI/docs-only changes since `2fcb4b11f`), same
 protocol (17x3, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`): 12B

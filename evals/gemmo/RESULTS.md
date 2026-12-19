@@ -13,6 +13,16 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-19 (clean-HEAD gate) — clean commit `5f5171f0d`
+
+Full beta gate on the current clean HEAD, same protocol (17x3, 8K, one model per
+invocation, `OLLAMA_MAX_LOADED_MODELS=1`): 12B **51/51 checker pass**, E4B
+**51/51 checker pass** — both models clear every task at >=2/3, no gate misses
+(E4B per-run noise only: `explore-nonexistent`, `edit-rename-symbol`,
+`edit-add-parameter`, `tooluse-create-module`, `testfix-project-script` each
+lost one of three runs). Artifacts: `results/2026-12-19T18-54-39-615Z.json`
+(12B), `results/2026-12-19T19-14-06-198Z.json` (E4B).
+
 ## 2026-12-18 (held-out rerun on current main) — commits `54d4e6aa0`/`1070b2541` (locally `+dirty`)
 
 32-task held-out suite, 10 attempts per task, 8,192 tokens, Linux x64,
