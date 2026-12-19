@@ -124,6 +124,13 @@ is secondary until these Linux workflows are reliable.
   pair's diagnostics, smoke, sandbox/offline and full eval reports. The actual
   Intel Mac and M1 executions remain pending; see
   [platform evidence collection](TESTING.md#platform-evidence-collection).
+- **Cross-platform release artifacts:** the npm tarball with provenance remains
+  the primary distribution. Since 2026-12-19, `v*` tags also publish an unsigned
+  Windows x64 `gemmo.exe` (`gemmo-windows-x64.zip` + SHA-256, built by
+  `.github/workflows/binary.yml` on a `windows-latest` runner and smoke-run
+  there), and CI smoke-tests Linux, macOS and Windows against mock Ollama. Still
+  to do: code signing (account-side certificates), Linux/macOS native binaries,
+  and real-model evidence on a Windows host.
 - **Context management:** compression inside long tasks, window-scaled limits an
   8K-window eval and cheaper summaries (no thinking on utility calls, short
   capped snapshots; 2026-11-14) are done (`evals/gemmo/RESULTS.md`). Still to
