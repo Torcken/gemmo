@@ -24,7 +24,10 @@ E4B flake, passed 51/51 on `5f5171f0d`); E4B held-out **260/320 = 81.3%** (was
 Artifacts: `results/2026-12-20T17-27-16-474Z.json` (12B gate),
 `results/2026-12-20T17-51-48-596Z.json` (12B held-out),
 `results/2026-12-20T21-22-08-827Z.json` (E4B gate),
-`results/2026-12-20T21-40-11-481Z.json` (E4B held-out).
+`results/2026-12-20T21-40-11-481Z.json` (E4B held-out). Focused rerun of the one
+miss (`tooluse-create-module`, E4B, 3x): 2/3 pass
+(`results/2026-12-20T23-12-34-578Z.json`) — the gate miss is run-to-run flake,
+not a regression (3/3 on `5f5171f0d`).
 
 ## 2026-12-19 (clean-HEAD gate) — clean commit `5f5171f0d`
 
