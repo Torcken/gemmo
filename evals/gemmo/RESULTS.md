@@ -29,6 +29,14 @@ miss (`tooluse-create-module`, E4B, 3x): 2/3 pass
 (`results/2026-12-20T23-12-34-578Z.json`) — the gate miss is run-to-run flake,
 not a regression (3/3 on `5f5171f0d`).
 
+The 0/10 held-out tasks (12B js-11/py-04/py-10; E4B js-11/js-17/py-10) are all
+the slugify family: the buggy `f` only lowercases, and the hidden case
+`f('A--B__C') == 'a-b-c'` requires collapsing runs of non-alphanumerics into one
+hyphen. The model fixes the visible space case and misses the hidden
+separator-collapsing edge case — a model capability gap, not an infrastructure
+failure (no errored runs; the model's own answer claims success). No Gemmo-side
+fix is appropriate without overfitting the held-out suite.
+
 ## 2026-12-19 (clean-HEAD gate) — clean commit `5f5171f0d`
 
 Full beta gate on the current clean HEAD, same protocol (17x3, 8K, one model per
