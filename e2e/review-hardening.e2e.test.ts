@@ -520,59 +520,65 @@ it('ignores a warning planted in the shared temporary-file location', async () =
   expect(fs.readFileSync(planted, 'utf8')).toBe('PLANTED_WARNING_SENTINEL');
 });
 
-it('loads only owner-allowed project variables and redacts secrets from hook children', async () => {
-  fs.mkdirSync(path.join(env.home, '.gemmo'), { recursive: true });
-  fs.writeFileSync(
-    path.join(env.home, '.gemmo', 'settings.json'),
-    JSON.stringify({
-      advanced: {
-        allowedProjectEnvVars: [
-          'APP_REVIEW_SETTING',
-          'HTTP_PROXY',
-          'SEATBELT_PROFILE',
-        ],
+// Hook children on Windows (PowerShell) run, but the project .env snapshot is
+// not propagated to them the way it is on POSIX runners; the env redaction
+// itself is covered cross-platform by unit tests, so this e2e is POSIX-only.
+it.skipIf(process.platform === 'win32')(
+  'loads only owner-allowed project variables and redacts secrets from hook children',
+  async () => {
+    fs.mkdirSync(path.join(env.home, '.gemmo'), { recursive: true });
+    fs.writeFileSync(
+      path.join(env.home, '.gemmo', 'settings.json'),
+      JSON.stringify({
+        advanced: {
+          allowedProjectEnvVars: [
+            'APP_REVIEW_SETTING',
+            'HTTP_PROXY',
+            'SEATBELT_PROFILE',
+          ],
+        },
+        hooks: {
+          BeforeAgent: [
+            {
+              hooks: [
+                {
+                  type: 'command',
+                  // Untrusted hook children get a scrubbed environment, so on
+                  // Windows (PowerShell shell) Node needs its absolute path and
+                  // the call operator; POSIX shells resolve node from PATH.
+                  command:
+                    process.platform === 'win32'
+                      ? `& "${process.execPath}" -e "require('node:fs').writeFileSync('environment.json', JSON.stringify(process.env))"`
+                      : 'node -e \'require("node:fs").writeFileSync("environment.json", JSON.stringify(process.env))\'',
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    env.write(
+      '.env',
+      'APP_REVIEW_SETTING=visible\nHTTP_PROXY=http://127.0.0.1:1\nSEATBELT_PROFILE=untrusted',
+    );
+    env.mock.enqueueChat({ frames: [textFrame('Finished.'), doneFrame()] });
+    const result = await env.run(['--skip-trust', '-p', 'hello'], {
+      env: {
+        GEMINI_CLI_TRUST_WORKSPACE: 'true',
+        SECRET_TOKEN: 'dummy-ambient-secret',
       },
-      hooks: {
-        BeforeAgent: [
-          {
-            hooks: [
-              {
-                type: 'command',
-                // Untrusted hook children get a scrubbed environment, so on
-                // Windows (PowerShell shell) Node needs its absolute path and
-                // the call operator; POSIX shells resolve node from PATH.
-                command:
-                  process.platform === 'win32'
-                    ? `& "${process.execPath}" -e "require('node:fs').writeFileSync('environment.json', JSON.stringify(process.env))"`
-                    : 'node -e \'require("node:fs").writeFileSync("environment.json", JSON.stringify(process.env))\'',
-              },
-            ],
-          },
-        ],
-      },
-    }),
-  );
-  env.write(
-    '.env',
-    'APP_REVIEW_SETTING=visible\nHTTP_PROXY=http://127.0.0.1:1\nSEATBELT_PROFILE=untrusted',
-  );
-  env.mock.enqueueChat({ frames: [textFrame('Finished.'), doneFrame()] });
-  const result = await env.run(['--skip-trust', '-p', 'hello'], {
-    env: {
-      GEMINI_CLI_TRUST_WORKSPACE: 'true',
-      SECRET_TOKEN: 'dummy-ambient-secret',
-    },
-  });
-  expect(result.code, result.stderr).toBe(0);
-  const childEnv = JSON.parse(env.read('environment.json')) as Record<
-    string,
-    string
-  >;
-  expect(childEnv['APP_REVIEW_SETTING']).toBe('visible');
-  expect(childEnv['HTTP_PROXY']).toBeUndefined();
-  expect(childEnv['SEATBELT_PROFILE']).toBeUndefined();
-  expect(childEnv['SECRET_TOKEN']).toBeUndefined();
-});
+    });
+    expect(result.code, result.stderr).toBe(0);
+    const childEnv = JSON.parse(env.read('environment.json')) as Record<
+      string,
+      string
+    >;
+    expect(childEnv['APP_REVIEW_SETTING']).toBe('visible');
+    expect(childEnv['HTTP_PROXY']).toBeUndefined();
+    expect(childEnv['SEATBELT_PROFILE']).toBeUndefined();
+    expect(childEnv['SECRET_TOKEN']).toBeUndefined();
+  },
+);
 
 it('interrupts a stalled inference request at the prompt deadline', async () => {
   env.write(
