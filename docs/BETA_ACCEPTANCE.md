@@ -216,6 +216,15 @@ npm run eval:gemmo -- --model gemma4:12b,gemma4:e4b --repeat 3 --num-ctx 8192
 npm run eval:gemmo:check -- evals/gemmo/results/<timestamp>.json
 ```
 
+For a release-commit rerun (clean tag checked out, clean tree), the wrapper
+`npm run release:gate` runs build, the beta gate per model with
+`OLLAMA_MAX_LOADED_MODELS=1`, the checker, and the held-out suite, then prints a
+ready-to-paste results block:
+
+```bash
+git checkout v0.1.0-beta.1 && npm run release:gate -- --ref v0.1.0-beta.1
+```
+
 The current development checker requires a clean source commit ID, all
 registered tasks (currently 17), at least three distinct attempts per task,
 model digests, an 8K context window, at least 90% overall, at least two-thirds
