@@ -14,7 +14,19 @@ thresholds at the time and are not passing evidence under this stricter rule.
 Independent held-out tasks and measured overhead/latency remain prerequisites
 before beta; see [review remediation](planning/REVIEW_REMEDIATION.md).
 
-### Latest clean-commit gates (2026-12-19; `5f5171f0d`)
+### Latest clean-commit gates (2026-12-20; `902adaae9`)
+
+Full `npm run release:gate` rerun on the current clean HEAD (17x3 beta + 32x10
+held-out, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`): 12B beta
+**checker pass**, held-out **265/320 = 82.8%**; E4B beta **checker fail** on
+`tooluse-create-module` 1/3 only (44/51, recurring E4B flake — 51/51 on
+`5f5171f0d`), held-out **260/320 = 81.3%**. Artifacts:
+`results/2026-12-20T17-27-16-474Z.{json,md}` (12B gate),
+`results/2026-12-20T17-51-48-596Z.{json,md}` (12B held-out),
+`results/2026-12-20T21-22-08-827Z.{json,md}` (E4B gate),
+`results/2026-12-20T21-40-11-481Z.{json,md}` (E4B held-out).
+
+### Previous clean-commit gates (2026-12-19; `5f5171f0d`)
 
 Re-gate on the current clean HEAD (docs-only changes since `272ef2551`), same
 protocol (17x3, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`): 12B

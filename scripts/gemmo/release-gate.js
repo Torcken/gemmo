@@ -206,7 +206,7 @@ console.log('\n==== release-gate summary ===');
 for (const v of verdicts) console.log(JSON.stringify(v));
 console.log(`\nPaste-ready RESULTS.md block (commit \`${head}\`):\n`);
 console.log(
-  `## $(date -u +%F) (release-commit rerun) — clean commit \`${head}\``,
+  `## ${new Date().toISOString().slice(0, 10)} (release-commit rerun) — clean commit \`${head}\``,
 );
 for (const v of verdicts) {
   if (v.suite === 'beta') {

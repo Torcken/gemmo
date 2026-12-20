@@ -13,6 +13,19 @@ history; they only distinguish those builds. Current records use this
 repository's commit; `+dirty` identifies development evidence requiring a clean
 release-commit rerun before sign-off.
 
+## 2026-12-20 (clean-HEAD gate + held-out) — clean commit `902adaae9`
+
+Full `npm run release:gate` on the current clean HEAD (17x3 beta + 32x10
+held-out, 8K, one model per invocation, `OLLAMA_MAX_LOADED_MODELS=1`): 12B beta
+**checker pass**; 12B held-out **265/320 = 82.8%** (was 81.6%); E4B beta
+**checker fail** on `tooluse-create-module` 1/3 only (44/51 = 86.3%, recurring
+E4B flake, passed 51/51 on `5f5171f0d`); E4B held-out **260/320 = 81.3%** (was
+79.4%). 0/10 held-out tasks: 12B js-11, py-04, py-10; E4B js-11, js-17, py-10.
+Artifacts: `results/2026-12-20T17-27-16-474Z.json` (12B gate),
+`results/2026-12-20T17-51-48-596Z.json` (12B held-out),
+`results/2026-12-20T21-22-08-827Z.json` (E4B gate),
+`results/2026-12-20T21-40-11-481Z.json` (E4B held-out).
+
 ## 2026-12-19 (clean-HEAD gate) — clean commit `5f5171f0d`
 
 Full beta gate on the current clean HEAD, same protocol (17x3, 8K, one model per
