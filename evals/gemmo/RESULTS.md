@@ -37,6 +37,16 @@ separator-collapsing edge case — a model capability gap, not an infrastructure
 failure (no errored runs; the model's own answer claims success). No Gemmo-side
 fix is appropriate without overfitting the held-out suite.
 
+## 2026-12-21 (E4B gate rerun) — clean commit `5e80d83f7`
+
+Focused full beta-suite rerun for E4B only (17x3, 8K,
+`OLLAMA_MAX_LOADED_MODELS=1`): checker **fail** on `edit-rename-symbol` 1/3 only
+(50/51 = 98%; `edit-minimal-fix` and `edit-project-checks` at 2/3 pass). The
+single-task miss rotates between runs (`tooluse-create-module` 1/3 on
+`902adaae9`, 2/3 on its focused rerun; 3/3 on `5f5171f0d`; `edit-rename-symbol`
+1/3 here) — per-run E4B noise, 12B clean in every recorded gate. Artifact:
+`results/2026-12-21T19-56-55-687Z.json`.
+
 ## 2026-12-19 (clean-HEAD gate) — clean commit `5f5171f0d`
 
 Full beta gate on the current clean HEAD, same protocol (17x3, 8K, one model per
